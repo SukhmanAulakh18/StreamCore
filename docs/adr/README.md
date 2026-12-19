@@ -15,3 +15,4 @@ One file per decision, never edited after it is accepted (supersede it with a ne
 | [0009](0009-apache-2-license.md) | Apache License 2.0 | Accepted |
 | [0010](0010-partitioning-by-crc32c.md) | Partition keyed records by CRC32C; round robin for null keys | Accepted |
 | [0011](0011-consumer-offsets-in-checkpoint-files.md) | Consumer offsets in per-group atomic checkpoint files | Accepted |
+| [0012](0012-bounded-queues-and-group-commit.md) | Bounded per-partition queues with group commit | Accepted |

@@ -33,10 +33,10 @@ Legend: ✅ done · 🟡 in progress · ⬜ not started
 ## Phase 2: Concurrency, partitions, networking ⬜
 | Item | Acceptance criteria | Status |
 |---|---|---|
-| Topics and partitions | Create a topic with N partitions; a key hashes to a stable partition; offsets are local to each partition; ordering tests per partition | ⬜ |
-| Bounded producer queue + group commit | Queue full → the request is rejected with a retriable error (never unbounded growth); one fsync covers many concurrent producers; memory stays bounded under a 10× overload test | ⬜ |
+| Topics and partitions | Create a topic with N partitions; a key hashes to a stable partition; offsets are local to each partition; ordering tests per partition | ✅ (BrokerTest, PartitionerTest) |
+| Bounded producer queue + group commit | Queue full → the request is rejected with a retriable error (never unbounded growth); one fsync covers many concurrent producers; memory stays bounded under a 10× overload test | ✅ (PartitionWriterTest, BrokerProduceTest) |
 | Network protocol v1 | Produce, fetch, metadata, health, commit/fetch offset; maximum frame size, timeouts, connection limit; fuzz test with no crash or hang | ⬜ |
-| Consumer offsets | Commits survive a restart; at-most-once vs at-least-once demonstrated by tests and documented | ⬜ |
+| Consumer offsets | Commits survive a restart; at-most-once vs at-least-once demonstrated by tests and documented | ✅ (ConsumerOffsetsTest, DeliverySemanticsTest) |
 | Kill -9 crash test | Child process killed during appends; after restart every acknowledged record under `EVERY_APPEND` is present | ✅ `CrashRecoveryTest` |
 | Graceful shutdown | In-flight requests finish or fail cleanly within a deadline | ⬜ |
 

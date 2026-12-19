@@ -3,9 +3,12 @@ package io.github.sukhmanaulakh18.streamcore.engine.broker;
 import io.github.sukhmanaulakh18.streamcore.engine.log.CorruptLogException;
 import io.github.sukhmanaulakh18.streamcore.engine.log.Log;
 import io.github.sukhmanaulakh18.streamcore.engine.log.Record;
+import io.github.sukhmanaulakh18.streamcore.engine.log.RecordFormat;
+import io.github.sukhmanaulakh18.streamcore.engine.log.RecordTooLargeException;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -20,6 +23,8 @@ import java.util.OptionalLong;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
@@ -37,11 +42,13 @@ public final class Broker implements Closeable {
     private static final class Topic {
         final String name;
         final Log[] partitions;
+        final PartitionWriter[] writers;
         final Partitioner partitioner = new Partitioner();
 
-        Topic(String name, Log[] partitions) {
+        Topic(String name, Log[] partitions, PartitionWriter[] writers) {
             this.name = name;
             this.partitions = partitions;
+            this.writers = writers;
         }
     }
 
@@ -108,7 +115,16 @@ public final class Broker implements Closeable {
             closeAll(logs, e);
             throw e;
         }
-        return new Topic(name, logs);
+        return new Topic(name, logs, createWriters(name, logs));
+    }
+
+    private PartitionWriter[] createWriters(String topic, Log[] logs) {
+        PartitionWriter[] writers = new PartitionWriter[logs.length];
+        for (int i = 0; i < logs.length; i++) {
+            writers[i] = new PartitionWriter(
+                    topic + "-" + i, logs[i]::append, config.maxQueuedBytesPerPartition(), config.maxBatchBytes());
+        }
+        return writers;
     }
 
     private static void closeAll(Log[] logs, Throwable into) {
@@ -150,7 +166,7 @@ public final class Broker implements Closeable {
             closeAll(logs, e);
             throw e;
         }
-        topics.put(name, new Topic(name, logs));
+        topics.put(name, new Topic(name, logs, createWriters(name, logs)));
     }
 
     private static void deleteRecursively(Path dir) throws IOException {
@@ -169,7 +185,23 @@ public final class Broker implements Closeable {
         return topic(topic).partitions.length;
     }
 
+    /**
+     * Appends one record through the partition's write queue and waits for it to be durable (per the flush
+     * policy).
+     *
+     * @throws BrokerOverloadedException     the queue is full; retriable
+     * @throws PartitionUnavailableException the partition stopped after an I/O failure; restart to recover
+     */
     public ProduceResult produce(String topic, int partition, byte[] key, byte[] value) throws IOException {
+        return join(produceAsync(topic, partition, key, value));
+    }
+
+    /**
+     * Like {@link #produce} but returns immediately. Invalid input (unknown topic, bad partition, null value,
+     * oversize record) and a closed broker throw synchronously, so bad input never reaches the writer.
+     * Overload and write failures arrive through the returned future.
+     */
+    public CompletableFuture<ProduceResult> produceAsync(String topic, int partition, byte[] key, byte[] value) {
         ensureOpen();
         Topic t = topic(topic);
         int count = t.partitions.length;
@@ -179,14 +211,56 @@ public final class Broker implements Closeable {
         } else {
             checkPartition(t, p);
         }
-        return new ProduceResult(p, t.partitions[p].append(key, value));
+        int size = encodedSize(key, value);
+        final int target = p;
+        return t.writers[p]
+                .submit(List.of(Log.Entry.of(key, value)), size)
+                .thenApply(offset -> new ProduceResult(target, offset));
     }
 
+    private int encodedSize(byte[] key, byte[] value) {
+        if (value == null) throw new IllegalArgumentException("value must not be null");
+        long size = (long) RecordFormat.MIN_RECORD_SIZE + (key == null ? 0 : key.length) + value.length;
+        if (size > config.logConfig().maxRecordBytes()) {
+            throw new RecordTooLargeException(
+                    "record of " + size + " bytes exceeds maxRecordBytes " + config.logConfig().maxRecordBytes());
+        }
+        return (int) size;
+    }
+
+    private static <T> T join(CompletableFuture<T> f) throws IOException {
+        try {
+            return f.join();
+        } catch (CompletionException e) {
+            Throwable c = e.getCause() != null ? e.getCause() : e;
+            if (c instanceof RuntimeException r) throw r;
+            if (c instanceof Error err) throw err;
+            if (c instanceof IOException io) throw new UncheckedIOException(io);
+            throw new RuntimeException(c);
+        }
+    }
+
+    /** Appends all entries as one request (one contiguous run of offsets). Total encoded size must fit maxBatchBytes. */
     public long produceBatch(String topic, int partition, List<Log.Entry> entries) throws IOException {
         ensureOpen();
         Topic t = topic(topic);
         checkPartition(t, partition);
-        return t.partitions[partition].append(entries);
+        if (entries.isEmpty()) throw new IllegalArgumentException("nothing to append");
+        long total = 0;
+        for (Log.Entry e : entries) total += encodedSize(e.key(), e.value());
+        if (total > config.maxBatchBytes()) {
+            throw new IllegalArgumentException(
+                    "batch of " + total + " bytes exceeds maxBatchBytes " + config.maxBatchBytes());
+        }
+        return join(t.writers[partition].submit(List.copyOf(entries), (int) total));
+    }
+
+    /** For tests only. */
+    PartitionWriter writer(TopicPartition tp) {
+        ensureOpen();
+        Topic t = topic(tp.topic());
+        checkPartition(t, tp.partition());
+        return t.writers[tp.partition()];
     }
 
     public List<Record> fetch(String topic, int partition, long offset, int maxBytes) throws IOException {
@@ -282,6 +356,7 @@ public final class Broker implements Closeable {
         closed = true;
         IOException first = null;
         for (Topic t : topics.values()) {
+            for (PartitionWriter w : t.writers) w.close(); // drain before the logs close
             for (Log l : t.partitions) {
                 try {
                     l.close();
