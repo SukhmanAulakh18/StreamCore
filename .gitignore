@@ -1,0 +1,9 @@
+.gradle/
+build/
+.idea/
+*.iml
+.vscode/
+.DS_Store
+data/
+*.log.tmp
+.jqwik-database
