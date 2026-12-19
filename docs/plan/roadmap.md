@@ -40,15 +40,15 @@ Legend: ✅ done · 🟡 in progress · ⬜ not started
 | Kill -9 crash test | Child process killed during appends; after restart every acknowledged record under `EVERY_APPEND` is present | ✅ `CrashRecoveryTest` |
 | Graceful shutdown | In-flight requests finish or fail cleanly within a deadline | ✅ (`ServerTest`) |
 
-## Phase 3: Local console + read-only Kafka inspection 🟡
+## Phase 3: Local console + read-only Kafka inspection ✅
 Spring Boot control plane, PostgreSQL with Flyway, a React console served by the control plane (ADR-0014, ADR-0015), Docker Compose (Kafka 4.x KRaft, Postgres, app). Single local user, no accounts yet.
 - Register a cluster (the local Compose cluster works out of the box); test the connection.
 - Topics and partitions page, event explorer (paged, filtered, redacted, truncated), consumer groups with lag; live lag over SSE.
 - OpenAPI contract written first; Testcontainers integration tests; Playwright smoke test.
 - **Gate:** `docker compose up` → the user sees the topics and lag of the bundled demo producer within 15 minutes, starting from a clean machine.
-- **Status:** the control plane (Testcontainers tests), console (Vitest), demo producer (unit and Testcontainers tests), bundled-cluster seeding, Dockerfiles, Compose stack and Playwright gate (`scripts/phase3-gate.sh`, `e2e/`, CI job `e2e`) are implemented. The gate test passed end to end against the Compose stack in a development sandbox, where the images were assembled from host-built jars because containers there cannot reach the internet. Still to confirm: a run from a truly clean machine with the committed Dockerfiles, which the CI `e2e` job does, and the 15-minute wall-clock claim. Phase 3 stays 🟡 until then.
+- **Status:** done. The gate passed in CI on 2026-12-19: on a fresh GitHub-hosted runner the `e2e` job built the images, started the Compose stack and passed the Playwright gate in about 2.5 minutes (CI run 50442732706). Covered by the control plane Testcontainers tests, console Vitest tests, demo producer tests and `e2e/tests/phase3-gate.spec.ts`.
 
-## Phase 4: Accounts, workspaces, security baseline ⬜
+## Phase 4: Accounts, workspaces, security baseline 🟡
 Registration and login, workspaces, roles, API keys (hashed, scoped, rotatable), credential encryption, audit log, SSRF guard, tenant isolation test suite. **Gate:** threat-model items T-1 to T-7 and T-13 verified by tests.
 
 ## Phase 5: Reliability lab, replay, DLQ ⬜

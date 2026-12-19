@@ -9,7 +9,7 @@ StreamCore is an experimental Java streaming engine for learning how brokers wor
 ![Java](https://img.shields.io/badge/Java-21-orange.svg)
 ![Status](https://img.shields.io/badge/status-experimental-yellow.svg)
 
-> **Status.** Phases 0 to 2 are complete: design, the single-node durable log, and partitions, consumer offsets, group commit with backpressure, and a TCP server with a wire protocol. Phase 3 (local console and read-only Kafka inspection) is in progress: the control plane, web console, Docker Compose stack and demo producer are implemented, and the browser gate passed when run end to end in a development sandbox; it is not yet marked complete in the [roadmap](docs/plan/roadmap.md). Everything else is planned.
+> **Status.** Phases 0 to 3 are complete: design, the single-node durable log, partitions with consumer offsets, group commit with backpressure, a TCP server with a wire protocol, and a local console with read-only Kafka inspection that runs with `docker compose up`. The engine is experimental. Phase 4 (accounts, workspaces, security baseline) is in progress; everything after it is planned.
 > The engine is experimental. It is not production-ready and it is not Kafka-compatible.
 
 ## Why StreamCore
@@ -53,7 +53,7 @@ The property-based test found a real bug: when a read's byte budget ran out in t
 
 Known debt: a jcstress check of the `endOffset` publication.
 
-### Console and control plane (Phase 3, in progress)
+### Console and control plane (Phase 3)
 
 Read-only inspection of an Apache Kafka cluster, plus a local stack to try it. No authentication yet: the stack binds to loopback only.
 
@@ -197,8 +197,8 @@ A phase is done only when its software works end to end, its tests pass in CI an
 | 0 | Requirements, threat model, decisions | ✅ |
 | 1 | Single-node durable log | ✅ |
 | 2 | Concurrency, partitions, networking | ✅ |
-| 3 | Local console and read-only Kafka inspection | 🟡 |
-| 4 | Accounts, workspaces, security baseline | ⬜ |
+| 3 | Local console and read-only Kafka inspection | ✅ |
+| 4 | Accounts, workspaces, security baseline | 🟡 |
 | 5 | Reliability lab, replay, dead letter queue | ⬜ |
 | 6 | Benchmarks, profiling, measured optimisation | ⬜ |
 | 7 | Experimental replication | ⬜ |
