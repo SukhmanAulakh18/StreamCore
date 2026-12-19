@@ -133,8 +133,7 @@ class CodecTest {
         assertThat(d.errorCode().retriable()).isTrue();
         assertThat(d.message()).isEqualTo("slow down");
         assertThat(d.response()).isNull();
-        assertThat(Codec.decodeResponse(ApiKey.FETCH, body(Codec.encodeError(1, ErrorCode.NONE.equals(null)
-                ? ErrorCode.NONE : ErrorCode.INVALID_REQUEST, null))).message()).isEmpty();
+        assertThat(Codec.decodeResponse(ApiKey.FETCH, body(Codec.encodeError(1, ErrorCode.INVALID_REQUEST, null))).message()).isEmpty();
     }
 
     @Test

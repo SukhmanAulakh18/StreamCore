@@ -196,7 +196,7 @@ Planned modules: Connect, Console, Lab, Benchmarks, Replication, Diagnostics, Ob
 - **Product:** [PRD](docs/product/PRD.md)
 - **Architecture:** [Architecture](docs/architecture/ARCHITECTURE.md), [Technology selection](docs/architecture/technology.md), [Data model and API proposal](docs/architecture/data-model-and-api.md)
 - **Security:** [Threat model](docs/security/threat-model.md)
-- **Engine:** [Storage format and durability](docs/engine/storage-format.md), [Write path](docs/engine/write-path.md)
+- **Engine:** [Storage format and durability](docs/engine/storage-format.md), [Write path](docs/engine/write-path.md), [Consumer offsets](docs/engine/consumer-offsets.md), [Wire protocol v1](docs/engine/protocol.md)
 - **Decisions:** [ADR index](docs/adr/README.md) (ADRs)
 - **Plan:** [Roadmap](docs/plan/roadmap.md), [Audit](docs/AUDIT.md)
 - **Learning:** [Curriculum](docs/learning/curriculum.md), [Lesson 01: the durable log](docs/learning/01-durable-log.md)
