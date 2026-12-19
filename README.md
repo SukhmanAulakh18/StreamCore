@@ -1,42 +1,98 @@
 # StreamCore
 
-![CI](https://github.com/SukhmanAulakh18/streamcore/actions/workflows/ci.yml/badge.svg)
+**Understand, test and debug event-streaming systems.**
 
-StreamCore is an open-source platform for understanding, testing and debugging event-streaming systems: an experimental Java broker plus tooling for Apache Kafka®.
+StreamCore is an experimental Java streaming engine for learning how brokers work. It is also, as planned work, a set of tools for real Apache Kafka® workloads: topic and event inspection, consumer lag, safe replay of failed events, and a reliability lab for testing how your services behave when events are duplicated, late or out of order.
 
-## Status
+[![CI](https://github.com/SukhmanAulakh18/streamcore/actions/workflows/ci.yml/badge.svg)](https://github.com/SukhmanAulakh18/streamcore/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+![Java](https://img.shields.io/badge/Java-21-orange.svg)
+![Status](https://img.shields.io/badge/status-experimental-yellow.svg)
 
-Phase 0 (requirements, threat model, decisions) and Phase 1 (single-node durable log) are done. What exists today is the `engine/` module:
+> **Status.** Phase 0 (design) and Phase 1 (single-node durable log) are complete. Everything else is planned.
+> The engine is experimental. It is not production-ready and it is not Kafka-compatible.
 
-- a durable, segmented, append-only log with offsets
-- CRC32C-checked binary records (format v1)
-- sparse offset index with binary search
-- segment rotation by size
-- crash recovery (torn or corrupt tails are truncated; damage elsewhere fails loudly)
-- retention by size and age
-- explicit flush policies
-- tests, including property-based (model-based) and concurrency tests
+## Why StreamCore
 
-The engine is **experimental**. It is not production-ready and not Kafka-compatible. See [docs/plan/roadmap.md](docs/plan/roadmap.md) for what comes next.
+Teams that run event-driven systems on Kafka struggle to answer basic questions quickly. Today they piece together CLI tools, a generic UI and ad-hoc scripts.
 
-## Modules
+- Why is this consumer behind?
+- Which events failed, and can I replay them safely?
+- What happens to my service if events arrive twice, late or out of order?
+- How does a log-based broker actually work inside?
 
-| Module | Status |
-|---|---|
-| Engine (single-node log) | exists (Phase 1) |
-| Connect (read-only Kafka inspection) | planned (Phase 3) |
-| Console (web UI, control plane) | planned (Phase 3); accounts in Phase 4 |
-| Lab (reliability experiments, replay, DLQ) | planned (Phase 5) |
-| Benchmarks and profiling | planned (Phase 6) |
-| Replication (experimental) | planned (Phase 7) |
-| AI diagnostics | planned (Phase 8) |
-| Observe (metrics, tracing, dashboards) | planned (Phase 9) |
-| CLI / SDK | planned (Phase 9) |
-| Deploy | planned (Phase 9) |
+Who it is for:
+
+- **Backend engineers** on an event-driven service: inspect topics, see lag, find and replay failed events.
+- **Small platform teams** without a dedicated Kafka team: self-hosted, cheap, understandable, no vendor lock-in.
+- **Students and learners**: a real broker with readable, documented internals, plus experiments that show what delivery guarantees mean.
+
+## What works today
+
+The `engine/` module contains a single-node, durable, append-only log. It is the foundation for everything else.
+
+| Feature | How | Verified by |
+|---|---|---|
+| Binary record format v1 | Length-prefixed records with a CRC32C over every byte after the checksum; unknown versions are rejected | `RecordFormatTest` |
+| Monotonic offsets | Offsets start at 0 and increase by exactly 1 | `LogTest` |
+| Batch append | One write and at most one fsync per segment touched; a batch is validated before anything is written | `LogTest` |
+| Segment rotation | The active segment rolls by size; sealed segments are always flushed first | `LogTest` |
+| Sparse index | A sparse offset index per segment, searched with binary search | `LogTest` |
+| Crash recovery | A torn or corrupt tail of the active segment is truncated; sealed-segment damage and segment gaps fail loudly; a stale index is rebuilt | `RecoveryTest` |
+| Retention | By total size and by age; the active segment is never deleted | `RetentionTest` |
+| Flush policies | `EVERY_APPEND` and `OS_PAGE_CACHE`, chosen explicitly | `LogTest` |
+| Concurrent readers and writers | 4 writers and 2 readers: unique contiguous offsets, per-writer order, no partial reads | `ConcurrencyTest` |
+| Model-based testing | Random append, batch, reopen and read sequences compared with an in-memory list | `LogPropertyTest` |
+
+The property-based test found a real bug: when a read's byte budget ran out in the middle of a segment, the read loop continued into the next segment and could silently skip offsets. It was fixed, and `LogTest.readThatFillsUpInsideASegmentDoesNotSkipToTheNextSegment` now pins the behaviour. See [lesson 01](docs/learning/01-durable-log.md).
+
+Known Phase 1 debt: crash tests that `kill -9` a real child process (today damage is simulated on files), and a jcstress check of the `endOffset` publication.
+
+## Durability, precisely
+
+What `append` guarantees depends on the flush policy you choose:
+
+| Policy | `append` returns after | Survives process crash | Survives OS crash or power loss |
+|---|---|---|---|
+| `EVERY_APPEND` (default) | write + `fdatasync` | yes | yes, on Linux, if the drive honours flushes |
+| `OS_PAGE_CACHE` | write to the page cache | yes | no: recent acknowledged records can be lost |
+
+Readers never see a record before it is written (and, under `EVERY_APPEND`, fsynced), so a reader cannot observe a half-written record. Durability claims are made for Linux only: on macOS `fsync` does not flush the drive cache, and on Windows the directory entry of a new segment file is not fsynced. Details, the record layout and the recovery rules are in [storage-format.md](docs/engine/storage-format.md).
+
+## Architecture
+
+Only `engine/` exists in code today. Every other box below is planned.
+
+```mermaid
+flowchart LR
+  dev[Developer<br/>browser / CLI] --> web[Console<br/>Next.js]
+  dev --> cli[StreamCore CLI]
+  web --> cp[Control plane<br/>Spring Boot · REST/OpenAPI · SSE]
+  cli --> cp
+  cp --> pg[(PostgreSQL<br/>metadata only)]
+  cp --> connect[Connect<br/>official Kafka clients]
+  connect --> kafka[(User's Apache Kafka 4.x)]
+  connect --> sandbox[(Sandbox Kafka<br/>synthetic data)]
+  cp --> lab[Lab runner<br/>experiments]
+  lab --> sandbox
+  lab --> engine[Experimental engine<br/>Java broker]
+  cp --> diag[Diagnostics<br/>rules → optional LLM]
+  cp -.metrics/traces.-> obs[Prometheus · Grafana · OpenTelemetry]
+```
+
+The experimental engine and the Kafka tooling are kept apart on purpose ([ADR-0002](docs/adr/0002-separate-experimental-engine-from-kafka.md)). User traffic never goes through the experimental engine.
+
+| | **StreamCore Engine** | **StreamCore Connect** |
+|---|---|---|
+| Purpose | Learn and show how a log-based broker works | Real user workloads |
+| Data plane | Custom Java log, own protocol | Apache Kafka through the official clients |
+| Claims | Experimental; not production-ready, not Kafka-compatible | Inherits Kafka's guarantees |
+
+Full design: [ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md).
 
 ## Quick start
 
-Prerequisites: JDK 21 and Git.
+Prerequisites: JDK 21 and Git. Gradle downloads itself through the wrapper.
 
 ```bash
 git clone https://github.com/SukhmanAulakh18/streamcore.git
@@ -47,46 +103,126 @@ cd streamcore
 ./gradlew build
 ```
 
+Run the demo. It appends records in batches, closes the log, reopens it (which runs recovery), verifies checksums and reads everything back:
+
 ```bash
 ./gradlew :engine:run --args="/tmp/streamcore-demo 10000"
 ```
 
-The demo appends records, reopens the log, verifies checksums and reads everything back. Its output has this shape:
+Output has this shape (`<n>` values depend on your run):
 
 ```text
-dir:          <absolute path>
-flush policy: <policy>
-appended:     <n> records (offsets <first>..<last>)
-read back:    <n> records after reopen, all checksums valid
-segments:     <n>, <bytes> bytes on disk
-last record:  offset <n>, value <text>
+dir:          /tmp/streamcore-demo
+flush policy: EVERY_APPEND
+appended:     10000 records (offsets 0..9999)
+read back:    10000 records after reopen, all checksums valid
+segments:     <n>, <n> bytes on disk
+last record:  offset 9999, value {"event":"page_view","seq":9999}
 ```
 
-For macOS and Windows, see [docs/setup.md](docs/setup.md).
+To compare with the weaker flush policy, use a fresh directory:
+
+```bash
+./gradlew :engine:run --args="/tmp/streamcore-demo-pc 10000 page-cache"
+```
+
+The demo is a smoke test, not a benchmark. Setup notes for macOS and Windows are in [docs/setup.md](docs/setup.md).
+
+Using the log from Java:
+
+```java
+import io.github.sukhmanaulakh18.streamcore.engine.log.Log;
+import io.github.sukhmanaulakh18.streamcore.engine.log.LogConfig;
+import io.github.sukhmanaulakh18.streamcore.engine.log.Record;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.List;
+
+try (Log log = Log.open(Path.of("/tmp/my-log"), LogConfig.defaults())) {
+    long offset = log.append(
+        "user-1".getBytes(StandardCharsets.UTF_8),
+        "signed_up".getBytes(StandardCharsets.UTF_8));          // throws IOException
+
+    List<Record> records = log.read(offset, 1 << 20);           // up to ~1 MiB; throws IOException
+    System.out.println(records.getFirst().offset());
+}   // close() flushes and releases the log
+```
+
+## Roadmap
+
+A phase is done only when its software works end to end, its tests pass in CI and its docs are updated.
+
+| Phase | Goal | Status |
+|---|---|---|
+| 0 | Requirements, threat model, decisions | ✅ |
+| 1 | Single-node durable log | ✅ |
+| 2 | Concurrency, partitions, networking | ⬜ |
+| 3 | Local console and read-only Kafka inspection | ⬜ |
+| 4 | Accounts, workspaces, security baseline | ⬜ |
+| 5 | Reliability lab, replay, dead letter queue | ⬜ |
+| 6 | Benchmarks, profiling, measured optimisation | ⬜ |
+| 7 | Experimental replication | ⬜ |
+| 8 | Diagnostics (rules first, optional LLM later) | ⬜ |
+| 9 | Deploy, observe, harden | ⬜ |
+| 10 | Public release and iteration | ⬜ |
+
+The v0.1 public release is Phases 0 to 5 plus rule-based diagnostics. Details and acceptance criteria: [roadmap.md](docs/plan/roadmap.md).
+
+## Project layout
+
+```text
+engine/                      Phase 1: the durable log
+  src/main/java/.../engine/
+    log/                     Log, LogConfig, FlushPolicy, Record, RecordFormat, Segment, exceptions
+    demo/                    LogDemo, the runnable smoke test
+  src/test/java/.../engine/
+    log/                     unit, recovery, retention, concurrency and property tests
+docs/
+  product/                   PRD
+  architecture/              architecture, technology selection, data model and API proposal
+  security/                  threat model
+  engine/                    storage format
+  adr/                       architecture decision records
+  plan/                      roadmap
+  learning/                  curriculum and lessons
+gradle/                      version catalog and wrapper
+.github/workflows/           CI
+```
+
+Planned modules: Connect, Console, Lab, Benchmarks, Replication, Diagnostics, Observe, CLI/SDK, Deploy.
 
 ## Documentation
 
-- [Product requirements (PRD)](docs/product/PRD.md)
-- [Architecture](docs/architecture/ARCHITECTURE.md)
-- [Technology selection](docs/architecture/technology.md)
-- [Data model and API proposal](docs/architecture/data-model-and-api.md)
-- [Threat model](docs/security/threat-model.md)
-- [Storage format](docs/engine/storage-format.md)
-- [Architecture decision records](docs/adr/README.md)
-- [Roadmap](docs/plan/roadmap.md)
-- [Curriculum](docs/learning/curriculum.md)
-- [Lesson 01: the durable log](docs/learning/01-durable-log.md)
-- [Local setup](docs/setup.md)
-- [Audit](docs/AUDIT.md)
+- **Product:** [PRD](docs/product/PRD.md)
+- **Architecture:** [Architecture](docs/architecture/ARCHITECTURE.md), [Technology selection](docs/architecture/technology.md), [Data model and API proposal](docs/architecture/data-model-and-api.md)
+- **Security:** [Threat model](docs/security/threat-model.md)
+- **Engine:** [Storage format and durability](docs/engine/storage-format.md)
+- **Decisions:** [ADR index](docs/adr/README.md) (ADR 0001 to 0009)
+- **Plan:** [Roadmap](docs/plan/roadmap.md), [Audit](docs/AUDIT.md)
+- **Learning:** [Curriculum](docs/learning/curriculum.md), [Lesson 01: the durable log](docs/learning/01-durable-log.md)
+- **Setup:** [Local setup](docs/setup.md)
 
-## Principles
+## Engineering principles
 
-- Correctness before performance.
-- Measure before optimizing.
-- No fabricated metrics.
-- Explicit delivery guarantees.
-- Bounded resources.
+- **Correctness before performance.** Invariants are tested before anything is optimised.
+- **Measure before optimising.** Optimise only what a profile shows.
+- **No fabricated metrics.** A number comes from a measurement, or it is labelled as demonstration data.
+- **Explicit delivery guarantees.** Durability and acknowledgement semantics are documented and tested, never implied.
+- **Bounded resources and backpressure.** Queues, requests, pages and experiments have limits.
+- **Self-hosted first.** No vendor lock-in; the hosted edition uses synthetic workloads.
+- **Decisions recorded as ADRs.** A decision is written down before it is implemented.
+- **Working software at every milestone.** Each phase ends with something that runs and passes CI.
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) before opening a pull request.
+
+## Security
+
+Report vulnerabilities as described in [SECURITY.md](SECURITY.md). The design-level analysis is in the [threat model](docs/security/threat-model.md).
 
 ## License
 
-Apache-2.0, see [LICENSE](LICENSE). Apache Kafka is a trademark of the Apache Software Foundation; StreamCore is not affiliated with it.
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+Apache Kafka, Kafka and the Kafka logo are trademarks of the Apache Software Foundation. StreamCore is an independent project, not affiliated with or endorsed by the ASF.
