@@ -43,6 +43,8 @@ Every streaming system (Kafka, Redpanda, Pulsar's BookKeeper, NATS JetStream) is
 
 **It found a real bug:** when a read's byte budget ran out in the middle of one segment, the loop went on into the next segment and could add a small record from there, so a consumer would silently skip offsets. The fix: stop as soon as a segment was not read to its end. `LogTest.readThatFillsUpInsideASegmentDoesNotSkipToTheNextSegment` pins it, and it fails if the fix is reverted.
 
+`CrashRecoveryTest` is the real thing: a child JVM (`CrashWriter`) appends and prints each offset only after `append` returns; the test kills it with SIGKILL, reopens the log and checks that every printed offset is present with the right value, over several rounds on the same directory. It proves survival of a process crash (including near segment rolls), not power loss: the OS page cache survives a killed process, so no test here can prove fsync behaviour. Run only it with `./gradlew :engine:test --tests '*CrashRecoveryTest*'`.
+
 **Lesson:** example-based tests are written by someone who already believes the code works. Property-based tests are not.
 
 ## 9. Profiling and debugging

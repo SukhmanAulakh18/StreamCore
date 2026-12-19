@@ -28,17 +28,17 @@ Legend: ✅ done · 🟡 in progress · ⬜ not started
 | Model-based test | Random append, batch, reopen and read sequences match an in-memory list | ✅ `LogPropertyTest` (found and fixed one bug) |
 | Runnable demo | `./gradlew :engine:run` writes, reopens, verifies and reads back | ✅ |
 
-**Remaining Phase 1 debt (tracked, not blocking):** crash tests that use a real `kill -9` of a child process (instead of simulated file damage); a jcstress check of the `endOffset` publication.
+**Remaining Phase 1 debt (tracked, not blocking):** a jcstress check of the `endOffset` publication.
 
 ## Phase 2: Concurrency, partitions, networking ⬜
-| Item | Acceptance criteria |
-|---|---|
-| Topics and partitions | Create a topic with N partitions; a key hashes to a stable partition; offsets are local to each partition; ordering tests per partition |
-| Bounded producer queue + group commit | Queue full → the request is rejected with a retriable error (never unbounded growth); one fsync covers many concurrent producers; memory stays bounded under a 10× overload test |
-| Network protocol v1 | Produce, fetch, metadata, health, commit/fetch offset; maximum frame size, timeouts, connection limit; fuzz test with no crash or hang |
-| Consumer offsets | Commits survive a restart; at-most-once vs at-least-once demonstrated by tests and documented |
-| Kill -9 crash test | Child process killed during appends; after restart every acknowledged record under `EVERY_APPEND` is present |
-| Graceful shutdown | In-flight requests finish or fail cleanly within a deadline |
+| Item | Acceptance criteria | Status |
+|---|---|---|
+| Topics and partitions | Create a topic with N partitions; a key hashes to a stable partition; offsets are local to each partition; ordering tests per partition | ⬜ |
+| Bounded producer queue + group commit | Queue full → the request is rejected with a retriable error (never unbounded growth); one fsync covers many concurrent producers; memory stays bounded under a 10× overload test | ⬜ |
+| Network protocol v1 | Produce, fetch, metadata, health, commit/fetch offset; maximum frame size, timeouts, connection limit; fuzz test with no crash or hang | ⬜ |
+| Consumer offsets | Commits survive a restart; at-most-once vs at-least-once demonstrated by tests and documented | ⬜ |
+| Kill -9 crash test | Child process killed during appends; after restart every acknowledged record under `EVERY_APPEND` is present | ✅ `CrashRecoveryTest` |
+| Graceful shutdown | In-flight requests finish or fail cleanly within a deadline | ⬜ |
 
 ## Phase 3: Local console + read-only Kafka inspection ⬜
 Spring Boot control plane, PostgreSQL with Flyway, Next.js console, Docker Compose (Kafka 4.x KRaft, Postgres, app). Single local user, no accounts yet.
