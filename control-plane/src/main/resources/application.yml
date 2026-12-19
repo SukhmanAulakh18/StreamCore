@@ -44,7 +44,17 @@ spring:
       # The tables come from Flyway (V2), not from Spring Session.
       initialize-schema: never
 
+logging:
+  level:
+    # These print every client config at INFO; keep them quiet so a config dump can never reach a log (T-3).
+    org.apache.kafka.clients.admin.AdminClientConfig: WARN
+    org.apache.kafka.clients.consumer.ConsumerConfig: WARN
+    org.apache.kafka.common.config.AbstractConfig: WARN
+
 streamcore:
+  # Key-encryption keys for cluster credentials (ADR-0017): STREAMCORE_KEYRING="id:base64key[,id:base64key...]" (first = primary)
+  # or STREAMCORE_KEYRING_FILE=/path (one entry per line). Set exactly one. There is deliberately no default key.
+  # crypto.dev-key=true generates a throwaway in-memory key for local development only.
   auth:
     # first-user-only (default) or open
     registration: ${STREAMCORE_AUTH_REGISTRATION:first-user-only}

@@ -9,6 +9,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * All SQL is parameterised and every query is scoped by workspace. Call only inside {@code WorkspaceTx.inWorkspace}:
@@ -17,39 +18,94 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class ClusterRepository {
 
-    private static final RowMapper<Cluster> MAPPER = (rs, i) -> new Cluster(
+    /** The encrypted record exactly as stored. */
+    public record StoredCredentials(byte[] ciphertext, String keyId) {}
+
+    private static final String COLUMNS =
+            "id, name, bootstrap_servers, security_protocol, credential_summary::text as credential_summary, created_at, updated_at";
+
+    private final JdbcClient jdbc;
+    private final JsonMapper json;
+    private final RowMapper<Cluster> mapper = (rs, i) -> new Cluster(
             rs.getObject("id", UUID.class),
             rs.getString("name"),
             rs.getString("bootstrap_servers"),
             rs.getString("security_protocol"),
-            null,
+            summary(rs.getString("credential_summary")),
             rs.getObject("created_at", OffsetDateTime.class).toInstant(),
             rs.getObject("updated_at", OffsetDateTime.class).toInstant());
 
-    private static final String COLUMNS = "id, name, bootstrap_servers, security_protocol, created_at, updated_at";
-
-    private final JdbcClient jdbc;
-
-    public ClusterRepository(JdbcClient jdbc) {
+    public ClusterRepository(JdbcClient jdbc, JsonMapper json) {
         this.jdbc = jdbc;
+        this.json = json;
     }
 
-    public Cluster insert(UUID workspaceId, Cluster c) {
-        return jdbc.sql("insert into clusters (id, workspace_id, name, bootstrap_servers, security_protocol, created_at, updated_at)"
-                        + " values (:id, :ws, :name, :bootstrap, :protocol, :createdAt, :updatedAt) returning " + COLUMNS)
+    private CredentialSummary summary(String text) {
+        return text == null ? null : json.readValue(text, CredentialSummary.class);
+    }
+
+    /** Insert; credentials, when given, are already encrypted. */
+    public Cluster insert(UUID workspaceId, Cluster c, StoredCredentials creds) {
+        return jdbc.sql("insert into clusters (id, workspace_id, name, bootstrap_servers, security_protocol,"
+                        + " credentials_ciphertext, credentials_key_id, credential_summary, created_at, updated_at)"
+                        + " values (:id, :ws, :name, :bootstrap, :protocol, :ct, :keyId, cast(:summary as jsonb),"
+                        + " :createdAt, :updatedAt) returning " + COLUMNS)
                 .param("id", c.id())
                 .param("ws", workspaceId)
                 .param("name", c.name())
                 .param("bootstrap", c.bootstrapServers())
                 .param("protocol", c.securityProtocol())
+                .param("ct", creds == null ? null : creds.ciphertext(), java.sql.Types.BINARY)
+                .param("keyId", creds == null ? null : creds.keyId(), java.sql.Types.VARCHAR)
+                .param("summary", c.credentialSummary() == null ? null : json.writeValueAsString(c.credentialSummary()),
+                        java.sql.Types.VARCHAR)
                 .param("createdAt", Timestamp.from(c.createdAt()))
                 .param("updatedAt", Timestamp.from(c.updatedAt()))
-                .query(MAPPER).single();
+                .query(mapper).single();
+    }
+
+    public Optional<StoredCredentials> findCredentials(UUID workspaceId, UUID id) {
+        return jdbc.sql("select credentials_ciphertext, credentials_key_id from clusters"
+                        + " where workspace_id = :ws and id = :id and credentials_ciphertext is not null")
+                .param("ws", workspaceId).param("id", id)
+                .query((rs, i) -> new StoredCredentials(rs.getBytes(1), rs.getString(2))).optional();
+    }
+
+    public void setCredentials(UUID workspaceId, UUID id, StoredCredentials creds, CredentialSummary summary) {
+        jdbc.sql("update clusters set credentials_ciphertext = :ct, credentials_key_id = :keyId,"
+                        + " credential_summary = cast(:summary as jsonb) where workspace_id = :ws and id = :id")
+                .param("ct", creds.ciphertext()).param("keyId", creds.keyId())
+                .param("summary", json.writeValueAsString(summary))
+                .param("ws", workspaceId).param("id", id).update();
+    }
+
+    public void clearCredentials(UUID workspaceId, UUID id) {
+        jdbc.sql("update clusters set credentials_ciphertext = null, credentials_key_id = null, credential_summary = null"
+                        + " where workspace_id = :ws and id = :id")
+                .param("ws", workspaceId).param("id", id).update();
+    }
+
+    /** Compare-and-swap used by rewrap: succeeds only if the row still holds {@code oldCiphertext}. */
+    public boolean replaceEnvelope(UUID workspaceId, UUID id, byte[] oldCiphertext, StoredCredentials replacement) {
+        return jdbc.sql("update clusters set credentials_ciphertext = :new, credentials_key_id = :keyId"
+                        + " where workspace_id = :ws and id = :id and credentials_ciphertext = :old")
+                .param("new", replacement.ciphertext()).param("keyId", replacement.keyId())
+                .param("old", oldCiphertext).param("ws", workspaceId).param("id", id).update() > 0;
+    }
+
+    /** Id, key id and ciphertext of every cluster in the workspace that has credentials. */
+    public record EnvelopeRow(UUID id, byte[] ciphertext, String keyId) {}
+
+    public List<EnvelopeRow> envelopes(UUID workspaceId) {
+        return jdbc.sql("select id, credentials_ciphertext, credentials_key_id from clusters"
+                        + " where workspace_id = :ws and credentials_ciphertext is not null order by id")
+                .param("ws", workspaceId)
+                .query((rs, i) -> new EnvelopeRow(rs.getObject(1, UUID.class), rs.getBytes(2), rs.getString(3))).list();
     }
 
     public Optional<Cluster> find(UUID workspaceId, UUID id) {
         return jdbc.sql("select " + COLUMNS + " from clusters where workspace_id = :ws and id = :id")
-                .param("ws", workspaceId).param("id", id).query(MAPPER).optional();
+                .param("ws", workspaceId).param("id", id).query(mapper).optional();
     }
 
     /** Newest first; {@code after} is the keyset of the last row of the previous page. */
@@ -57,7 +113,7 @@ public class ClusterRepository {
         if (afterCreatedAt == null) {
             return jdbc.sql("select " + COLUMNS + " from clusters where workspace_id = :ws"
                             + " order by created_at desc, id desc limit :limit")
-                    .param("ws", workspaceId).param("limit", limit).query(MAPPER).list();
+                    .param("ws", workspaceId).param("limit", limit).query(mapper).list();
         }
         return jdbc.sql("select " + COLUMNS + " from clusters where workspace_id = :ws"
                         + " and (created_at, id) < (cast(:ts as timestamptz), cast(:afterId as uuid))"
@@ -66,19 +122,22 @@ public class ClusterRepository {
                 .param("ts", Timestamp.from(afterCreatedAt))
                 .param("afterId", afterId)
                 .param("limit", limit)
-                .query(MAPPER).list();
+                .query(mapper).list();
     }
 
-    public Optional<Cluster> update(UUID workspaceId, UUID id, String name, String bootstrapServers, Instant now) {
+    public Optional<Cluster> update(
+            UUID workspaceId, UUID id, String name, String bootstrapServers, String securityProtocol, Instant now) {
         return jdbc.sql("update clusters set name = coalesce(:name, name),"
-                        + " bootstrap_servers = coalesce(:bootstrap, bootstrap_servers), updated_at = :now"
+                        + " bootstrap_servers = coalesce(:bootstrap, bootstrap_servers),"
+                        + " security_protocol = coalesce(:protocol, security_protocol), updated_at = :now"
                         + " where workspace_id = :ws and id = :id returning " + COLUMNS)
                 .param("name", name)
                 .param("bootstrap", bootstrapServers)
+                .param("protocol", securityProtocol)
                 .param("now", Timestamp.from(now))
                 .param("ws", workspaceId)
                 .param("id", id)
-                .query(MAPPER).optional();
+                .query(mapper).optional();
     }
 
     public boolean delete(UUID workspaceId, UUID id) {

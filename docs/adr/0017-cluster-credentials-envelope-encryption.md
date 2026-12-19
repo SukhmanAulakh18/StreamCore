@@ -18,7 +18,7 @@ Option 3, with an interface that lets option 4 plug in later.
 - The data key is wrapped with AES-256-GCM by a key-encryption key (KEK). KEKs come from `STREAMCORE_KEYRING`, a list of `id:base64key` entries (or a file named by `STREAMCORE_KEYRING_FILE`), never from the database. The first entry is the primary and is used for new writes; the others remain readable, so keys can be rotated.
 - The stored value is a versioned binary record: format version, KEK id, wrapped data key, nonce and ciphertext with its tag.
 - The associated data binds the ciphertext to its row: `workspace_id`, `cluster_id` and the format version. A ciphertext copied to another row fails to decrypt.
-- Credentials are write-only through the API. Responses say only `hasCredentials` and which mechanism is set.
+- Credentials are write-only through the API. Responses carry only a `credentialSummary`: the SASL mechanism and username, and whether a CA or client certificate is stored.
 - Decrypted credentials live only in memory for the life of a Kafka client and are never logged. `toString()` on credential types prints `***`, and a log filter masks values for known secret keys (`sasl.jaas.config`, `ssl.key.password` and similar).
 - The control plane refuses to start when a cluster row references a KEK id missing from the keyring, and when the keyring is empty while credentials exist. A development key is generated only with an explicit `streamcore.crypto.dev-key=true`, never by default.
 - Supported security protocols: `PLAINTEXT`, `SSL`, `SASL_PLAINTEXT` and `SASL_SSL`, with SASL mechanisms `PLAIN`, `SCRAM-SHA-256` and `SCRAM-SHA-512`, and PEM truststores and keystores.

@@ -115,6 +115,10 @@ Spring Boot's usual relaxed binding applies: `streamcore.events.preview-bytes` c
 | `streamcore.auth.rate-limit.max-failures` / `.window` / `.max-backoff` / `.max-keys` | `5` / `15m` / `15m` / `10000` | Login rate limiter. |
 | `streamcore.clusters.allowed-hosts` / `STREAMCORE_ALLOWED_HOSTS` | `localhost,127.0.0.1,kafka` | Hosts a cluster may use. Exact, case-insensitive match; `*.example.com` allows any subdomain (not `example.com` itself). |
 | `streamcore.seed-clusters[n].name` and `.bootstrap-servers` / `STREAMCORE_SEEDCLUSTERS_0_NAME`, `STREAMCORE_SEEDCLUSTERS_0_BOOTSTRAPSERVERS` | empty | Clusters registered in workspace `local` at startup if no cluster with that name exists. Each is validated and checked against the allowlist like an API request; an invalid or disallowed one is logged and skipped. Docker Compose seeds `local-compose` → `kafka:9092`. |
+| `streamcore.keyring` / `STREAMCORE_KEYRING` | unset | Key-encryption keys, `id:base64key[,id:base64key...]`, first = primary. Exactly one of this and `STREAMCORE_KEYRING_FILE`. See "Cluster credentials". |
+| `streamcore.keyring-file` / `STREAMCORE_KEYRING_FILE` | unset | A file with one `id:base64key` per line (`#` comments). |
+| `streamcore.crypto.dev-key` | `false` | Generates a random in-memory key with a loud WARN. Local development only; stored credentials become unreadable after a restart (startup then refuses). Never a default; cannot be combined with a keyring. |
+| `streamcore.crypto.rewrap` (`--streamcore.crypto.rewrap=true`) | `false` | Admin action: re-wrap every stored data key under the primary key, then exit. |
 | `streamcore.events.preview-bytes` | `4096` | Maximum size of a payload preview in UTF-8 bytes (base64: characters). |
 | `streamcore.events.scan-deadline-ms` | `5000` | Overall time budget of one event scan. |
 | `streamcore.events.redact-fields` | `password, passwd, secret, token, accesstoken, refreshtoken, apikey, authorization, cookie, ssn, creditcard, cardnumber, cvv, pin, privatekey` | Field names whose JSON values are replaced. Matching ignores case, `-` and `_`. |
@@ -124,6 +128,37 @@ Spring Boot's usual relaxed binding applies: `streamcore.events.preview-bytes` c
 | `streamcore.stream.max-streams` | `16` | Maximum concurrent SSE streams; more get 503. |
 | `streamcore.stream.keep-alive-seconds` | `15` | Interval of SSE keep-alive comments. |
 | `spring.threads.virtual.enabled` | `true` | Request threads are virtual threads. |
+
+## Cluster credentials (milestone 4.2, ADR-0017)
+
+Clusters may use `PLAINTEXT`, `SSL`, `SASL_PLAINTEXT` or `SASL_SSL`. Credentials are sent once in `credentials` and are **write-only**: no response, audit event or log line carries them; responses have only `credentialSummary` (`saslMechanism`, `saslUsername`, `tlsCa`, `tlsClientCert`). Only `PATCH` with `credentials` (replaces everything) or `clearCredentials: true` changes them; both together is a 400.
+
+Validation (all 400 with field errors, never echoing a PEM or password): `SASL_*` requires `credentials.sasl`; `PLAINTEXT` and `SSL` reject sasl; `PLAINTEXT` and `SASL_PLAINTEXT` reject tls; `clientCertPem` and `clientKeyPem` go together; certificates must parse (X.509 PEM), keys must be PKCS#8 PEM (`BEGIN PRIVATE KEY`, or `BEGIN ENCRYPTED PRIVATE KEY` with `clientKeyPassword`; PKCS#1 `BEGIN RSA PRIVATE KEY` is rejected); user name and password must not contain control characters. A `PATCH` that changes `securityProtocol` so that the stored credentials no longer fit is a 400 unless credentials are replaced or cleared in the same request. The client certificate is not checked against the key. Hostname verification (`ssl.endpoint.identification.algorithm=https`) stays at the Kafka client default.
+
+**Storage.** Table `clusters` (migration V3): `credentials_ciphertext bytea`, `credentials_key_id text`, `credential_summary jsonb` (non-secret), all null or all set. The ciphertext is a versioned envelope:
+
+```
+[version = 1 (1 byte)]
+[kekIdLen (1 byte, unsigned)] [kekId (ASCII, kekIdLen bytes)]
+[wrapNonce (12)] [wrappedDek (32 + 16 tag = 48)]
+[dataNonce (12)] [ciphertext + GCM tag (16)]
+```
+
+The credentials are serialised to JSON and encrypted with AES-256-GCM under a fresh random 256-bit data key (DEK) and a random 96-bit nonce. AAD of the data = `version (1) || workspaceId (16, big-endian UUID) || clusterId (16)`, so a ciphertext copied to another row (or workspace) fails to decrypt. The DEK is wrapped with AES-256-GCM under the primary KEK with its own random nonce; AAD of the wrap = `version || kekId bytes`. DEK arrays are zeroed after use (best effort). Only the JDK is used (`javax.crypto`). The `KeyWrapper` interface is the seam for a future Vault or KMS implementation.
+
+**Keyring.** `STREAMCORE_KEYRING` or `STREAMCORE_KEYRING_FILE` (exactly one): each key is exactly 32 bytes in base64, ids are `[A-Za-z0-9_-]{1,32}` and unique; the first entry is primary. Parsing errors never print key material.
+
+**Startup checks.** The control plane refuses to start when any `clusters.credentials_key_id` is not in the keyring, or when credentials exist and the keyring is empty (this also catches a `dev-key` that differs from the key that wrote the rows). The check runs as the first application runner, before the seeder; the HTTP port may already be open for a moment, but the process exits non-zero.
+
+**Rotation.** Add the new key first, restart, run `--streamcore.crypto.rewrap=true` (re-wraps every DEK under the primary; the data and its nonce are copied byte for byte; exits 0), then remove the old key. Steps: docs/deploy/compose.md, "The keyring".
+
+**Decryption and clients.** Credentials are decrypted only when a Kafka client is created (`ClusterService.connection`, used by the test-connection, topics, events, groups and stream paths) and are built into the client config inside the `kafka` package only (`SecurityConfigs`): `sasl.mechanism` and `sasl.jaas.config` (Plain or Scram login module; `\` and `"` in the user name and password are backslash-escaped), `ssl.truststore.type=PEM` with `ssl.truststore.certificates`, `ssl.keystore.type=PEM` with `ssl.keystore.certificate.chain`, `ssl.keystore.key` and `ssl.key.password`. If a row cannot be decrypted, `test-connection` reports `ok: false` and other calls return 503, without detail beyond "wrong key, a different row or damaged data".
+
+**Log masking.** Credential types print `***` in `toString()`. A Logback `TurboFilter` (`SecretMaskingFilter`) re-logs any message containing `sasl.jaas.config`, `ssl.key.password`, `ssl.keystore.key`, `password=` or a PEM private key with the values masked. The Kafka loggers that print whole client configs (`AdminClientConfig`, `ConsumerConfig`, `AbstractConfig`) are set to WARN so config dumps never appear. A test runs a full SASL inspection flow and scans every captured log line.
+
+**Audit.** `cluster.credentials_changed` (with the summary: mechanism, user name, which PEMs) and `cluster.credentials_cleared`, besides `cluster.created` and `cluster.updated`.
+
+**Not tested.** A live TLS or SASL_SSL broker (TLS config building and PEM validation are unit-tested; `SASL_PLAINTEXT` with SCRAM-SHA-512 runs against a real broker), and the `PLAIN` and `SCRAM-SHA-256` mechanisms against a broker.
 
 ## Read-only guarantees
 

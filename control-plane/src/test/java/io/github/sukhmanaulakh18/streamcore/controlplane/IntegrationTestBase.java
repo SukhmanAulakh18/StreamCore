@@ -41,6 +41,8 @@ public abstract class IntegrationTestBase {
 
     protected static final String OWNER_PASSWORD = "owner-pw";
     protected static final String APP_PASSWORD = "app-pw";
+    /** Test-only key (base64 of 32 ASCII bytes). */
+    protected static final String TEST_KEYRING = "test-1:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
     protected static final String USER_PASSWORD = "correct-horse-battery-1";
 
     protected static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine")
@@ -78,6 +80,7 @@ public abstract class IntegrationTestBase {
         registry.add("spring.flyway.url", POSTGRES::getJdbcUrl);
         registry.add("spring.flyway.user", () -> "streamcore_owner");
         registry.add("spring.flyway.password", () -> OWNER_PASSWORD);
+        registry.add("streamcore.keyring", () -> TEST_KEYRING);
         registry.add("streamcore.clusters.allowed-hosts", () -> "localhost,127.0.0.1,kafka," + KAFKA.getHost());
     }
 

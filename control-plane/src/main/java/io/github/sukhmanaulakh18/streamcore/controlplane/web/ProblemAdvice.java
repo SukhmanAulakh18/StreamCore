@@ -54,6 +54,13 @@ public class ProblemAdvice extends ResponseEntityExceptionHandler {
         return respond(pd, request);
     }
 
+    @ExceptionHandler(io.github.sukhmanaulakh18.streamcore.controlplane.crypto.CredentialCryptoException.class)
+    ResponseEntity<Object> crypto(io.github.sukhmanaulakh18.streamcore.controlplane.crypto.CredentialCryptoException e,
+            HttpServletRequest request) {
+        log.warn("Credential crypto failure: {}", e.getMessage());
+        return api(ApiException.unavailable(e.getMessage()), request);
+    }
+
     @ExceptionHandler(Exception.class)
     ResponseEntity<Object> unknown(Exception e, HttpServletRequest request) {
         log.error("Unhandled error on {} {}", request.getMethod(), request.getRequestURI(), e);

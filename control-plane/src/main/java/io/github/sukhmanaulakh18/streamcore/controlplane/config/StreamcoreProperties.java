@@ -13,7 +13,22 @@ public record StreamcoreProperties(
         @DefaultValue Kafka kafka,
         @DefaultValue Stream stream,
         @DefaultValue Auth auth,
-        List<SeedCluster> seedClusters) {
+        List<SeedCluster> seedClusters,
+        String keyring,
+        String keyringFile,
+        @DefaultValue Crypto crypto) {
+
+    /**
+     * {@code devKey} generates an in-memory key (local development only, never a default). {@code rewrap} re-wraps
+     * every stored data key under the primary key and exits.
+     */
+    public record Crypto(@DefaultValue("false") boolean devKey, @DefaultValue("false") boolean rewrap) {}
+
+    /** Never print the keyring. */
+    @Override
+    public String toString() {
+        return "StreamcoreProperties[***]";
+    }
 
     /** A cluster registered in workspace {@code local} at startup if no cluster with that name exists. */
     public record SeedCluster(String name, String bootstrapServers) {}

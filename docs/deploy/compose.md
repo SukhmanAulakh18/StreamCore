@@ -55,7 +55,23 @@ The control plane refuses to register a cluster whose host is not on an allowlis
 1. Add its host to the `app` service environment, for example `STREAMCORE_ALLOWED_HOSTS: localhost,127.0.0.1,kafka,broker.example.internal`, and run `docker compose up -d`.
 2. Register it in the console (Clusters, Register cluster) or with the API, using a bootstrap address the **container** can reach. `localhost` inside the container is the container itself; for a broker on your own machine use the host address your Docker setup provides (for example `host.docker.internal` on Docker Desktop) and allowlist that name.
 
-Only PLAINTEXT connections are supported so far (credentials and TLS come in a later milestone). The control plane only reads: it lists topics and groups and previews records, and never creates, changes or deletes anything in Kafka. Further settings are in [docs/control-plane/README.md](../control-plane/README.md).
+The cluster may use `PLAINTEXT`, `SSL`, `SASL_PLAINTEXT` or `SASL_SSL`; passwords and keys you enter are stored encrypted (see "The keyring" below). The control plane only reads: it lists topics and groups and previews records, and never creates, changes or deletes anything in Kafka. Further settings are in [docs/control-plane/README.md](../control-plane/README.md).
+
+## The keyring
+
+Cluster passwords and TLS private keys are stored encrypted (ADR-0017). The key-encryption keys (KEKs) come from the environment, never from the database: `STREAMCORE_KEYRING="id:base64key[,id:base64key...]"` (or `STREAMCORE_KEYRING_FILE=/path`, one `id:base64key` per line, `#` comments; set exactly one). Each key is 32 random bytes in base64; ids are 1 to 32 characters of `A-Za-z0-9_-`. The first entry is the primary and encrypts new credentials; the others can still decrypt.
+
+- The committed `docker-compose.yml` ships a **local-only example key** (`local-example-1`) so the stack starts. It is public: anyone with the repository can decrypt a database encrypted with it. For anything beyond a laptop, generate your own with `openssl rand -base64 32`, put `STREAMCORE_KEYRING=prod-1:<key>` in an untracked `.env` file next to the compose file, keep it out of git, and **back it up**. Losing the keyring means re-entering every credential.
+- The control plane refuses to start if any stored cluster references a key id that is missing from the keyring, or if credentials exist and no keyring is set. Without a keyring (and without credentials) it starts, but cannot store credentials.
+- Do not change the key bytes under an existing id; add a new id instead.
+
+### Rotation
+
+1. Generate a new key and put it **first**, keeping the old one: `STREAMCORE_KEYRING=prod-2:<new>,prod-1:<old>`. Restart. New and edited credentials now use `prod-2`; old ones still decrypt.
+2. Re-wrap the stored data keys under the primary (data is not re-encrypted): run the application once with `--streamcore.crypto.rewrap=true`, for example `docker compose run --rm app --streamcore.crypto.rewrap=true` (same database and keyring as the running service). It re-wraps every row, logs the count and exits with code 0. It is an admin action from a shell; there is no API for it.
+3. Remove the old key from the keyring and restart. Startup would refuse if any row still used it.
+
+To change a key's secret value because it leaked, rotate as above and then re-enter the credentials too: a leaked KEK plus an old database dump still decrypts that dump.
 
 ## Without Docker for the app
 

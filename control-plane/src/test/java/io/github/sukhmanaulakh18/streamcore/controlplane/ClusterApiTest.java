@@ -55,7 +55,7 @@ class ClusterApiTest extends IntegrationTestBase {
 
     @Test
     void validationErrorsListTheFields() {
-        Response r = post(CLUSTERS, "{\"name\":\"\",\"securityProtocol\":\"SASL_SSL\"}");
+        Response r = post(CLUSTERS, "{\"name\":\"\",\"securityProtocol\":\"BOGUS\"}");
         assertThat(r.status()).isEqualTo(400);
         assertThat(r.header("Content-Type")).startsWith("application/problem+json");
         List<String> fields = new ArrayList<>();

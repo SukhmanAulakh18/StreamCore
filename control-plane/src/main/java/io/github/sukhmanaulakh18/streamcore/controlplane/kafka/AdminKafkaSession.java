@@ -63,23 +63,23 @@ final class AdminKafkaSession implements KafkaSession {
     private static final Duration CLOSE_TIMEOUT = Duration.ofSeconds(2);
     private static final int OUT_OF_RANGE_RETRIES = 3;
 
-    private final String bootstrapServers;
+    private final ClusterConnection connection;
     private final StreamcoreProperties properties;
     private final Admin admin;
 
-    AdminKafkaSession(String bootstrapServers, StreamcoreProperties properties) {
-        this.bootstrapServers = bootstrapServers;
+    AdminKafkaSession(ClusterConnection connection, StreamcoreProperties properties) {
+        this.connection = connection;
         this.properties = properties;
         this.admin = Admin.create(commonConfig());
     }
 
     private Properties commonConfig() {
         Properties p = new Properties();
-        p.put(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
+        p.put(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, connection.bootstrapServers());
         p.put(CommonClientConfigs.CLIENT_ID_CONFIG, CLIENT_ID);
         p.put(CommonClientConfigs.REQUEST_TIMEOUT_MS_CONFIG, properties.kafka().requestTimeoutMs());
         p.put(CommonClientConfigs.DEFAULT_API_TIMEOUT_MS_CONFIG, properties.kafka().defaultApiTimeoutMs());
-        p.put(CommonClientConfigs.SECURITY_PROTOCOL_CONFIG, "PLAINTEXT");
+        p.putAll(SecurityConfigs.build(connection));
         p.put("enable.metrics.push", false);
         return p;
     }

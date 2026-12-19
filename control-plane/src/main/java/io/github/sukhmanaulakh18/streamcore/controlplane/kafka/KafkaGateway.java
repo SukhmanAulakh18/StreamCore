@@ -4,5 +4,5 @@ package io.github.sukhmanaulakh18.streamcore.controlplane.kafka;
 public interface KafkaGateway {
 
     /** Opens a short-lived session. The caller must close it. */
-    KafkaSession open(String bootstrapServers);
+    KafkaSession open(ClusterConnection connection);
 }

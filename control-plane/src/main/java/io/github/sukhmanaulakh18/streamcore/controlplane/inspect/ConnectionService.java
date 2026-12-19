@@ -37,7 +37,7 @@ public class ConnectionService {
         Cluster cluster = clusters.get(ws, clusterId);
         long start = System.nanoTime();
         ConnectionTest result;
-        try (KafkaSession session = gateway.open(cluster.bootstrapServers())) {
+        try (KafkaSession session = gateway.open(clusters.connection(ws, clusterId))) {
             ClusterInfo info = session.describeCluster(properties.kafka().connectionTestTimeoutMs());
             result = new ConnectionTest(true, elapsedMs(start), info.clusterId(), info.brokerCount(), info.controllerId(), null);
         } catch (RuntimeException e) {

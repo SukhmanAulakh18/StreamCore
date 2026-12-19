@@ -1,10 +1,10 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.stream;
 
 import java.util.UUID;
-import io.github.sukhmanaulakh18.streamcore.controlplane.cluster.Cluster;
 import io.github.sukhmanaulakh18.streamcore.controlplane.cluster.ClusterService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.config.StreamcoreProperties;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.ConsumerGroupService;
+import io.github.sukhmanaulakh18.streamcore.controlplane.kafka.ClusterConnection;
 import io.github.sukhmanaulakh18.streamcore.controlplane.kafka.KafkaGateway;
 import io.github.sukhmanaulakh18.streamcore.controlplane.kafka.KafkaModels.TopicMetadata;
 import io.github.sukhmanaulakh18.streamcore.controlplane.kafka.KafkaSession;
@@ -58,13 +58,13 @@ public class StreamService {
         if (interval < 1 || interval > 60) {
             throw ApiException.validation("intervalSeconds", "Must be between 1 and 60.");
         }
-        Cluster cluster = clusters.get(ws, clusterId);
+        ClusterConnection connection = clusters.connection(ws, clusterId);
         if (!permits.tryAcquire()) {
             throw ApiException.unavailable("Too many open streams.");
         }
         Stream stream;
         try {
-            stream = new Stream(gateway.open(cluster.bootstrapServers()), interval);
+            stream = new Stream(gateway.open(connection), interval);
         } catch (RuntimeException e) {
             permits.release();
             throw e;

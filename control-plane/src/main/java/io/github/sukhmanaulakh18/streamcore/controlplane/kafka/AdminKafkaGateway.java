@@ -13,7 +13,7 @@ public class AdminKafkaGateway implements KafkaGateway {
     }
 
     @Override
-    public KafkaSession open(String bootstrapServers) {
-        return new AdminKafkaSession(bootstrapServers, properties);
+    public KafkaSession open(ClusterConnection connection) {
+        return new AdminKafkaSession(connection, properties);
     }
 }

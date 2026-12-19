@@ -18,7 +18,7 @@ api_keys           (id uuid pk, workspace_id fk, key_id text unique not null, se
                     created_by fk, expires_at, last_used_at, revoked_at) -- key = sc_<key_id>_<secret>; SHA-256 of the secret
 spring_session, spring_session_attributes   -- Spring Session JDBC; state is the attribute sc.userId
 clusters           (id uuid pk, workspace_id fk, name text not null, bootstrap text not null,
-                    security_protocol text not null, credentials_ciphertext bytea, credentials_key_id text,
+                    security_protocol text not null, credentials_ciphertext bytea, credentials_key_id text, credential_summary jsonb,
                     is_sandbox boolean not null default false, unique (workspace_id, name))
 topic_settings     (cluster_id fk, topic text, json_schema jsonb, redaction_rules jsonb, is_dlq boolean,
                     pk (cluster_id, topic))          -- StreamCore's own settings; Kafka stays the source of truth for topics
@@ -40,7 +40,7 @@ audit_events       (id bigserial pk, chain text not null, workspace_id fk null, 
 ```
 Indexes: every foreign key; `audit_events (chain, id)` and `(workspace_id, id desc)`; `replay_jobs (workspace_id, status)`; `experiment_runs (experiment_id, started_at desc)`.
 
-**Implemented (Phase 4.1):** `users`, `workspaces`, `memberships`, `invites`, `api_keys`, the Spring Session tables, `clusters` and `audit_events` (migration `V2__identity_rls_audit.sql`). Two database roles: `streamcore_owner` runs Flyway; `streamcore_app` is the runtime role (no DDL; `audit_events` select and insert only). Row-level security (enabled and forced) on `clusters` and `audit_events` uses the transaction-local setting `streamcore.workspace_id`. A trigger rejects UPDATE, DELETE and TRUNCATE of `audit_events`. Other tables above are still proposals.
+**Implemented (Phase 4.1):** `users`, `workspaces`, `memberships`, `invites`, `api_keys`, the Spring Session tables, `clusters` and `audit_events` (migration `V2__identity_rls_audit.sql`). Phase 4.2 (`V3__cluster_credentials.sql`) adds to `clusters` the encrypted `credentials_ciphertext`, its `credentials_key_id` and the non-secret `credential_summary` (all null or all set) and widens `security_protocol` to `PLAINTEXT`, `SSL`, `SASL_PLAINTEXT`, `SASL_SSL`; the envelope format is in the control-plane README. Two database roles: `streamcore_owner` runs Flyway; `streamcore_app` is the runtime role (no DDL; `audit_events` select and insert only). Row-level security (enabled and forced) on `clusters` and `audit_events` uses the transaction-local setting `streamcore.workspace_id`. A trigger rejects UPDATE, DELETE and TRUNCATE of `audit_events`. Other tables above are still proposals.
 
 **Not stored:** event payloads, offsets or lag history (lag is computed live from Kafka and exported to Prometheus for history).
 

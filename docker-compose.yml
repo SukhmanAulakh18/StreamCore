@@ -75,6 +75,12 @@ services:
       # The local stack is plain HTTP on loopback, where the Secure cookie flag adds nothing and Safari would refuse the
       # cookie. Every other deployment keeps the default (true).
       STREAMCORE_AUTH_SECURE_COOKIE: "false"
+      # Key-encryption key for stored cluster credentials (ADR-0017), as id:base64key (first entry = primary).
+      # The default below is a PUBLIC, LOCAL-ONLY example: anyone who reads this file can decrypt a database dump that was
+      # protected with it. Generate your own with `openssl rand -base64 32`, put it in an untracked .env file as
+      # STREAMCORE_KEYRING=prod-1:<key>, keep it out of git, and back it up: losing it means re-entering every credential.
+      # Rotation: docs/deploy/compose.md ("The keyring").
+      STREAMCORE_KEYRING: ${STREAMCORE_KEYRING:-local-example-1:DONnsU9AmWDnCmcuw/HPTpsjVOvX9RpDNmonoWxpWMI=}
       STREAMCORE_SEEDCLUSTERS_0_NAME: local-compose
       STREAMCORE_SEEDCLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
     ports:
