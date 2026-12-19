@@ -1,6 +1,14 @@
 # Local development setup
 
-Today you need only a **JDK 21** and **Git**. Gradle downloads itself through the wrapper. Docker, Node.js and PostgreSQL arrive in Phase 3, and this page will be updated then.
+What you need depends on what you do. Gradle downloads itself through the wrapper.
+
+| To | You need |
+|---|---|
+| Build and test the Java modules (`./gradlew build`) | **JDK 21**, **Git**, and **Docker** running (the control-plane and demo-producer tests start PostgreSQL and Kafka with Testcontainers) |
+| Run the full stack (`docker compose up -d --build --wait`) | **Docker** with Compose v2 only; the images build the console and the jars themselves. See `docs/deploy/compose.md`. |
+| Work on the web console or run the browser gate | **Node.js 24** (`console/`, `e2e/`) |
+
+The engine alone (`./gradlew :engine:test`) still needs only JDK 21 and Git.
 
 ## Linux (Debian/Ubuntu)
 ```bash
@@ -30,7 +38,7 @@ Install **Eclipse Temurin 21** (`winget install EclipseAdoptium.Temurin.21.JDK`)
 ```powershell
 git clone https://github.com/SukhmanAulakh18/streamcore.git; cd streamcore; .\gradlew.bat build
 ```
-WSL2 with Ubuntu is recommended for later phases, which need Docker.
+WSL2 with Ubuntu is recommended for the Docker-based parts.
 
 ## Everyday commands
 ```bash

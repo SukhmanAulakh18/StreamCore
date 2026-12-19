@@ -9,7 +9,7 @@ StreamCore is an experimental Java streaming engine for learning how brokers wor
 ![Java](https://img.shields.io/badge/Java-21-orange.svg)
 ![Status](https://img.shields.io/badge/status-experimental-yellow.svg)
 
-> **Status.** Phases 0 to 2 are complete: design, the single-node durable log, and partitions, consumer offsets, group commit with backpressure, and a TCP server with a wire protocol. The engine is experimental. Everything else is planned.
+> **Status.** Phases 0 to 2 are complete: design, the single-node durable log, and partitions, consumer offsets, group commit with backpressure, and a TCP server with a wire protocol. Phase 3 (local console and read-only Kafka inspection) is in progress: the control plane, web console, Docker Compose stack and demo producer are implemented, and the browser gate passed when run end to end in a development sandbox; it is not yet marked complete in the [roadmap](docs/plan/roadmap.md). Everything else is planned.
 > The engine is experimental. It is not production-ready and it is not Kafka-compatible.
 
 ## Why StreamCore
@@ -53,6 +53,18 @@ The property-based test found a real bug: when a read's byte budget ran out in t
 
 Known debt: a jcstress check of the `endOffset` publication.
 
+### Console and control plane (Phase 3, in progress)
+
+Read-only inspection of an Apache Kafka cluster, plus a local stack to try it. No authentication yet: the stack binds to loopback only.
+
+| Feature | How | Docs |
+|---|---|---|
+| Control plane | Spring Boot REST API (OpenAPI first) with PostgreSQL metadata: register and test a cluster behind a host allowlist; list topics, partitions and consumer groups with lag; browse events (paged, filtered, truncated). It never writes to Kafka. | [control-plane](docs/control-plane/README.md), [openapi.yaml](docs/api/openapi.yaml) |
+| Redaction | Values of sensitive JSON fields (for example `password`, `cardNumber`) are replaced on the server before they leave the control plane | [control-plane](docs/control-plane/README.md) |
+| Live lag | Server-sent events stream group lag and topic rates | [control-plane](docs/control-plane/README.md) |
+| Web console | React SPA served by the control plane under a strict CSP: clusters, topics, event explorer, consumer groups, live view | [console](docs/console/README.md) |
+| Compose stack and demo producer | Kafka 4.x (KRaft), PostgreSQL, the app and a demo workload with three topics and three consumer groups | [deploy/compose](docs/deploy/compose.md), [demo-producer](demo-producer/README.md) |
+
 ## Durability, precisely
 
 What `append` guarantees depends on the flush policy you choose:
@@ -66,7 +78,7 @@ Readers never see a record before it is written (and, under `EVERY_APPEND`, fsyn
 
 ## Architecture
 
-Only `engine/` exists in code today. Every other box below is planned.
+The engine, control plane, console and demo producer exist in code today; the Compose stack runs the last three. Every other box below is planned.
 
 ```mermaid
 flowchart LR
@@ -97,12 +109,27 @@ Full design: [ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md).
 
 ## Quick start
 
-Prerequisites: JDK 21 and Git. Gradle downloads itself through the wrapper.
+### Try the console
+
+Prerequisites: Git and Docker with Compose v2.
 
 ```bash
 git clone https://github.com/SukhmanAulakh18/streamcore.git
 cd streamcore
+docker compose up -d --build --wait
 ```
+
+Then open <http://localhost:8080>. The bundled demo cluster `local-compose` is already registered: you will see its topics (`orders`, `payments`, `customer-events`), events with sensitive fields redacted, consumer groups with lag, and a live view. The first start builds the images and takes a few minutes. It listens on loopback only and has no login yet. Stop and delete the data with:
+
+```bash
+docker compose down -v
+```
+
+More in [docs/deploy/compose.md](docs/deploy/compose.md).
+
+### Build and run the engine
+
+Prerequisites: JDK 21 and Git (plus Docker running for the control-plane tests). Gradle downloads itself through the wrapper.
 
 ```bash
 ./gradlew build
@@ -170,7 +197,7 @@ A phase is done only when its software works end to end, its tests pass in CI an
 | 0 | Requirements, threat model, decisions | ✅ |
 | 1 | Single-node durable log | ✅ |
 | 2 | Concurrency, partitions, networking | ✅ |
-| 3 | Local console and read-only Kafka inspection | ⬜ |
+| 3 | Local console and read-only Kafka inspection | 🟡 |
 | 4 | Accounts, workspaces, security baseline | ⬜ |
 | 5 | Reliability lab, replay, dead letter queue | ⬜ |
 | 6 | Benchmarks, profiling, measured optimisation | ⬜ |
@@ -184,6 +211,12 @@ The v0.1 public release is Phases 0 to 5 plus rule-based diagnostics. Details an
 ## Project layout
 
 ```text
+control-plane/               Phase 3: Spring Boot API, Flyway migrations, Kafka inspection (Dockerfile builds it with the console)
+console/                     Phase 3: React + Vite web console
+demo-producer/               Phase 3: demo workload for the Compose stack
+e2e/                         Phase 3: Playwright gate test
+scripts/                     phase3-gate.sh
+docker-compose.yml           local stack: Kafka, PostgreSQL, control plane, demo producer
 engine/                      Phases 1 and 2: durable log, broker, wire protocol, server
   src/main/java/.../engine/
     log/                     Log, LogConfig, FlushPolicy, Record, RecordFormat, Segment, exceptions
@@ -199,6 +232,10 @@ docs/
   architecture/              architecture, technology selection, data model and API proposal
   security/                  threat model
   engine/                    storage format
+  api/                       OpenAPI contract
+  control-plane/             control plane guide
+  console/                   console guide
+  deploy/                    Docker Compose guide
   adr/                       architecture decision records
   plan/                      roadmap
   learning/                  curriculum and lessons
@@ -206,15 +243,16 @@ gradle/                      version catalog and wrapper
 .github/workflows/           CI
 ```
 
-Planned modules: Connect, Console, Lab, Benchmarks, Replication, Diagnostics, Observe, CLI/SDK, Deploy.
+Planned modules: Connect, Lab, Benchmarks, Replication, Diagnostics, Observe, CLI/SDK, Deploy.
 
 ## Documentation
 
 - **Product:** [PRD](docs/product/PRD.md)
 - **Architecture:** [Architecture](docs/architecture/ARCHITECTURE.md), [Technology selection](docs/architecture/technology.md), [Data model and API proposal](docs/architecture/data-model-and-api.md)
 - **Security:** [Threat model](docs/security/threat-model.md)
+- **Control plane and console:** [Control plane](docs/control-plane/README.md), [OpenAPI contract](docs/api/openapi.yaml), [Console](docs/console/README.md), [Docker Compose](docs/deploy/compose.md), [Demo producer](demo-producer/README.md)
 - **Engine:** [Storage format and durability](docs/engine/storage-format.md), [Write path](docs/engine/write-path.md), [Consumer offsets](docs/engine/consumer-offsets.md), [Wire protocol v1](docs/engine/protocol.md), [Server and client](docs/engine/server.md)
-- **Decisions:** [ADR index](docs/adr/README.md) (ADRs)
+- **Decisions:** [ADR index](docs/adr/README.md) (ADRs), including [ADR-0014](docs/adr/0014-control-plane-read-only-kafka-inspection.md) and [ADR-0015](docs/adr/0015-console-as-static-spa.md)
 - **Plan:** [Roadmap](docs/plan/roadmap.md), [Audit](docs/AUDIT.md)
 - **Learning:** [Curriculum](docs/learning/curriculum.md), [Lesson 01: the durable log](docs/learning/01-durable-log.md)
 - **Setup:** [Local setup](docs/setup.md)
