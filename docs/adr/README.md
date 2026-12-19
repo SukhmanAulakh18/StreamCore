@@ -22,3 +22,5 @@ One file per decision, never edited after it is accepted (supersede it with a ne
 | [0016](0016-identity-sessions-api-keys-roles.md) | Identity: server-side sessions, hashed API keys and four roles | Accepted |
 | [0017](0017-cluster-credentials-envelope-encryption.md) | Cluster credentials use envelope encryption with AES-256-GCM | Accepted |
 | [0018](0018-tenant-isolation-and-audit-log.md) | Tenant isolation with row-level security; a hash-chained audit log | Accepted |
+| [0019](0019-replay-and-dlq.md) | Replay is a planned, approved, audited job; DLQs are topics with a role | Accepted |
+| [0020](0020-reliability-lab.md) | The reliability lab checks invariants from recorded effects against a sandbox | Accepted |
