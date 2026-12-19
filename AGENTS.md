@@ -19,7 +19,7 @@ Today only `engine/` exists (Gradle module, Java 21). Other modules are created 
 - Tests live next to the code in `src/test`, using JUnit 6, AssertJ and jqwik.
 - Every bug fix gets a regression test that fails without the fix.
 - Dependencies are added only via `gradle/libs.versions.toml` with pinned versions.
-- Record major decisions as ADRs in `docs/adr` (next number: 0010) before implementing.
+- Record major decisions as ADRs in `docs/adr` (next free number: see docs/adr/README.md) before implementing.
 - Update docs in the same change as the code.
 - Never fabricate performance numbers or user stats. Benchmarks must publish their environment: hardware, OS, JVM flags, flush policy, record size and duration.
 - The experimental engine must never be described as production-ready or Kafka-compatible.
