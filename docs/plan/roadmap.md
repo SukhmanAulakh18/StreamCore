@@ -48,10 +48,11 @@ Spring Boot control plane, PostgreSQL with Flyway, a React console served by the
 - **Gate:** `docker compose up` → the user sees the topics and lag of the bundled demo producer within 15 minutes, starting from a clean machine.
 - **Status:** done. The gate passed in CI on 2026-12-19: on a fresh GitHub-hosted runner the `e2e` job built the images, started the Compose stack and passed the Playwright gate in about 2.5 minutes (CI run 50442732706). Covered by the control plane Testcontainers tests, console Vitest tests, demo producer tests and `e2e/tests/phase3-gate.spec.ts`.
 
-## Phase 4: Accounts, workspaces, security baseline 🟡
+## Phase 4: Accounts, workspaces, security baseline ✅
 Registration and login, workspaces, roles, API keys (hashed, scoped, rotatable), credential encryption, audit log, SSRF guard, tenant isolation test suite. **Gate:** threat-model items T-1 to T-7 and T-13 verified by tests.
+- **Status:** done on 2026-12-19. Each gate item has a named test in the threat model's "Verified by" column, and CI passed on the final Phase 4 commit (run 50510128805), including the Playwright gate for sign-in, API keys, invites, CSRF and audit. Known gap: T-2 has no DNS-rebinding test yet (addresses are not re-checked at connect time).
 
-## Phase 5: Reliability lab, replay, DLQ ⬜
+## Phase 5: Reliability lab, replay, DLQ 🟡
 Synthetic event generator; experiments (duplicate, delay, reorder across partitions, invalid schema, slow consumer, consumer crash, dependency failure through Toxiproxy, burst, saturation). Each has a configuration, a baseline, invariants, limits, logs, measurements, a report and cleanup. DLQ view; replay with dry run, sandbox default, approval and audit. UI and CLI. **Gate:** each experiment catches a seeded bug in the sample consumer.
 
 → **v0.1 public release** = Phases 0–5 + rule-based diagnostics (from Phase 8).
