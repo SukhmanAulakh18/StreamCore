@@ -9,7 +9,7 @@ StreamCore is an experimental Java streaming engine for learning how brokers wor
 ![Java](https://img.shields.io/badge/Java-21-orange.svg)
 ![Status](https://img.shields.io/badge/status-experimental-yellow.svg)
 
-> **Status.** Phase 0 (design) and Phase 1 (single-node durable log) are complete. Everything else is planned.
+> **Status.** Phases 0 to 2 are complete: design, the single-node durable log, and partitions, consumer offsets, group commit with backpressure, and a TCP server with a wire protocol. The engine is experimental. Everything else is planned.
 > The engine is experimental. It is not production-ready and it is not Kafka-compatible.
 
 ## Why StreamCore
@@ -29,7 +29,7 @@ Who it is for:
 
 ## What works today
 
-The `engine/` module contains a single-node, durable, append-only log. It is the foundation for everything else.
+The `engine/` module contains a single-node, durable, append-only log, a broker on top of it with partitions and consumer offsets, and an experimental TCP server. It is the foundation for everything else.
 
 | Feature | How | Verified by |
 |---|---|---|
@@ -43,10 +43,15 @@ The `engine/` module contains a single-node, durable, append-only log. It is the
 | Flush policies | `EVERY_APPEND` and `OS_PAGE_CACHE`, chosen explicitly | `LogTest` |
 | Concurrent readers and writers | 4 writers and 2 readers: unique contiguous offsets, per-writer order, no partial reads | `ConcurrencyTest` |
 | Model-based testing | Random append, batch, reopen and read sequences compared with an in-memory list | `LogPropertyTest` |
+| Topics and partitions | A key maps to a stable partition by CRC32C; null keys round-robin; offsets are local to each partition | `BrokerTest`, `PartitionerTest` |
+| Consumer offsets | Per-group commits stored in atomic checkpoint files; commits survive a restart | `ConsumerOffsetsTest`, `DeliverySemanticsTest` |
+| Group commit with backpressure | A bounded write queue per partition; one fsync covers many producers; a full queue rejects with a retriable error | `PartitionWriterTest`, `BrokerProduceTest` |
+| Crash safety | A child process is killed with `kill -9` during appends; every acknowledged record survives under `EVERY_APPEND` | `CrashRecoveryTest` |
+| Wire protocol v1 and server | Length-prefixed binary protocol over TCP with frame, connection and idle limits, and graceful shutdown. No authentication or TLS, loopback by default | `CodecTest`, `CodecFuzzTest`, `ServerTest` |
 
 The property-based test found a real bug: when a read's byte budget ran out in the middle of a segment, the read loop continued into the next segment and could silently skip offsets. It was fixed, and `LogTest.readThatFillsUpInsideASegmentDoesNotSkipToTheNextSegment` now pins the behaviour. See [lesson 01](docs/learning/01-durable-log.md).
 
-Known Phase 1 debt: crash tests that `kill -9` a real child process (today damage is simulated on files), and a jcstress check of the `endOffset` publication.
+Known debt: a jcstress check of the `endOffset` publication.
 
 ## Durability, precisely
 
@@ -128,6 +133,14 @@ To compare with the weaker flush policy, use a fresh directory:
 
 The demo is a smoke test, not a benchmark. Setup notes for macOS and Windows are in [docs/setup.md](docs/setup.md).
 
+### Run the engine server
+
+The server is experimental. It has no authentication and no TLS and binds to loopback (`127.0.0.1`) by default, so do not expose it to an untrusted network. See [docs/engine/server.md](docs/engine/server.md).
+
+```bash
+./gradlew :engine:runServer -PserverArgs="--data-dir /tmp/sc --port 7171"
+```
+
 Using the log from Java:
 
 ```java
@@ -156,7 +169,7 @@ A phase is done only when its software works end to end, its tests pass in CI an
 |---|---|---|
 | 0 | Requirements, threat model, decisions | ✅ |
 | 1 | Single-node durable log | ✅ |
-| 2 | Concurrency, partitions, networking | ⬜ |
+| 2 | Concurrency, partitions, networking | ✅ |
 | 3 | Local console and read-only Kafka inspection | ⬜ |
 | 4 | Accounts, workspaces, security baseline | ⬜ |
 | 5 | Reliability lab, replay, dead letter queue | ⬜ |
@@ -171,9 +184,13 @@ The v0.1 public release is Phases 0 to 5 plus rule-based diagnostics. Details an
 ## Project layout
 
 ```text
-engine/                      Phase 1: the durable log
+engine/                      Phases 1 and 2: durable log, broker, wire protocol, server
   src/main/java/.../engine/
     log/                     Log, LogConfig, FlushPolicy, Record, RecordFormat, Segment, exceptions
+    broker/                  Broker, partitions, group commit, consumer offsets
+    protocol/                wire protocol v1 codec and framing
+    server/                  TCP server and ServerMain
+    client/                  blocking client
     demo/                    LogDemo, the runnable smoke test
   src/test/java/.../engine/
     log/                     unit, recovery, retention, concurrency and property tests
@@ -196,7 +213,7 @@ Planned modules: Connect, Console, Lab, Benchmarks, Replication, Diagnostics, Ob
 - **Product:** [PRD](docs/product/PRD.md)
 - **Architecture:** [Architecture](docs/architecture/ARCHITECTURE.md), [Technology selection](docs/architecture/technology.md), [Data model and API proposal](docs/architecture/data-model-and-api.md)
 - **Security:** [Threat model](docs/security/threat-model.md)
-- **Engine:** [Storage format and durability](docs/engine/storage-format.md), [Write path](docs/engine/write-path.md), [Consumer offsets](docs/engine/consumer-offsets.md), [Wire protocol v1](docs/engine/protocol.md)
+- **Engine:** [Storage format and durability](docs/engine/storage-format.md), [Write path](docs/engine/write-path.md), [Consumer offsets](docs/engine/consumer-offsets.md), [Wire protocol v1](docs/engine/protocol.md), [Server and client](docs/engine/server.md)
 - **Decisions:** [ADR index](docs/adr/README.md) (ADRs)
 - **Plan:** [Roadmap](docs/plan/roadmap.md), [Audit](docs/AUDIT.md)
 - **Learning:** [Curriculum](docs/learning/curriculum.md), [Lesson 01: the durable log](docs/learning/01-durable-log.md)
