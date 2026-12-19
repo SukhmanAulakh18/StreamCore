@@ -1,0 +1,48 @@
+import { useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+
+/**
+ * Read-only field for a secret that the server will never show again (invite URL, API key).
+ * The value lives only in the props of the open dialog; nothing here persists or logs it.
+ */
+export function ShowOnce({ label, value, warning }: { label: string; value: string; warning: string }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const [copied, setCopied] = useState<"yes" | "no" | null>(null);
+  const copy = async () => {
+    ref.current?.select();
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied("yes");
+    } catch {
+      setCopied("no");
+    }
+  };
+  return (
+    <div>
+      <label htmlFor="show-once" className="mb-1 block text-sm font-medium">
+        {label}
+      </label>
+      <div className="flex items-start gap-2">
+        <textarea
+          id="show-once"
+          ref={ref}
+          readOnly
+          rows={2}
+          value={value}
+          autoComplete="off"
+          spellCheck={false}
+          onFocus={(e) => e.currentTarget.select()}
+          className="num min-w-0 flex-1 resize-none rounded-md border border-border bg-surface-2 px-3 py-1.5 text-sm break-all text-fg"
+        />
+        <Button type="button" onClick={() => void copy()}>
+          {copied === "yes" ? "Copied" : "Copy"}
+        </Button>
+      </div>
+      <p role="status" className="sr-only">
+        {copied === "yes" ? "Copied to clipboard" : copied === "no" ? "Copy failed" : ""}
+      </p>
+      {copied === "no" ? <p className="mt-1 text-sm text-danger">Could not copy automatically. Select the text and copy it.</p> : null}
+      <p className="mt-2 rounded-md bg-warn-soft px-3 py-2 text-sm text-warn">{warning}</p>
+    </div>
+  );
+}

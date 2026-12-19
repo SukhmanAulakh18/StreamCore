@@ -1,9 +1,14 @@
-import { Link, NavLink, Navigate, Outlet, Route, Routes, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/api/client";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import { ErrorState, Loading } from "@/components/states";
+import { useEffect, useRef } from "react";
+import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
+import { api, ApiError } from "@/api/client";
+import { getLastWorkspace, loginPath, setLastWorkspace, setUnauthorizedListener } from "@/api/session";
+import { Shell } from "@/components/Shell";
+import { CreateWorkspaceForm } from "@/components/WorkspaceForms";
+import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { cn } from "@/lib/utils";
+import { WorkspaceContext, useMe, useWs } from "@/lib/workspace";
+import { AccountPage } from "@/pages/AccountPage";
 import { ClustersPage } from "@/pages/ClustersPage";
 import { TopicsPage } from "@/pages/TopicsPage";
 import { TopicPage } from "@/pages/TopicPage";
@@ -11,27 +16,109 @@ import { GroupsPage } from "@/pages/GroupsPage";
 import { GroupPage } from "@/pages/GroupPage";
 import { LivePage } from "@/pages/LivePage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
+import { LoginPage } from "@/pages/LoginPage";
+import { RegisterPage } from "@/pages/RegisterPage";
+import { InvitePage } from "@/pages/InvitePage";
+import { MembersPage } from "@/pages/MembersPage";
+import { InvitesPage } from "@/pages/InvitesPage";
+import { ApiKeysPage } from "@/pages/ApiKeysPage";
+import { AuditPage } from "@/pages/AuditPage";
 
-function Shell() {
+/** Sends the user to /login?next=<current path> whenever any API call answers 401. */
+function AuthBridge() {
+  const navigate = useNavigate();
+  const loc = useLocation();
+  const here = useRef("/");
+  here.current = loc.pathname + loc.search;
+  useEffect(() => {
+    setUnauthorizedListener(() => {
+      if (/^\/(login|register|invite\/)/.test(here.current)) return;
+      navigate(loginPath(here.current), { replace: true });
+    });
+    return () => setUnauthorizedListener(null);
+  }, [navigate]);
+  return null;
+}
+
+/** Boot guard: GET /me; a 401 means sign in. */
+function AuthGate() {
+  const me = useMe();
+  const loc = useLocation();
+  if (me.isPending) return <Loading label="Checking session" />;
+  if (me.isError) {
+    if (me.error instanceof ApiError && me.error.status === 401) return <Navigate to={loginPath(loc.pathname + loc.search)} replace />;
+    return (
+      <div className="mx-auto max-w-xl p-6">
+        <ErrorState error={me.error} onRetry={() => void me.refetch()} />
+      </div>
+    );
+  }
+  return <Outlet />;
+}
+
+function Home() {
+  const me = useMe();
+  if (!me.data) return null;
+  const slugs = me.data.workspaces.map((m) => m.workspace.slug);
+  const last = getLastWorkspace();
+  const target = last && slugs.includes(last) ? last : slugs[0];
+  if (target) return <Navigate to={`/w/${encodeURIComponent(target)}`} replace />;
   return (
-    <TooltipProvider delayDuration={200}>
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-surface focus:p-2">
-        Skip to content
-      </a>
-      <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex h-12 max-w-6xl items-center gap-4 px-4">
-          <Link to="/" className="flex items-center gap-2 font-semibold tracking-tight">
-            <span aria-hidden className="inline-block h-4 w-4 rounded-sm bg-accent" />
-            StreamCore
-          </Link>
-          <span className="text-xs text-muted">Console · read-only Kafka inspection</span>
+    <Shell>
+      <div className="mx-auto max-w-md">
+        <h1 className="mb-1 text-xl font-semibold tracking-tight">Create your first workspace</h1>
+        <p className="mb-4 text-sm text-muted">You are not a member of any workspace yet. Create one, or open an invite link someone sent you.</p>
+        <div className="rounded-lg border border-border bg-surface p-4">
+          <CreateWorkspaceForm />
         </div>
-      </header>
-      <main id="main" className="mx-auto max-w-6xl px-4 py-6">
-        <Outlet />
-      </main>
-    </TooltipProvider>
+      </div>
+    </Shell>
   );
+}
+
+function AccountLayout() {
+  return (
+    <Shell>
+      <AccountPage />
+    </Shell>
+  );
+}
+
+function WorkspaceLayout() {
+  const ws = useWs();
+  const me = useMe();
+  const m = me.data?.workspaces.find((x) => x.workspace.slug === ws);
+  useEffect(() => {
+    if (m) setLastWorkspace(m.workspace.slug);
+  }, [m]);
+  if (!m) {
+    return (
+      <Shell>
+        <EmptyState title="Workspace not found">
+          <p>It does not exist, or you are not a member of it.</p>
+          <p className="mt-2">
+            <Link to="/" className="text-accent underline">
+              Back to your workspaces
+            </Link>
+          </p>
+        </EmptyState>
+      </Shell>
+    );
+  }
+  return (
+    <WorkspaceContext.Provider value={{ slug: m.workspace.slug, name: m.workspace.name, role: m.role }}>
+      <Shell workspace={{ slug: m.workspace.slug, role: m.role }}>
+        <Outlet />
+      </Shell>
+    </WorkspaceContext.Provider>
+  );
+}
+
+/** Phase 3 URLs (/clusters/...) now live under the `local` workspace. */
+function LegacyRedirect() {
+  const loc = useLocation();
+  if (/^\/clusters\/?$/.test(loc.pathname)) return <Navigate to={`/w/local${loc.search}`} replace />;
+  return <Navigate to={`/w/local${loc.pathname}${loc.search}${loc.hash}`} replace />;
 }
 
 const tabClass = ({ isActive }: { isActive: boolean }) =>
@@ -42,14 +129,16 @@ const tabClass = ({ isActive }: { isActive: boolean }) =>
 
 function ClusterLayout() {
   const { clusterId = "" } = useParams();
-  const q = useQuery({ queryKey: ["cluster", clusterId], queryFn: ({ signal }) => api.getCluster(clusterId, signal) });
+  const ws = useWs();
+  const q = useQuery({ queryKey: ["cluster", ws, clusterId], queryFn: ({ signal }) => api.getCluster(ws, clusterId, signal) });
   if (q.isPending) return <Loading label="Loading cluster" />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
-  const base = `/clusters/${encodeURIComponent(clusterId)}`;
+  const wsBase = `/w/${encodeURIComponent(ws)}`;
+  const base = `${wsBase}/clusters/${encodeURIComponent(clusterId)}`;
   return (
     <div>
       <nav aria-label="Breadcrumb" className="mb-1 text-sm text-muted">
-        <Link to="/" className="hover:text-fg">
+        <Link to={wsBase} className="hover:text-fg">
           Clusters
         </Link>
         <span aria-hidden> / </span>
@@ -77,19 +166,43 @@ function ClusterLayout() {
 
 export function App() {
   return (
-    <Routes>
-      <Route element={<Shell />}>
-        <Route index element={<ClustersPage />} />
-        <Route path="clusters/:clusterId" element={<ClusterLayout />}>
-          <Route index element={<Navigate to="topics" replace />} />
-          <Route path="topics" element={<TopicsPage />} />
-          <Route path="topics/:topic" element={<TopicPage />} />
-          <Route path="groups" element={<GroupsPage />} />
-          <Route path="groups/:groupId" element={<GroupPage />} />
-          <Route path="live" element={<LivePage />} />
+    <>
+      <AuthBridge />
+      <Routes>
+        <Route path="login" element={<LoginPage />} />
+        <Route path="register" element={<RegisterPage />} />
+        <Route path="invite/:token" element={<InvitePage />} />
+        <Route element={<AuthGate />}>
+          <Route index element={<Home />} />
+          <Route path="account" element={<AccountLayout />} />
+          <Route path="w/:ws" element={<WorkspaceLayout />}>
+            <Route index element={<ClustersPage />} />
+            <Route path="clusters/:clusterId" element={<ClusterLayout />}>
+              <Route index element={<Navigate to="topics" replace />} />
+              <Route path="topics" element={<TopicsPage />} />
+              <Route path="topics/:topic" element={<TopicPage />} />
+              <Route path="groups" element={<GroupsPage />} />
+              <Route path="groups/:groupId" element={<GroupPage />} />
+              <Route path="live" element={<LivePage />} />
+            </Route>
+            <Route path="members" element={<MembersPage />} />
+            <Route path="invites" element={<InvitesPage />} />
+            <Route path="api-keys" element={<ApiKeysPage />} />
+            <Route path="audit" element={<AuditPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
+          <Route path="clusters/*" element={<LegacyRedirect />} />
+          <Route path="*" element={<AccountShellNotFound />} />
         </Route>
-        <Route path="*" element={<NotFoundPage />} />
-      </Route>
-    </Routes>
+      </Routes>
+    </>
+  );
+}
+
+function AccountShellNotFound() {
+  return (
+    <Shell>
+      <NotFoundPage />
+    </Shell>
   );
 }

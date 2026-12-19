@@ -132,7 +132,7 @@ export function EventRow({ e, onOpen }: { e: KafkaEvent; onOpen: (e: KafkaEvent)
   );
 }
 
-export function EventBrowser({ clusterId, topic, partitions }: { clusterId: string; topic: string; partitions: PartitionInfo[] }) {
+export function EventBrowser({ ws, clusterId, topic, partitions }: { ws: string; clusterId: string; topic: string; partitions: PartitionInfo[] }) {
   const formId = useId();
   const [partition, setPartition] = useState(String(partitions[0]?.partition ?? 0));
   const [mode, setMode] = useState<Mode>("earliest");
@@ -144,8 +144,8 @@ export function EventBrowser({ clusterId, topic, partitions }: { clusterId: stri
   const [open, setOpen] = useState<KafkaEvent | null>(null);
 
   const q = useQuery({
-    queryKey: ["events", clusterId, topic, submitted],
-    queryFn: ({ signal }) => api.browseEvents(clusterId, topic, submitted as EventQuery, signal),
+    queryKey: ["events", ws, clusterId, topic, submitted],
+    queryFn: ({ signal }) => api.browseEvents(ws, clusterId, topic, submitted as EventQuery, signal),
     enabled: submitted !== null,
     staleTime: 0,
   });

@@ -22,7 +22,9 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
       ? "The control plane is running, but it could not reach Kafka for this cluster. Check the bootstrap servers with Test connection."
       : e?.status === 0
         ? "Is the control plane running on port 8080?"
-        : undefined;
+        : e?.status === 403
+          ? "Your role in this workspace does not allow this. Ask a workspace admin to change it."
+          : undefined;
   return (
     <div role="alert" className="rounded-lg border border-danger/40 bg-danger-soft p-4 text-sm">
       <p className="font-medium text-danger">

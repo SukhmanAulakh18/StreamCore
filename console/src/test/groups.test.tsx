@@ -18,7 +18,7 @@ describe("group detail", () => {
         ],
       }),
     );
-    renderRoute(<GroupPage />, "/clusters/c/groups/g1", "/clusters/:clusterId/groups/:groupId");
+    renderRoute(<GroupPage />, "/w/local/clusters/c/groups/g1", "/w/:ws/clusters/:clusterId/groups/:groupId");
     const heading = await screen.findByText("Partition lag");
     const table = heading.closest("section")!.querySelector("table")!;
     const lags = within(table).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[4]!.textContent);

@@ -33,12 +33,12 @@ function push(m: Map<string, (number | null)[]>, key: string, v: number | null) 
   m.set(key, arr.length > HISTORY ? arr.slice(arr.length - HISTORY) : arr);
 }
 
-export function useLiveStream(clusterId: string): LiveData {
+export function useLiveStream(ws: string, clusterId: string): LiveData {
   const [data, setData] = useState<LiveData>(empty);
 
   useEffect(() => {
     setData(empty());
-    const es = new EventSource(streamUrl(clusterId));
+    const es = new EventSource(streamUrl(ws, clusterId));
 
     es.onopen = () => setData((d) => ({ ...d, state: "live" }));
     es.addEventListener("sample", (ev) => {
@@ -81,7 +81,7 @@ export function useLiveStream(clusterId: string): LiveData {
     });
 
     return () => es.close();
-  }, [clusterId]);
+  }, [ws, clusterId]);
 
   return data;
 }

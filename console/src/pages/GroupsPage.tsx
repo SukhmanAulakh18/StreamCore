@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
+import { useWs } from "@/lib/workspace";
 import { api } from "@/api/client";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
@@ -15,9 +16,10 @@ export function stateTone(state: string): "ok" | "warn" | "neutral" {
 
 export function GroupsPage() {
   const { clusterId = "" } = useParams();
+  const ws = useWs();
   const q = useInfiniteQuery({
-    queryKey: ["groups", clusterId],
-    queryFn: ({ pageParam, signal }) => api.listGroups(clusterId, pageParam ? { cursor: pageParam } : {}, signal),
+    queryKey: ["groups", ws, clusterId],
+    queryFn: ({ pageParam, signal }) => api.listGroups(ws, clusterId, pageParam ? { cursor: pageParam } : {}, signal),
     initialPageParam: "",
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
@@ -40,7 +42,7 @@ export function GroupsPage() {
           {items.map((g) => (
             <TR key={g.groupId}>
               <TD className="font-mono">
-                <Link to={`/clusters/${encodeURIComponent(clusterId)}/groups/${encodeURIComponent(g.groupId)}`} className="text-accent underline-offset-2 hover:underline">
+                <Link to={`/w/${encodeURIComponent(ws)}/clusters/${encodeURIComponent(clusterId)}/groups/${encodeURIComponent(g.groupId)}`} className="text-accent underline-offset-2 hover:underline">
                   {g.groupId}
                 </Link>
               </TD>

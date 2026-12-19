@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
+import { useWs } from "@/lib/workspace";
 import { api } from "@/api/client";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
@@ -9,7 +10,8 @@ import { stateTone } from "./GroupsPage";
 
 export function GroupPage() {
   const { clusterId = "", groupId = "" } = useParams();
-  const q = useQuery({ queryKey: ["group", clusterId, groupId], queryFn: ({ signal }) => api.getGroup(clusterId, groupId, signal) });
+  const ws = useWs();
+  const q = useQuery({ queryKey: ["group", ws, clusterId, groupId], queryFn: ({ signal }) => api.getGroup(ws, clusterId, groupId, signal) });
   if (q.isPending) return <Loading label="Loading group" />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   const g = q.data;
@@ -17,7 +19,7 @@ export function GroupPage() {
   return (
     <div className="space-y-6">
       <div>
-        <Link to={`/clusters/${encodeURIComponent(clusterId)}/groups`} className="text-sm text-muted hover:text-fg">
+        <Link to={`/w/${encodeURIComponent(ws)}/clusters/${encodeURIComponent(clusterId)}/groups`} className="text-sm text-muted hover:text-fg">
           ← All groups
         </Link>
         <div className="mt-1 flex flex-wrap items-baseline gap-3">

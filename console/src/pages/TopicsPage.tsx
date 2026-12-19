@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
+import { useWs } from "@/lib/workspace";
 import { api } from "@/api/client";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
@@ -12,13 +13,14 @@ import { useDebounced } from "@/lib/useDebounced";
 
 export function TopicsPage() {
   const { clusterId = "" } = useParams();
+  const ws = useWs();
   const [search, setSearch] = useState("");
   const [internal, setInternal] = useState(false);
   const qDebounced = useDebounced(search.trim(), 300);
   const q = useInfiniteQuery({
-    queryKey: ["topics", clusterId, qDebounced, internal],
+    queryKey: ["topics", ws, clusterId, qDebounced, internal],
     queryFn: ({ pageParam, signal }) =>
-      api.listTopics(clusterId, { q: qDebounced, includeInternal: internal || undefined, cursor: pageParam || undefined }, signal),
+      api.listTopics(ws, clusterId, { q: qDebounced, includeInternal: internal || undefined, cursor: pageParam || undefined }, signal),
     initialPageParam: "",
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
@@ -57,7 +59,7 @@ export function TopicsPage() {
               {items.map((t) => (
                 <TR key={t.name}>
                   <TD className="font-mono">
-                    <Link to={`/clusters/${encodeURIComponent(clusterId)}/topics/${encodeURIComponent(t.name)}`} className="text-accent underline-offset-2 hover:underline">
+                    <Link to={`/w/${encodeURIComponent(ws)}/clusters/${encodeURIComponent(clusterId)}/topics/${encodeURIComponent(t.name)}`} className="text-accent underline-offset-2 hover:underline">
                       {t.name}
                     </Link>
                     {t.internal ? <Badge className="ml-2">internal</Badge> : null}

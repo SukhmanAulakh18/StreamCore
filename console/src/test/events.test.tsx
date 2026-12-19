@@ -19,7 +19,7 @@ const page = (items: KafkaEvent[], extra: Partial<EventPage> = {}): EventPage =>
   items, partition: 0, startOffset: 0, endOffset: 100, nextOffset: null, scanned: items.length, scanLimitReached: false, ...extra,
 });
 
-const show = () => renderRoute(<EventBrowser clusterId="c1" topic="orders" partitions={parts} />, "/", "/");
+const show = () => renderRoute(<EventBrowser ws="local" clusterId="c1" topic="orders" partitions={parts} />, "/", "/");
 
 describe("event browser", () => {
   it("renders badges and opens a details dialog with pretty JSON", async () => {

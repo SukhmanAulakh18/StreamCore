@@ -6,8 +6,8 @@ import { json, mockFetch, problem, renderRoute } from "./helpers";
 
 afterEach(() => vi.unstubAllGlobals());
 
-const cluster = { id: "11111111-1111-1111-1111-111111111111", name: "local", bootstrapServers: "localhost:9092", securityProtocol: "PLAINTEXT", createdAt: "2026-12-01T10:00:00Z", updatedAt: "2026-12-01T10:00:00Z" };
-const render = () => renderRoute(<ClustersPage />, "/", "/");
+const cluster = { id: "11111111-1111-1111-1111-111111111111", name: "local", bootstrapServers: "localhost:9092", securityProtocol: "PLAINTEXT", credentialSummary: null, createdAt: "2026-12-01T10:00:00Z", updatedAt: "2026-12-01T10:00:00Z" };
+const render = () => renderRoute(<ClustersPage />, "/w/local", "/w/:ws");
 
 describe("clusters page", () => {
   it("lists clusters", async () => {
@@ -101,5 +101,91 @@ describe("clusters page", () => {
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(f.mock.calls.some((c) => (c[1] as RequestInit | undefined)?.method === "DELETE")).toBe(true));
+  });
+});
+
+describe("cluster credentials", () => {
+  const secured = { ...cluster, securityProtocol: "SASL_SSL", credentialSummary: { saslMechanism: "SCRAM-SHA-512", saslUsername: "svc", tlsCa: true, tlsClientCert: false } };
+  const patchCalls = (f: ReturnType<typeof mockFetch>) => f.mock.calls.filter((c) => (c[1] as RequestInit | undefined)?.method === "PATCH");
+  const patchBody = (f: ReturnType<typeof mockFetch>) => JSON.parse(String((patchCalls(f)[0]![1] as RequestInit).body)) as Record<string, unknown>;
+  const edit = async () => {
+    await userEvent.click(await screen.findByRole("button", { name: "Edit local" }));
+    return screen.findByRole("dialog");
+  };
+  const handler = (extra?: (url: URL, init: RequestInit) => Response | undefined) => (url: URL, init: RequestInit) =>
+    extra?.(url, init) ?? (init.method === "PATCH" ? json(secured) : json({ items: [secured], nextCursor: null }));
+
+  it("shows the summary, never prefills secrets, and marks secret inputs", async () => {
+    mockFetch(handler());
+    render();
+    const dialog = await edit();
+    expect(within(dialog).getByText(/SASL SCRAM-SHA-512 as user svc, custom CA/)).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText("SASL password")).toBeNull();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Replace credentials" }));
+    const pw = within(dialog).getByLabelText("SASL password");
+    expect(pw).toHaveValue("");
+    expect(pw).toHaveAttribute("type", "password");
+    expect(pw).toHaveAttribute("autocomplete", "off");
+    expect(within(dialog).getByLabelText("Client key password")).toHaveAttribute("type", "password");
+    expect(within(dialog).getByLabelText("CA certificates (PEM)")).toHaveValue("");
+  });
+
+  it("PATCHes only the changed fields and leaves credentials alone by default", async () => {
+    const f = mockFetch(handler());
+    render();
+    const dialog = await edit();
+    const name = within(dialog).getByLabelText("Name");
+    await userEvent.clear(name);
+    await userEvent.type(name, "renamed");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(patchCalls(f)).toHaveLength(1));
+    expect(patchBody(f)).toEqual({ name: "renamed" });
+  });
+
+  it("replace sends credentials; remove sends clearCredentials", async () => {
+    const f = mockFetch(handler());
+    render();
+    let dialog = await edit();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Replace credentials" }));
+    await userEvent.type(within(dialog).getByLabelText("SASL username"), "new-user");
+    await userEvent.type(within(dialog).getByLabelText("SASL password"), "s3cret");
+    await userEvent.type(within(dialog).getByLabelText("CA certificates (PEM)"), "PEMDATA");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(patchCalls(f)).toHaveLength(1));
+    expect(patchBody(f)).toEqual({ credentials: { sasl: { mechanism: "SCRAM-SHA-512", username: "new-user", password: "s3cret" }, tls: { caPem: "PEMDATA" } } });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    dialog = await edit();
+    // Reopening starts clean: secrets were dropped with the dialog.
+    expect(within(dialog).queryByLabelText("SASL password")).toBeNull();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Remove credentials" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(patchCalls(f)).toHaveLength(2));
+    expect(JSON.parse(String((patchCalls(f)[1]![1] as RequestInit).body))).toEqual({ clearCredentials: true });
+  });
+
+  it("creates with a protocol and credentials, and shows the backend's 400 inline", async () => {
+    const f = mockFetch((url, init) =>
+      init.method === "POST" && url.pathname.endsWith("/clusters") ? problem(400, "Validation failed", { detail: "Credentials are not supported yet." }) : json({ items: [], nextCursor: null }),
+    );
+    render();
+    await userEvent.click(await screen.findByRole("button", { name: "Register cluster" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText("Name"), "sec");
+    await userEvent.type(within(dialog).getByLabelText("Bootstrap servers"), "k:9093");
+    expect(within(dialog).queryByLabelText("SASL username")).toBeNull();
+    await userEvent.selectOptions(within(dialog).getByLabelText("Security protocol"), "SASL_SSL");
+    await userEvent.type(within(dialog).getByLabelText("SASL username"), "u");
+    await userEvent.type(within(dialog).getByLabelText("SASL password"), "p");
+    expect(within(dialog).getByLabelText("Client certificate (PEM)")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Register" }));
+    expect(await within(dialog).findByText(/Credentials are not supported yet/)).toBeInTheDocument();
+    const post = f.mock.calls.find((c) => (c[1] as RequestInit | undefined)?.method === "POST")!;
+    expect(JSON.parse(String((post[1] as RequestInit).body))).toEqual({
+      name: "sec",
+      bootstrapServers: "k:9093",
+      securityProtocol: "SASL_SSL",
+      credentials: { sasl: { mechanism: "SCRAM-SHA-512", username: "u", password: "p" } },
+    });
   });
 });

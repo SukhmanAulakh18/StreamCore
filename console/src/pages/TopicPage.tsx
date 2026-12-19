@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
+import { useWs } from "@/lib/workspace";
 import { api } from "@/api/client";
 import { EventBrowser } from "@/components/EventBrowser";
 import { ErrorState, Loading } from "@/components/states";
@@ -9,7 +10,8 @@ import { fmtInt } from "@/lib/utils";
 
 export function TopicPage() {
   const { clusterId = "", topic = "" } = useParams();
-  const q = useQuery({ queryKey: ["topic", clusterId, topic], queryFn: ({ signal }) => api.getTopic(clusterId, topic, signal) });
+  const ws = useWs();
+  const q = useQuery({ queryKey: ["topic", ws, clusterId, topic], queryFn: ({ signal }) => api.getTopic(ws, clusterId, topic, signal) });
   if (q.isPending) return <Loading label="Loading topic" />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   const t = q.data;
@@ -17,7 +19,7 @@ export function TopicPage() {
   const list = (xs: number[]) => (xs.length ? xs.join(", ") : "–");
   return (
     <div>
-      <Link to={`/clusters/${encodeURIComponent(clusterId)}/topics`} className="text-sm text-muted hover:text-fg">
+      <Link to={`/w/${encodeURIComponent(ws)}/clusters/${encodeURIComponent(clusterId)}/topics`} className="text-sm text-muted hover:text-fg">
         ← All topics
       </Link>
       <div className="mt-1 mb-4 flex flex-wrap items-baseline gap-3">
@@ -75,7 +77,7 @@ export function TopicPage() {
         </Table>
       )}
 
-      {t.partitions.length > 0 ? <EventBrowser clusterId={clusterId} topic={t.name} partitions={t.partitions} /> : null}
+      {t.partitions.length > 0 ? <EventBrowser ws={ws} clusterId={clusterId} topic={t.name} partitions={t.partitions} /> : null}
     </div>
   );
 }

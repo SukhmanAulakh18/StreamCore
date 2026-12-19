@@ -1,4 +1,5 @@
 import { useParams } from "react-router";
+import { useWs } from "@/lib/workspace";
 import { Sparkline } from "@/components/Sparkline";
 import { EmptyState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
@@ -15,7 +16,8 @@ const stateLabel: Record<StreamState, string> = {
 
 export function LivePage() {
   const { clusterId = "" } = useParams();
-  const live = useLiveStream(clusterId);
+  const ws = useWs();
+  const live = useLiveStream(ws, clusterId);
   const groups = [...live.latestGroups.entries()].sort(([, a], [, b]) => b - a);
   const topics = [...live.latestTopics.entries()].sort(([a], [b]) => a.localeCompare(b));
   const tone = live.state === "live" ? "ok" : live.state === "connecting" ? "neutral" : "warn";

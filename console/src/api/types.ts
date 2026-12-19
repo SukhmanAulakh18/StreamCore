@@ -1,4 +1,4 @@
-// Hand-written mirror of docs/api/openapi.yaml (version 0.3.0). Keep in sync with the contract.
+// Hand-written mirror of docs/api/openapi.yaml (version 0.4.0). Keep in sync with the contract.
 // int64 values (offsets, lag, sizes) arrive as JSON numbers and are treated as `number`.
 
 export interface ProblemField {
@@ -15,17 +15,35 @@ export interface Problem {
   errors?: ProblemField[];
 }
 
-export type SecurityProtocol = "PLAINTEXT";
+export type SecurityProtocol = "PLAINTEXT" | "SSL" | "SASL_PLAINTEXT" | "SASL_SSL";
+export type SaslMechanism = "PLAIN" | "SCRAM-SHA-256" | "SCRAM-SHA-512";
+
+/** Write-only: sent to the server, never returned by any operation. */
+export interface ClusterCredentials {
+  sasl?: { mechanism: SaslMechanism; username: string; password: string };
+  tls?: { caPem?: string; clientCertPem?: string; clientKeyPem?: string; clientKeyPassword?: string };
+}
+
+export interface CredentialSummary {
+  saslMechanism: string | null;
+  saslUsername: string | null;
+  tlsCa: boolean;
+  tlsClientCert: boolean;
+}
 
 export interface ClusterCreate {
   name: string;
   bootstrapServers: string;
   securityProtocol?: SecurityProtocol;
+  credentials?: ClusterCredentials;
 }
 
 export interface ClusterUpdate {
   name?: string;
   bootstrapServers?: string;
+  securityProtocol?: SecurityProtocol;
+  credentials?: ClusterCredentials;
+  clearCredentials?: boolean;
 }
 
 export interface Cluster {
@@ -33,6 +51,7 @@ export interface Cluster {
   name: string;
   bootstrapServers: string;
   securityProtocol: SecurityProtocol;
+  credentialSummary: CredentialSummary | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -159,4 +178,133 @@ export interface EventQuery {
   fromEnd?: number;
   limit?: number;
   filter?: string;
+}
+
+// ---- Accounts, workspaces, invites, API keys, audit (contract v0.4.0) ----
+
+export type Role = "viewer" | "operator" | "admin" | "owner";
+
+export interface User {
+  id: string;
+  email: string;
+  displayName: string;
+}
+
+export interface Workspace {
+  id: string;
+  slug: string;
+  name: string;
+  createdAt: string;
+}
+
+export interface Membership {
+  workspace: Workspace;
+  role: Role;
+}
+export type MembershipPage = Page<Membership>;
+
+export interface Me {
+  user: User;
+  workspaces: Membership[];
+}
+
+export interface RegisterRequest {
+  email: string;
+  password: string;
+  displayName: string;
+  inviteToken?: string;
+}
+
+export interface LoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface PasswordChange {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export interface WorkspaceCreate {
+  slug: string;
+  name: string;
+}
+
+export interface Member {
+  user: User;
+  role: Role;
+  joinedAt: string;
+}
+export type MemberPage = Page<Member>;
+
+export interface Invite {
+  id: string;
+  role: Role;
+  note: string | null;
+  createdBy: User;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface InviteCreate {
+  role: Role;
+  note?: string;
+}
+
+/** `token` and `url` are returned once; never persist them. */
+export interface InviteCreated extends Invite {
+  token: string;
+  url: string;
+}
+
+export interface InvitePreview {
+  workspaceName: string;
+  role: Role;
+  expiresAt: string;
+}
+
+export type ApiKeyRole = "viewer" | "operator" | "admin";
+
+export interface ApiKey {
+  id: string;
+  name: string;
+  prefix: string;
+  role: Role;
+  createdBy: User;
+  createdAt: string;
+  expiresAt: string | null;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}
+export type ApiKeyPage = Page<ApiKey>;
+
+export interface ApiKeyCreate {
+  name: string;
+  role: ApiKeyRole;
+  expiresInDays?: number | null;
+}
+
+/** `key` is returned once; never persist it. */
+export interface ApiKeyCreated extends ApiKey {
+  key: string;
+}
+
+export type AuditActorType = "user" | "api_key" | "system";
+
+export interface AuditEvent {
+  id: number;
+  at: string;
+  actorType: AuditActorType;
+  actorId: string | null;
+  actorLabel: string;
+  action: string;
+  target: string | null;
+  details: Record<string, unknown>;
+}
+export type AuditEventPage = Page<AuditEvent>;
+
+export interface AuditVerification {
+  ok: boolean;
+  checked: number;
+  firstBrokenId: number | null;
 }

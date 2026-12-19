@@ -17,7 +17,7 @@ const sample = (lag: number, rps: number | null) => ({
 
 describe("live page", () => {
   it("subscribes, renders samples into tables with sparklines, and closes on unmount", () => {
-    const { unmount } = renderRoute(<LivePage />, "/clusters/c1/live", "/clusters/:clusterId/live");
+    const { unmount } = renderRoute(<LivePage />, "/w/local/clusters/c1/live", "/w/:ws/clusters/:clusterId/live");
     const es = FakeEventSource.instances[0]!;
     expect(es.url).toBe("/api/v1/workspaces/local/clusters/c1/stream");
     expect(screen.getByText("Connecting")).toBeInTheDocument();
@@ -34,7 +34,7 @@ describe("live page", () => {
   });
 
   it("shows a server error event and a reconnecting state", () => {
-    renderRoute(<LivePage />, "/clusters/c1/live", "/clusters/:clusterId/live");
+    renderRoute(<LivePage />, "/w/local/clusters/c1/live", "/w/:ws/clusters/:clusterId/live");
     const es = FakeEventSource.instances[0]!;
     act(() => es.emit("error", { type: "about:blank", title: "Kafka unavailable", status: 502, detail: "Timed out" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Kafka unavailable");

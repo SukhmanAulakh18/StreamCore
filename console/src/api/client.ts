@@ -1,19 +1,43 @@
+import { notifyUnauthorized, readCookie } from "./session";
 import type {
+  ApiKeyCreate,
+  ApiKeyCreated,
+  ApiKeyPage,
+  AuditEventPage,
+  AuditVerification,
   Cluster,
   ClusterCreate,
   ClusterPage,
+  ClusterUpdate,
   ConnectionTest,
   ConsumerGroupDetail,
   ConsumerGroupSummaryPage,
   EventPage,
   EventQuery,
+  Invite,
+  InviteCreate,
+  InviteCreated,
+  InvitePreview,
+  LoginRequest,
+  Me,
+  Member,
+  MemberPage,
+  Membership,
+  MembershipPage,
+  PasswordChange,
   Problem,
   ProblemField,
+  RegisterRequest,
+  Role,
   TopicDetail,
   TopicSummaryPage,
+  Workspace,
+  WorkspaceCreate,
 } from "./types";
 
-export const BASE = "/api/v1/workspaces/local";
+export const API = "/api/v1";
+const seg = encodeURIComponent;
+const wsBase = (ws: string) => `${API}/workspaces/${seg(ws)}`;
 
 /** An RFC 9457 problem (or a transport failure) as a typed error. */
 export class ApiError extends Error {
@@ -22,8 +46,10 @@ export class ApiError extends Error {
   readonly detail: string | undefined;
   readonly type: string | undefined;
   readonly fieldErrors: ProblemField[];
+  /** Seconds from a Retry-After header (429), when present. */
+  readonly retryAfter: number | undefined;
 
-  constructor(init: { status: number; title: string; detail?: string; type?: string; errors?: ProblemField[] }) {
+  constructor(init: { status: number; title: string; detail?: string; type?: string; errors?: ProblemField[]; retryAfter?: number }) {
     super(init.detail ? `${init.title}: ${init.detail}` : init.title);
     this.name = "ApiError";
     this.status = init.status;
@@ -31,6 +57,7 @@ export class ApiError extends Error {
     this.detail = init.detail;
     this.type = init.type;
     this.fieldErrors = init.errors ?? [];
+    this.retryAfter = init.retryAfter;
   }
 
   /** First message for a request field, if the server reported one. */
@@ -43,7 +70,7 @@ export function isAbort(e: unknown): boolean {
   return e instanceof DOMException && e.name === "AbortError";
 }
 
-function problemFrom(status: number, statusText: string, body: unknown): ApiError {
+function problemFrom(status: number, statusText: string, body: unknown, retryAfter?: number): ApiError {
   if (body && typeof body === "object") {
     const p = body as Partial<Problem>;
     const errors = Array.isArray(p.errors)
@@ -55,9 +82,10 @@ function problemFrom(status: number, statusText: string, body: unknown): ApiErro
       detail: typeof p.detail === "string" ? p.detail : undefined,
       type: typeof p.type === "string" ? p.type : undefined,
       errors,
+      ...(retryAfter !== undefined ? { retryAfter } : {}),
     });
   }
-  return new ApiError({ status, title: statusText || `HTTP ${status}` });
+  return new ApiError({ status, title: statusText || `HTTP ${status}`, ...(retryAfter !== undefined ? { retryAfter } : {}) });
 }
 
 interface RequestOptions {
@@ -65,6 +93,8 @@ interface RequestOptions {
   body?: unknown;
   query?: Record<string, string | number | boolean | undefined | null>;
   signal?: AbortSignal;
+  /** Login, register, invite lookup and the boot-time /me handle a 401 themselves. */
+  noAuthRedirect?: boolean;
 }
 
 function buildUrl(path: string, query?: RequestOptions["query"]): string {
@@ -74,13 +104,22 @@ function buildUrl(path: string, query?: RequestOptions["query"]): string {
     params.set(k, String(v));
   }
   const qs = params.toString();
-  return `${BASE}${path}${qs ? `?${qs}` : ""}`;
+  return `${path}${qs ? `?${qs}` : ""}`;
 }
 
+/** `path` is the full path below the origin, e.g. `/api/v1/me`. */
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+  const method = opts.method ?? "GET";
+  const headers: Record<string, string> = { Accept: "application/json, application/problem+json" };
+  if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+  if (method !== "GET") {
+    const xsrf = readCookie("XSRF-TOKEN");
+    if (xsrf) headers["X-XSRF-TOKEN"] = xsrf;
+  }
   const init: RequestInit = {
-    method: opts.method ?? "GET",
-    headers: { Accept: "application/json, application/problem+json", ...(opts.body !== undefined ? { "Content-Type": "application/json" } : {}) },
+    method,
+    headers,
+    credentials: "same-origin",
     ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
     ...(opts.signal ? { signal: opts.signal } : {}),
   };
@@ -101,38 +140,65 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
       body = undefined;
     }
   }
-  if (!res.ok) throw problemFrom(res.status, res.statusText, body);
+  if (!res.ok) {
+    const ra = Number.parseInt(res.headers.get("Retry-After") ?? "", 10);
+    if (res.status === 401 && !opts.noAuthRedirect) notifyUnauthorized();
+    throw problemFrom(res.status, res.statusText, body, Number.isFinite(ra) && ra >= 0 ? ra : undefined);
+  }
   return body as T;
 }
 
-const seg = encodeURIComponent;
+type Q = Record<string, string | number | boolean | undefined | null>;
+const sig = (signal?: AbortSignal) => (signal ? { signal } : {});
 
 export const api = {
-  listClusters: (q: { cursor?: string; limit?: number } = {}, signal?: AbortSignal) =>
-    request<ClusterPage>("/clusters", { query: q, ...(signal ? { signal } : {}) }),
-  createCluster: (body: ClusterCreate) => request<Cluster>("/clusters", { method: "POST", body }),
-  getCluster: (id: string, signal?: AbortSignal) => request<Cluster>(`/clusters/${seg(id)}`, signal ? { signal } : {}),
-  deleteCluster: (id: string) => request<void>(`/clusters/${seg(id)}`, { method: "DELETE" }),
-  testConnection: (id: string) => request<ConnectionTest>(`/clusters/${seg(id)}/test-connection`, { method: "POST" }),
-  listTopics: (
-    id: string,
-    q: { cursor?: string; limit?: number; q?: string; includeInternal?: boolean } = {},
-    signal?: AbortSignal,
-  ) => request<TopicSummaryPage>(`/clusters/${seg(id)}/topics`, { query: q, ...(signal ? { signal } : {}) }),
-  getTopic: (id: string, topic: string, signal?: AbortSignal) =>
-    request<TopicDetail>(`/clusters/${seg(id)}/topics/${seg(topic)}`, signal ? { signal } : {}),
-  browseEvents: (id: string, topic: string, q: EventQuery, signal?: AbortSignal) =>
-    request<EventPage>(`/clusters/${seg(id)}/topics/${seg(topic)}/events`, {
-      query: { ...q },
-      ...(signal ? { signal } : {}),
-    }),
-  listGroups: (id: string, q: { cursor?: string; limit?: number } = {}, signal?: AbortSignal) =>
-    request<ConsumerGroupSummaryPage>(`/clusters/${seg(id)}/consumer-groups`, {
-      query: q,
-      ...(signal ? { signal } : {}),
-    }),
-  getGroup: (id: string, groupId: string, signal?: AbortSignal) =>
-    request<ConsumerGroupDetail>(`/clusters/${seg(id)}/consumer-groups/${seg(groupId)}`, signal ? { signal } : {}),
+  // ---- accounts ----
+  register: (body: RegisterRequest) => request<Me>(`${API}/auth/register`, { method: "POST", body, noAuthRedirect: true }),
+  login: (body: LoginRequest) => request<Me>(`${API}/auth/login`, { method: "POST", body, noAuthRedirect: true }),
+  logout: () => request<void>(`${API}/auth/logout`, { method: "POST", noAuthRedirect: true }),
+  changePassword: (body: PasswordChange) => request<void>(`${API}/auth/password`, { method: "POST", body }),
+  /** The boot-time call: a 401 is handled by the caller (redirect to /login), not the global listener. */
+  getMe: (signal?: AbortSignal) => request<Me>(`${API}/me`, { noAuthRedirect: true, ...sig(signal) }),
+  getInvite: (token: string, signal?: AbortSignal) =>
+    request<InvitePreview>(`${API}/invites/${seg(token)}`, { noAuthRedirect: true, ...sig(signal) }),
+  acceptInvite: (token: string) => request<Membership>(`${API}/invites/${seg(token)}`, { method: "POST" }),
+
+  // ---- workspaces ----
+  listWorkspaces: (q: Q = {}, signal?: AbortSignal) => request<MembershipPage>(`${API}/workspaces`, { query: q, ...sig(signal) }),
+  createWorkspace: (body: WorkspaceCreate) => request<Workspace>(`${API}/workspaces`, { method: "POST", body }),
+  listMembers: (ws: string, q: Q = {}, signal?: AbortSignal) => request<MemberPage>(`${wsBase(ws)}/members`, { query: q, ...sig(signal) }),
+  updateMember: (ws: string, userId: string, role: Role) =>
+    request<Member>(`${wsBase(ws)}/members/${seg(userId)}`, { method: "PATCH", body: { role } }),
+  removeMember: (ws: string, userId: string) => request<void>(`${wsBase(ws)}/members/${seg(userId)}`, { method: "DELETE" }),
+  listInvites: (ws: string, signal?: AbortSignal) => request<{ items: Invite[] }>(`${wsBase(ws)}/invites`, sig(signal)),
+  createInvite: (ws: string, body: InviteCreate) => request<InviteCreated>(`${wsBase(ws)}/invites`, { method: "POST", body }),
+  revokeInvite: (ws: string, id: string) => request<void>(`${wsBase(ws)}/invites/${seg(id)}`, { method: "DELETE" }),
+  listApiKeys: (ws: string, q: Q = {}, signal?: AbortSignal) => request<ApiKeyPage>(`${wsBase(ws)}/api-keys`, { query: q, ...sig(signal) }),
+  createApiKey: (ws: string, body: ApiKeyCreate) => request<ApiKeyCreated>(`${wsBase(ws)}/api-keys`, { method: "POST", body }),
+  revokeApiKey: (ws: string, id: string) => request<void>(`${wsBase(ws)}/api-keys/${seg(id)}`, { method: "DELETE" }),
+  listAuditEvents: (ws: string, q: Q = {}, signal?: AbortSignal) =>
+    request<AuditEventPage>(`${wsBase(ws)}/audit-events`, { query: q, ...sig(signal) }),
+  verifyAuditChain: (ws: string) => request<AuditVerification>(`${wsBase(ws)}/audit-events/verification`, { method: "POST" }),
+
+  // ---- clusters and Kafka inspection ----
+  listClusters: (ws: string, q: Q = {}, signal?: AbortSignal) => request<ClusterPage>(`${wsBase(ws)}/clusters`, { query: q, ...sig(signal) }),
+  createCluster: (ws: string, body: ClusterCreate) => request<Cluster>(`${wsBase(ws)}/clusters`, { method: "POST", body }),
+  getCluster: (ws: string, id: string, signal?: AbortSignal) => request<Cluster>(`${wsBase(ws)}/clusters/${seg(id)}`, sig(signal)),
+  updateCluster: (ws: string, id: string, body: ClusterUpdate) =>
+    request<Cluster>(`${wsBase(ws)}/clusters/${seg(id)}`, { method: "PATCH", body }),
+  deleteCluster: (ws: string, id: string) => request<void>(`${wsBase(ws)}/clusters/${seg(id)}`, { method: "DELETE" }),
+  testConnection: (ws: string, id: string) =>
+    request<ConnectionTest>(`${wsBase(ws)}/clusters/${seg(id)}/test-connection`, { method: "POST" }),
+  listTopics: (ws: string, id: string, q: { cursor?: string; limit?: number; q?: string; includeInternal?: boolean } = {}, signal?: AbortSignal) =>
+    request<TopicSummaryPage>(`${wsBase(ws)}/clusters/${seg(id)}/topics`, { query: q, ...sig(signal) }),
+  getTopic: (ws: string, id: string, topic: string, signal?: AbortSignal) =>
+    request<TopicDetail>(`${wsBase(ws)}/clusters/${seg(id)}/topics/${seg(topic)}`, sig(signal)),
+  browseEvents: (ws: string, id: string, topic: string, q: EventQuery, signal?: AbortSignal) =>
+    request<EventPage>(`${wsBase(ws)}/clusters/${seg(id)}/topics/${seg(topic)}/events`, { query: { ...q }, ...sig(signal) }),
+  listGroups: (ws: string, id: string, q: { cursor?: string; limit?: number } = {}, signal?: AbortSignal) =>
+    request<ConsumerGroupSummaryPage>(`${wsBase(ws)}/clusters/${seg(id)}/consumer-groups`, { query: q, ...sig(signal) }),
+  getGroup: (ws: string, id: string, groupId: string, signal?: AbortSignal) =>
+    request<ConsumerGroupDetail>(`${wsBase(ws)}/clusters/${seg(id)}/consumer-groups/${seg(groupId)}`, sig(signal)),
 };
 
-export const streamUrl = (clusterId: string) => `${BASE}/clusters/${seg(clusterId)}/stream`;
+export const streamUrl = (ws: string, clusterId: string) => `${wsBase(ws)}/clusters/${seg(clusterId)}/stream`;
