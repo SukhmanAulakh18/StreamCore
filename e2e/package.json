@@ -1,0 +1,14 @@
+{
+  "name": "streamcore-e2e",
+  "private": true,
+  "version": "0.3.0",
+  "type": "module",
+  "scripts": {
+    "gate": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "typescript": "7.1.2"
+  }
+}
