@@ -21,6 +21,7 @@ describe("navigation", () => {
     expect(within(nav).getByRole("link", { name: "Clusters" })).toBeInTheDocument();
     expect(within(nav).getByRole("link", { name: "Members" })).toBeInTheDocument();
     for (const n of ["Invites", "API keys", "Audit"]) expect(within(nav).queryByRole("link", { name: n })).toBeNull();
+    for (const n of ["Replays", "Lab"]) expect(within(nav).getByRole("link", { name: n })).toBeInTheDocument();
     expect(screen.getByLabelText("Your role: viewer")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Register cluster" })).toBeNull();
   });
@@ -29,7 +30,7 @@ describe("navigation", () => {
     mockApi({ "GET /api/v1/me": json(me("admin")), "GET /api/v1/workspaces/local/clusters": empty });
     renderApp("/w/local");
     const nav = await screen.findByRole("navigation", { name: "Workspace" });
-    for (const n of ["Clusters", "Members", "Invites", "API keys", "Audit"]) expect(within(nav).getByRole("link", { name: n })).toBeInTheDocument();
+    for (const n of ["Clusters", "Replays", "Lab", "Members", "Invites", "API keys", "Audit"]) expect(within(nav).getByRole("link", { name: n })).toBeInTheDocument();
   });
 
   it("still renders a 403 gracefully when the viewer opens an admin URL", async () => {
@@ -45,7 +46,7 @@ describe("navigation", () => {
   });
 
   it("redirects old Phase 3 URLs to the local workspace", async () => {
-    mockApi({ "GET /api/v1/me": json(me()), "GET /api/v1/workspaces/local/clusters/c1": json({ id: "c1", name: "k", bootstrapServers: "x:1", securityProtocol: "PLAINTEXT", credentialSummary: null, createdAt: "2026-12-01T10:00:00Z", updatedAt: "2026-12-01T10:00:00Z" }), "GET /api/v1/workspaces/local/clusters/c1/topics": empty });
+    mockApi({ "GET /api/v1/me": json(me()), "GET /api/v1/workspaces/local/clusters/c1": json({ id: "c1", name: "k", bootstrapServers: "x:1", securityProtocol: "PLAINTEXT", credentialSummary: null, isSandbox: false, createdAt: "2026-12-01T10:00:00Z", updatedAt: "2026-12-01T10:00:00Z" }), "GET /api/v1/workspaces/local/clusters/c1/topics": empty });
     renderApp("/clusters/c1/topics");
     await waitFor(() => expect(loc()).toBe("/w/local/clusters/c1/topics"));
   });

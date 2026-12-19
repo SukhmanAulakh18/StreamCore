@@ -112,6 +112,12 @@ export function Shell({ workspace, children }: { workspace?: { slug: string; rol
               <NavLink to={base} end className={navClass}>
                 Clusters
               </NavLink>
+              <NavLink to={`${base}/replays`} className={navClass}>
+                Replays
+              </NavLink>
+              <NavLink to={`${base}/lab`} className={navClass}>
+                Lab
+              </NavLink>
               <NavLink to={`${base}/members`} className={navClass}>
                 Members
               </NavLink>

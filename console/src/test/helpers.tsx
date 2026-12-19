@@ -6,6 +6,7 @@ import { vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { App } from "@/App";
 import type { Me, Role } from "@/api/types";
+import { WorkspaceContext } from "@/lib/workspace";
 
 export function json(body: unknown, status = 200, contentType = "application/json"): Response {
   return new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "Content-Type": contentType } });
@@ -98,4 +99,9 @@ export function mockApi(table: Record<string, Response | Handler>) {
     if (h === undefined) return problem(404, `unmocked ${init.method ?? "GET"} ${url.pathname}`);
     return typeof h === "function" ? h(url, init) : h.clone();
   });
+}
+
+/** Like renderRoute, with the caller's workspace role in context (hides controls the way the app does). */
+export function renderAs(role: Role, ui: ReactElement, path: string, route: string) {
+  return renderRoute(<WorkspaceContext.Provider value={{ slug: "local", name: "Local", role }}>{ui}</WorkspaceContext.Provider>, path, route);
 }

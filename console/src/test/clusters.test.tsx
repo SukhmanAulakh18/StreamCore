@@ -6,7 +6,7 @@ import { json, mockFetch, problem, renderRoute } from "./helpers";
 
 afterEach(() => vi.unstubAllGlobals());
 
-const cluster = { id: "11111111-1111-1111-1111-111111111111", name: "local", bootstrapServers: "localhost:9092", securityProtocol: "PLAINTEXT", credentialSummary: null, createdAt: "2026-12-01T10:00:00Z", updatedAt: "2026-12-01T10:00:00Z" };
+const cluster = { id: "11111111-1111-1111-1111-111111111111", name: "local", bootstrapServers: "localhost:9092", securityProtocol: "PLAINTEXT", credentialSummary: null, isSandbox: false, createdAt: "2026-12-01T10:00:00Z", updatedAt: "2026-12-01T10:00:00Z" };
 const render = () => renderRoute(<ClustersPage />, "/w/local", "/w/:ws");
 
 describe("clusters page", () => {

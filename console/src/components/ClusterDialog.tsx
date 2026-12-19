@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { useWs } from "@/lib/workspace";
+import { useCan, useWs } from "@/lib/workspace";
 
 export const PROTOCOLS: SecurityProtocol[] = ["PLAINTEXT", "SSL", "SASL_PLAINTEXT", "SASL_SSL"];
 const MECHANISMS: SaslMechanism[] = ["PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512"];
@@ -60,20 +60,27 @@ export function buildCredentials(p: SecurityProtocol, f: CredentialFields): Clus
 
 export type CredMode = "keep" | "replace" | "clear";
 
-export function buildCreateBody(v: { name: string; servers: string; protocol: SecurityProtocol; fields: CredentialFields }): ClusterCreate {
+export function buildCreateBody(v: { name: string; servers: string; protocol: SecurityProtocol; fields: CredentialFields; isSandbox?: boolean }): ClusterCreate {
   const credentials = buildCredentials(v.protocol, v.fields);
-  return { name: v.name.trim(), bootstrapServers: v.servers.trim(), securityProtocol: v.protocol, ...(credentials ? { credentials } : {}) };
+  return {
+    name: v.name.trim(),
+    bootstrapServers: v.servers.trim(),
+    securityProtocol: v.protocol,
+    ...(credentials ? { credentials } : {}),
+    ...(v.isSandbox ? { isSandbox: true } : {}),
+  };
 }
 
 /** PATCH body: only changed fields; credentials only when replaced, `clearCredentials` when removed. */
 export function buildUpdateBody(
   cluster: Cluster,
-  v: { name: string; servers: string; protocol: SecurityProtocol; mode: CredMode; fields: CredentialFields },
+  v: { name: string; servers: string; protocol: SecurityProtocol; mode: CredMode; fields: CredentialFields; isSandbox?: boolean },
 ): ClusterUpdate {
   const body: ClusterUpdate = {};
   if (v.name.trim() !== cluster.name) body.name = v.name.trim();
   if (v.servers.trim() !== cluster.bootstrapServers) body.bootstrapServers = v.servers.trim();
   if (v.protocol !== cluster.securityProtocol) body.securityProtocol = v.protocol;
+  if (v.isSandbox !== undefined && v.isSandbox !== cluster.isSandbox) body.isSandbox = v.isSandbox;
   if (v.mode === "clear") body.clearCredentials = true;
   else if (v.mode === "replace") {
     const credentials = buildCredentials(v.protocol, v.fields);
@@ -104,6 +111,8 @@ function ClusterForm({ cluster, onClose }: { cluster?: Cluster | undefined; onCl
   const [name, setName] = useState(cluster?.name ?? "");
   const [servers, setServers] = useState(cluster?.bootstrapServers ?? "");
   const [protocol, setProtocol] = useState<SecurityProtocol>(cluster?.securityProtocol ?? "PLAINTEXT");
+  const isAdmin = useCan("admin");
+  const [isSandbox, setIsSandbox] = useState(cluster?.isSandbox ?? false);
   const hasStored = !!cluster?.credentialSummary;
   const [mode, setMode] = useState<CredMode>(edit && hasStored ? "keep" : "replace");
   // Secret inputs are never prefilled and this component unmounts on close, which drops them.
@@ -114,7 +123,7 @@ function ClusterForm({ cluster, onClose }: { cluster?: Cluster | undefined; onCl
 
   const showCreds = mode === "replace";
   const saslOk = !usesSasl(protocol) || !showCreds || (fields.username.trim() !== "" && fields.password !== "");
-  const body = edit ? buildUpdateBody(cluster, { name, servers, protocol, mode, fields }) : null;
+  const body = edit ? buildUpdateBody(cluster, { name, servers, protocol, mode, fields, ...(isAdmin ? { isSandbox } : {}) }) : null;
   const canSubmit = !!name.trim() && !!servers.trim() && saslOk && (!edit || (body !== null && Object.keys(body).length > 0));
 
   const submit = async (e: FormEvent) => {
@@ -123,7 +132,7 @@ function ClusterForm({ cluster, onClose }: { cluster?: Cluster | undefined; onCl
     setBusy(true);
     try {
       if (edit) await api.updateCluster(ws, cluster.id, body ?? {});
-      else await api.createCluster(ws, buildCreateBody({ name, servers, protocol, fields }));
+      else await api.createCluster(ws, buildCreateBody({ name, servers, protocol, fields, isSandbox: isAdmin && isSandbox }));
       await qc.invalidateQueries({ queryKey: ["clusters"] });
       await qc.invalidateQueries({ queryKey: ["cluster"] });
       setFields(emptyCredentialFields());
@@ -173,6 +182,16 @@ function ClusterForm({ cluster, onClose }: { cluster?: Cluster | undefined; onCl
       <Labeled label="Security protocol">
         {(id) => <Select id={id} label="Security protocol" value={protocol} options={PROTOCOLS.map((p) => ({ value: p, label: p }))} onValueChange={(v) => setProtocol(v as SecurityProtocol)} />}
       </Labeled>
+
+      {isAdmin ? (
+        <div className="rounded-md border border-border p-3 text-sm">
+          <label className="flex items-center gap-2 font-medium">
+            <input type="checkbox" checked={isSandbox} onChange={(e) => setIsSandbox(e.target.checked)} />
+            Sandbox cluster
+          </label>
+          <p className="mt-1 text-muted">Replays and lab experiments target sandbox clusters by default. Mark only clusters whose consumers have no real side effects.</p>
+        </div>
+      ) : null}
 
       {edit && hasStored ? (
         <div className="rounded-md border border-border bg-surface-2 p-3 text-sm">

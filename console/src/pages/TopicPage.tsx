@@ -1,12 +1,56 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
-import { useWs } from "@/lib/workspace";
+import { useCan, useWs } from "@/lib/workspace";
 import { api } from "@/api/client";
 import { EventBrowser } from "@/components/EventBrowser";
+import { FormError } from "@/components/form";
 import { ErrorState, Loading } from "@/components/states";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { fmtInt } from "@/lib/utils";
+
+/** DLQ state is not on TopicDetail; read it from the topic list, filtered to this name. */
+function DlqStatus({ ws, clusterId, topic }: { ws: string; clusterId: string; topic: string }) {
+  const admin = useCan("admin");
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ["topic-dlq", ws, clusterId, topic],
+    queryFn: ({ signal }) => api.listTopics(ws, clusterId, { q: topic, includeInternal: true, limit: 200 }, signal),
+  });
+  const set = useMutation({
+    mutationFn: (dlq: boolean | null) => api.putTopicSettings(ws, clusterId, topic, { dlq }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["topic-dlq", ws, clusterId, topic] });
+      await qc.invalidateQueries({ queryKey: ["topics"] });
+      await qc.invalidateQueries({ queryKey: ["dlqs"] });
+    },
+  });
+  const dlq = q.data?.items.find((t) => t.name === topic)?.dlq;
+  return (
+    <>
+      {dlq && dlq !== "no" ? <Badge tone="danger">DLQ ({dlq === "marked" ? "marked" : "by name"})</Badge> : null}
+      {admin ? (
+        <div className="basis-full">
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Dead letter queue setting">
+            <span className="text-sm text-muted">Dead letter queue:</span>
+            <Button size="sm" disabled={set.isPending || dlq === "marked"} onClick={() => set.mutate(true)}>
+              Mark as DLQ
+            </Button>
+            <Button size="sm" disabled={set.isPending} onClick={() => set.mutate(false)}>
+              Mark as not a DLQ
+            </Button>
+            <Button size="sm" disabled={set.isPending} onClick={() => set.mutate(null)}>
+              Use naming convention
+            </Button>
+          </div>
+          <p className="mt-1 text-xs text-muted">Saved in StreamCore only; Kafka is not changed.</p>
+          <FormError error={set.error} />
+        </div>
+      ) : null}
+    </>
+  );
+}
 
 export function TopicPage() {
   const { clusterId = "", topic = "" } = useParams();
@@ -25,6 +69,7 @@ export function TopicPage() {
       <div className="mt-1 mb-4 flex flex-wrap items-baseline gap-3">
         <h2 className="font-mono text-lg font-semibold break-all">{t.name}</h2>
         {t.internal ? <Badge>internal</Badge> : null}
+        <DlqStatus ws={ws} clusterId={clusterId} topic={t.name} />
       </div>
 
       <h3 className="mb-2 text-sm font-semibold">

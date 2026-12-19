@@ -33,7 +33,7 @@ Output goes to `console/dist`. The Gradle build copies it into the control plane
 **CSP.** The control plane sends `script-src 'self'; style-src 'self'`. The build therefore must not emit inline scripts, `<style>` elements or `style=` attributes. `scripts/check-csp.mjs` runs after every build and fails it if `dist/index.html` has any. Rules that follow from this:
 
 - No library that injects `<style>` elements at runtime. Two were found and removed: Radix Select (replaced by a native `<select>`) and `react-remove-scroll`, used by Radix Dialog (aliased in `vite.config.ts` to `src/lib/remove-scroll-shim.tsx`, which locks scroll with a CSS class). Check new dependencies the same way: open the app under the CSP in a browser and watch the console for violations.
-- Prefer Tailwind classes over `style` props. Inline `style` props set through the DOM are allowed by CSP but are not needed here.
+- Prefer Tailwind classes over `style` props. Inline `style` props set through the DOM are allowed by CSP. The one use is the width of the replay progress bar, which is a computed percentage; it was checked in a browser under the real CSP with no violations.
 - The app does not set `dangerouslySetInnerHTML` or event-handler attributes anywhere.
 
 **Text-only rendering (threat T-6).** Event keys, values, header values, topic names, group ids and server messages are rendered only as React text children. Never use `dangerouslySetInnerHTML` or `innerHTML`, and never put payload text into `href`, `src` or `style`. `src/test/events.test.tsx` renders `<img onerror>` and `<script>` payloads and asserts they appear as literal text, create no elements and do not run.
@@ -49,11 +49,14 @@ Output goes to `console/dist`. The Gradle build copies it into the control plane
 | `/invite/:token` | Workspace name, role and expiry from `GET /invites/{token}`. Signed in: Join (accept). Signed out: links to register (token carried) and login (`next` back to the invite) |
 | `/account` | Display name and email, change password, sign out |
 | `/` | Redirects to the last used workspace, else the first membership; with none, a "Create your first workspace" form |
-| `/w/:ws` | Clusters: list with security protocol and credential summary, Register, Edit (PATCH), Test connection, delete with confirmation, Load more |
-| `/w/:ws/clusters/:clusterId` | Redirects to Topics; header with tabs Topics, Consumer groups, Live |
-| `/w/:ws/clusters/:clusterId/topics` and `/topics/:topic` | Topics (debounced search, show-internal toggle); partitions, non-default configs, Browse events |
+| `/w/:ws` | Clusters: list with a Sandbox badge, security protocol and credential summary, Register, Edit (PATCH), Test connection, delete with confirmation, Load more |
+| `/w/:ws/clusters/:clusterId` | Redirects to Topics; header (with a Sandbox badge when the cluster is one) with tabs Topics, Consumer groups, Live, DLQs |
+| `/w/:ws/clusters/:clusterId/topics` and `/topics/:topic` | Topics (debounced search, show-internal toggle); partitions, non-default configs, DLQ badge and admin DLQ controls, Browse events (with an Error column for DLQ events, Replay for operators and above) |
 | `/w/:ws/clusters/:clusterId/groups` and `/groups/:groupId` | Consumer groups; members with assignments and partition lag |
 | `/w/:ws/clusters/:clusterId/live` | Server-sent events: per-group lag and per-topic records/s with sparklines |
+| `/w/:ws/clusters/:clusterId/dlqs` | Topics treated as dead letter queues, with the source (`marked` by an admin or `convention` by name) |
+| `/w/:ws/replays` and `/replays/:replayId` | Replay jobs (status filter, source to target, records done of planned, requested by, approved by, created); a job shows its plan, progress, error, expiry and the actions Approve, Reject and Cancel |
+| `/w/:ws/lab`, `/lab/runs` and `/lab/runs/:runId` | Reliability lab: experiment catalogue with a Run dialog; runs table; a run with its report |
 | `/w/:ws/members` | Name, email, role, joined. Admins change roles (the owner option only for owners) and remove members with confirmation; a last-owner 409 is explained |
 | `/w/:ws/invites` | Open invites (role, note, created by, expires), create, revoke |
 | `/w/:ws/api-keys` | Keys (name, prefix, role, created by, created, expires, last used, revoked badge), create, revoke with confirmation |
@@ -83,3 +86,24 @@ An invite URL and an API key are returned by the server once. The console shows 
 ## Cluster credentials
 
 The cluster form offers security protocol PLAINTEXT, SSL, SASL_PLAINTEXT and SASL_SSL. SASL protocols show mechanism, username and password; SSL protocols show optional textareas for a CA, client certificate, client key (masked) and key password. Credentials are write-only: on edit the form shows the server's `credentialSummary` (for example "SASL SCRAM-SHA-512 as user x, custom CA") with Replace credentials and Remove credentials, never the stored values. Edit sends only changed fields in a PATCH; replacing sends `credentials`, removing sends `clearCredentials: true`. Secret inputs are `type=password` with `autocomplete="off"`, are never prefilled, and are dropped from state when the dialog closes. Server errors, including a 400 for credentials while the backend does not support them yet, appear inline.
+
+## Sandbox, DLQs, replay and the lab
+
+**Sandbox clusters.** A cluster with `isSandbox` shows a Sandbox badge in the list and in the cluster header. Admins get a "Sandbox cluster" checkbox when registering or editing (sent as `isSandbox`; on edit only when it changed) with the text "Replays and lab experiments target sandbox clusters by default. Mark only clusters whose consumers have no real side effects."
+
+**DLQs.** The DLQs tab calls `GET .../dlqs`. `TopicDetail` carries no DLQ state, so the topic page reads it from the topic list filtered by name, shows a DLQ badge and gives admins three buttons that `PUT .../settings`: Mark as DLQ (`{"dlq": true}`), Mark as not a DLQ (`false`) and Use naming convention (`null`). In the event browser an event with `dlq` gets an `error` badge and exception class in an Error column. The details panel shows the decoded message, class and original topic, partition and offset as plain text. Operators and above get Replay to original topic, which opens the replay form with the source set to this event on the DLQ topic and the target set to the original topic on the same cluster.
+
+**Replay flow.** Browse events, then Replay this page, Replay this event, or Replay to original topic (operator and above). The form asks for the source range (topic, partition, from, to inclusive, optional filter), the target (every workspace cluster, sandboxes first, each labelled Sandbox or Production, and a topic) and the options with the contract limits: 1 to 10,000 records per second and 1 to 1,000,000 records. Creating the plan is a dry run and writes nothing; the console then opens the job page, which shows the plan: records, size, first and last offset, redacted sample records rendered like the event browser (text and badges only), and a PRODUCTION warning block when `plan.production` is true.
+
+**Safety UX.**
+- *Idempotency key.* Each opening of the replay form draws a new `Idempotency-Key` with `crypto.randomUUID` (with a `getRandomValues` fallback for plain-HTTP hosts). A retry of the same submit sends the same key, so a repeated request never plans twice. Closing and reopening the form gives a new key.
+- *Sandbox approval* is a simple confirm dialog.
+- *Production approval* needs an admin and the exact target topic typed into a field (case-sensitive). The button stays disabled until the text matches, and the typed value is sent as `confirmTopic`. Operators see the button disabled with an explanation. The server stays authoritative: a 403 or 409 is shown as returned.
+- *At-least-once note.* The job page always says that records after the last checkpoint may be written twice if the control plane restarts, and that each replayed record carries the headers `streamcore-replay-id` and `streamcore-source`.
+- A planned job shows when it expires (24 hours after creation). While a job is approved or running, the page polls every 2 s and stops at a terminal status. Reject (planned) and Cancel (approved or running) ask for confirmation.
+
+**Lab.** The catalogue (`GET /lab/experiments`) shows each experiment's description, invariants and the seeded bugs it catches. Run opens a dialog with the sandbox clusters only (with instructions for marking one when there is none), number fields generated from the experiment's `defaults` with `max` from its `limits`, and a checkbox per seeded bug with the experiment's `catches` preselected ("Turn bugs off to see a passing run"). A run page polls every 2 s while running and then shows the invariants table (pass or fail, evidence as pretty JSON text), baseline against fault measurements, configuration, environment, the limit that stopped the run (if any) and the cleanup status. Cancel is offered to operators while a run is active.
+
+Replays and Lab are in the main navigation for every member. Action buttons (Replay, Approve, Reject, Cancel, Run) are hidden below operator; Approve for production is only enabled for admins. This is a convenience; the server decides.
+
+Tests: `src/test/sandbox-dlq.test.tsx`, `replay.test.tsx` and `lab.test.tsx` cover the request bodies, the idempotency key, the typed confirmation, polling, role visibility and hostile strings (DLQ exception messages, replay samples, lab evidence) rendered as text.

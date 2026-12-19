@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { api } from "@/api/client";
-import type { EventQuery, KafkaEvent, PartitionInfo, Payload } from "@/api/types";
+import type { DlqInfo, EventQuery, KafkaEvent, PartitionInfo, Payload } from "@/api/types";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,9 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } fr
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { ReplayDialog, type ReplayPrefill } from "@/components/ReplayDialog";
 import { fmtBytes, fmtInt, fmtTime } from "@/lib/utils";
+import { useCan } from "@/lib/workspace";
 
 // SECURITY (T-6): payload text, keys and header values are only ever rendered as React text
 // children. Never dangerouslySetInnerHTML / innerHTML, and never into href, src or style.
@@ -58,7 +60,39 @@ function PayloadBlock({ title, p }: { title: string; p: Payload | null }) {
   );
 }
 
-export function EventDetails({ event, onClose }: { event: KafkaEvent | null; onClose: () => void }) {
+function DlqBlock({ dlq }: { dlq: DlqInfo }) {
+  const orig =
+    dlq.originalTopic !== null
+      ? `${dlq.originalTopic}${dlq.originalPartition !== null ? ` / partition ${dlq.originalPartition}` : ""}${dlq.originalOffset !== null ? ` / offset ${dlq.originalOffset}` : ""}`
+      : null;
+  return (
+    <section className="mt-5 rounded-md border border-danger/40 bg-danger-soft p-3" aria-label="Dead letter error">
+      <h3 className="mb-1 text-sm font-semibold text-danger">Why this event is in the DLQ</h3>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+        <dt className="text-muted">Message</dt>
+        <dd className="font-mono text-xs break-words whitespace-pre-wrap">{dlq.exceptionMessage ?? "–"}</dd>
+        <dt className="text-muted">Exception</dt>
+        <dd className="font-mono text-xs break-all">{dlq.exceptionClass ?? "–"}</dd>
+        <dt className="text-muted">Original</dt>
+        <dd className="font-mono text-xs break-all">{orig ?? "–"}</dd>
+      </dl>
+    </section>
+  );
+}
+
+export function EventDetails({
+  event,
+  onClose,
+  onReplay,
+  onReplayOriginal,
+}: {
+  event: KafkaEvent | null;
+  onClose: () => void;
+  /** Present for operators and above: replay just this event. */
+  onReplay?: (e: KafkaEvent) => void;
+  /** Present for operators and above, on DLQ events whose original topic is known. */
+  onReplayOriginal?: (e: KafkaEvent) => void;
+}) {
   return (
     <Dialog open={event !== null} onOpenChange={(o) => !o && onClose()}>
       <DialogContent side="right">
@@ -70,6 +104,7 @@ export function EventDetails({ event, onClose }: { event: KafkaEvent | null; onC
             <DialogDescription>
               Partition <span className="num">{event.partition}</span> · <span className="num">{fmtTime(event.timestamp)}</span>
             </DialogDescription>
+            {event.dlq ? <DlqBlock dlq={event.dlq} /> : null}
             <PayloadBlock title="Key" p={event.key} />
             <PayloadBlock title="Value" p={event.value} />
             <section className="mt-5" aria-label="Headers">
@@ -99,7 +134,13 @@ export function EventDetails({ event, onClose }: { event: KafkaEvent | null; onC
                 </Table>
               )}
             </section>
-            <div className="mt-6 flex justify-end">
+            <div className="mt-6 flex flex-wrap justify-end gap-2">
+              {onReplayOriginal && event.dlq?.originalTopic ? (
+                <Button variant="primary" onClick={() => onReplayOriginal(event)}>
+                  Replay to original topic
+                </Button>
+              ) : null}
+              {onReplay ? <Button onClick={() => onReplay(event)}>Replay this event…</Button> : null}
               <DialogClose asChild>
                 <Button>Close</Button>
               </DialogClose>
@@ -111,7 +152,7 @@ export function EventDetails({ event, onClose }: { event: KafkaEvent | null; onC
   );
 }
 
-export function EventRow({ e, onOpen }: { e: KafkaEvent; onOpen: (e: KafkaEvent) => void }) {
+export function EventRow({ e, onOpen, showError = false }: { e: KafkaEvent; onOpen: (e: KafkaEvent) => void; showError?: boolean }) {
   return (
     <TR>
       <TD className="num whitespace-nowrap">
@@ -128,6 +169,16 @@ export function EventRow({ e, onOpen }: { e: KafkaEvent; onOpen: (e: KafkaEvent)
         </div>
       </TD>
       <TD className="num text-right">{e.headers.length}</TD>
+      {showError ? (
+        <TD className="max-w-xs">
+          {e.dlq ? (
+            <div className="flex items-center gap-1.5">
+              <Badge tone="danger">error</Badge>
+              <span className="truncate font-mono text-xs">{e.dlq.exceptionClass ?? e.dlq.exceptionMessage ?? ""}</span>
+            </div>
+          ) : null}
+        </TD>
+      ) : null}
     </TR>
   );
 }
@@ -142,6 +193,8 @@ export function EventBrowser({ ws, clusterId, topic, partitions }: { ws: string;
   const [filter, setFilter] = useState("");
   const [submitted, setSubmitted] = useState<EventQuery | null>(null);
   const [open, setOpen] = useState<KafkaEvent | null>(null);
+  const [replay, setReplay] = useState<ReplayPrefill | null>(null);
+  const canReplay = useCan("operator");
 
   const q = useQuery({
     queryKey: ["events", ws, clusterId, topic, submitted],
@@ -167,6 +220,30 @@ export function EventBrowser({ ws, clusterId, topic, partitions }: { ws: string;
   };
 
   const d = q.data;
+  const base = (e: KafkaEvent, from: number, to: number): ReplayPrefill => ({
+    clusterId,
+    topic,
+    partition: e.partition,
+    from,
+    to,
+    ...(submitted?.filter ? { filter: submitted.filter } : {}),
+  });
+  const replayEvent = (e: KafkaEvent) => {
+    setOpen(null);
+    setReplay(base(e, e.offset, e.offset));
+  };
+  const replayOriginal = (e: KafkaEvent) => {
+    setOpen(null);
+    setReplay({ ...base(e, e.offset, e.offset), targetClusterId: clusterId, targetTopic: e.dlq?.originalTopic ?? "" });
+  };
+  const replayPage = () => {
+    const items = d?.items ?? [];
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (!first || !last) return;
+    setReplay(base(first, first.offset, last.offset));
+  };
+  const hasError = !!d?.items.some((e) => e.dlq);
   return (
     <section aria-labelledby={`${formId}-h`} className="mt-8">
       <h2 id={`${formId}-h`} className="mb-3 text-base font-semibold">
@@ -260,11 +337,12 @@ export function EventBrowser({ ws, clusterId, topic, partitions }: { ws: string;
                     <TH>Key</TH>
                     <TH>Value</TH>
                     <TH className="text-right">Headers</TH>
+                    {hasError ? <TH>Error</TH> : null}
                   </TR>
                 </THead>
                 <TBody>
                   {d.items.map((e) => (
-                    <EventRow key={`${e.partition}-${e.offset}`} e={e} onOpen={setOpen} />
+                    <EventRow key={`${e.partition}-${e.offset}`} e={e} onOpen={setOpen} showError={hasError} />
                   ))}
                 </TBody>
               </Table>
@@ -277,11 +355,19 @@ export function EventBrowser({ ws, clusterId, topic, partitions }: { ws: string;
               ) : (
                 <span className="text-sm text-muted">End of partition reached.</span>
               )}
+              {canReplay && d.items.length > 0 ? (
+                <Button onClick={replayPage}>Replay this page…</Button>
+              ) : null}
             </div>
           </>
         ) : null}
       </div>
-      <EventDetails event={open} onClose={() => setOpen(null)} />
+      <EventDetails
+        event={open}
+        onClose={() => setOpen(null)}
+        {...(canReplay ? { onReplay: replayEvent, onReplayOriginal: replayOriginal } : {})}
+      />
+      <ReplayDialog ws={ws} prefill={replay} onClose={() => setReplay(null)} />
     </section>
   );
 }

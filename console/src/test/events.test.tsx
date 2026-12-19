@@ -13,7 +13,7 @@ afterEach(() => {
 const parts = [{ partition: 0, leader: 1, replicas: [1], inSyncReplicas: [1], startOffset: 0, endOffset: 100 }];
 const pl = (text: string, extra: Partial<Payload> = {}): Payload => ({ encoding: "utf8", text, sizeBytes: text.length, truncated: false, redacted: false, ...extra });
 const ev = (offset: number, value: Payload | null, key: Payload | null = pl("k" + offset)): KafkaEvent => ({
-  partition: 0, offset, timestamp: "2026-12-01T10:00:00Z", key, value, headers: [{ key: "trace", value: pl("abc") }],
+  partition: 0, offset, timestamp: "2026-12-01T10:00:00Z", key, value, headers: [{ key: "trace", value: pl("abc") }], dlq: null,
 });
 const page = (items: KafkaEvent[], extra: Partial<EventPage> = {}): EventPage => ({
   items, partition: 0, startOffset: 0, endOffset: 100, nextOffset: null, scanned: items.length, scanLimitReached: false, ...extra,

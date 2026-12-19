@@ -90,6 +90,7 @@ function ClusterRow({ cluster }: { cluster: Cluster }) {
         <Link to={`/w/${encodeURIComponent(ws)}/clusters/${encodeURIComponent(cluster.id)}/topics`} className="text-accent underline-offset-2 hover:underline">
           {cluster.name}
         </Link>
+        {cluster.isSandbox ? <Badge tone="warn" className="ml-2">Sandbox</Badge> : null}
       </TD>
       <TD className="num">{cluster.bootstrapServers}</TD>
       <TD>

@@ -63,6 +63,7 @@ export function TopicsPage() {
                       {t.name}
                     </Link>
                     {t.internal ? <Badge className="ml-2">internal</Badge> : null}
+                    {t.dlq !== "no" ? <Badge tone="danger" className="ml-2">DLQ</Badge> : null}
                   </TD>
                   <TD className="num text-right">{fmtInt(t.partitionCount)}</TD>
                   <TD className="num text-right">{fmtInt(t.replicationFactor)}</TD>

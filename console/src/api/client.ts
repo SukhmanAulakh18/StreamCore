@@ -14,10 +14,14 @@ import type {
   ConsumerGroupSummaryPage,
   EventPage,
   EventQuery,
+  ExperimentCatalogue,
   Invite,
   InviteCreate,
   InviteCreated,
   InvitePreview,
+  LabRun,
+  LabRunCreate,
+  LabRunPage,
   LoginRequest,
   Me,
   Member,
@@ -28,8 +32,14 @@ import type {
   Problem,
   ProblemField,
   RegisterRequest,
+  ReplayCreate,
+  ReplayJob,
+  ReplayJobPage,
+  ReplayStatus,
   Role,
   TopicDetail,
+  TopicSettings,
+  TopicSummary,
   TopicSummaryPage,
   Workspace,
   WorkspaceCreate,
@@ -89,12 +99,14 @@ function problemFrom(status: number, statusText: string, body: unknown, retryAft
 }
 
 interface RequestOptions {
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   query?: Record<string, string | number | boolean | undefined | null>;
   signal?: AbortSignal;
   /** Login, register, invite lookup and the boot-time /me handle a 401 themselves. */
   noAuthRedirect?: boolean;
+  /** Extra request headers (for example `Idempotency-Key`). */
+  headers?: Record<string, string>;
 }
 
 function buildUrl(path: string, query?: RequestOptions["query"]): string {
@@ -112,6 +124,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   const method = opts.method ?? "GET";
   const headers: Record<string, string> = { Accept: "application/json, application/problem+json" };
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+  Object.assign(headers, opts.headers);
   if (method !== "GET") {
     const xsrf = readCookie("XSRF-TOKEN");
     if (xsrf) headers["X-XSRF-TOKEN"] = xsrf;
@@ -199,6 +212,30 @@ export const api = {
     request<ConsumerGroupSummaryPage>(`${wsBase(ws)}/clusters/${seg(id)}/consumer-groups`, { query: q, ...sig(signal) }),
   getGroup: (ws: string, id: string, groupId: string, signal?: AbortSignal) =>
     request<ConsumerGroupDetail>(`${wsBase(ws)}/clusters/${seg(id)}/consumer-groups/${seg(groupId)}`, sig(signal)),
+
+  // ---- DLQs, replay and the lab (contract v0.5.0) ----
+  putTopicSettings: (ws: string, id: string, topic: string, body: TopicSettings) =>
+    request<TopicSettings>(`${wsBase(ws)}/clusters/${seg(id)}/topics/${seg(topic)}/settings`, { method: "PUT", body }),
+  listDlqs: (ws: string, id: string, signal?: AbortSignal) =>
+    request<{ items: TopicSummary[] }>(`${wsBase(ws)}/clusters/${seg(id)}/dlqs`, sig(signal)),
+  listReplays: (ws: string, q: { cursor?: string; limit?: number; status?: ReplayStatus } = {}, signal?: AbortSignal) =>
+    request<ReplayJobPage>(`${wsBase(ws)}/replays`, { query: q, ...sig(signal) }),
+  createReplay: (ws: string, body: ReplayCreate, idempotencyKey: string) =>
+    request<ReplayJob>(`${wsBase(ws)}/replays`, { method: "POST", body, headers: { "Idempotency-Key": idempotencyKey } }),
+  getReplay: (ws: string, id: string, signal?: AbortSignal) => request<ReplayJob>(`${wsBase(ws)}/replays/${seg(id)}`, sig(signal)),
+  approveReplay: (ws: string, id: string, confirmTopic?: string) =>
+    request<ReplayJob>(`${wsBase(ws)}/replays/${seg(id)}/approve`, {
+      method: "POST",
+      ...(confirmTopic !== undefined ? { body: { confirmTopic } } : {}),
+    }),
+  rejectReplay: (ws: string, id: string) => request<ReplayJob>(`${wsBase(ws)}/replays/${seg(id)}/reject`, { method: "POST" }),
+  cancelReplay: (ws: string, id: string) => request<ReplayJob>(`${wsBase(ws)}/replays/${seg(id)}/cancel`, { method: "POST" }),
+  listExperiments: (ws: string, signal?: AbortSignal) => request<ExperimentCatalogue>(`${wsBase(ws)}/lab/experiments`, sig(signal)),
+  listLabRuns: (ws: string, q: { cursor?: string; limit?: number } = {}, signal?: AbortSignal) =>
+    request<LabRunPage>(`${wsBase(ws)}/lab/runs`, { query: q, ...sig(signal) }),
+  startLabRun: (ws: string, body: LabRunCreate) => request<LabRun>(`${wsBase(ws)}/lab/runs`, { method: "POST", body }),
+  getLabRun: (ws: string, id: string, signal?: AbortSignal) => request<LabRun>(`${wsBase(ws)}/lab/runs/${seg(id)}`, sig(signal)),
+  cancelLabRun: (ws: string, id: string) => request<LabRun>(`${wsBase(ws)}/lab/runs/${seg(id)}/cancel`, { method: "POST" }),
 };
 
 export const streamUrl = (ws: string, clusterId: string) => `${wsBase(ws)}/clusters/${seg(clusterId)}/stream`;

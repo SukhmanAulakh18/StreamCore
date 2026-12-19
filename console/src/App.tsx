@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
 import { api, ApiError } from "@/api/client";
 import { getLastWorkspace, loginPath, setLastWorkspace, setUnauthorizedListener } from "@/api/session";
+import { Badge } from "@/components/ui/badge";
 import { Shell } from "@/components/Shell";
 import { CreateWorkspaceForm } from "@/components/WorkspaceForms";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
@@ -23,6 +24,12 @@ import { MembersPage } from "@/pages/MembersPage";
 import { InvitesPage } from "@/pages/InvitesPage";
 import { ApiKeysPage } from "@/pages/ApiKeysPage";
 import { AuditPage } from "@/pages/AuditPage";
+import { DlqsPage } from "@/pages/DlqsPage";
+import { ReplaysPage } from "@/pages/ReplaysPage";
+import { ReplayJobPage } from "@/pages/ReplayJobPage";
+import { LabPage } from "@/pages/LabPage";
+import { LabRunsPage } from "@/pages/LabRunsPage";
+import { LabRunPage } from "@/pages/LabRunPage";
 
 /** Sends the user to /login?next=<current path> whenever any API call answers 401. */
 function AuthBridge() {
@@ -146,6 +153,7 @@ function ClusterLayout() {
       </nav>
       <div className="mb-3 flex flex-wrap items-baseline gap-x-4">
         <h1 className="text-xl font-semibold tracking-tight">{q.data.name}</h1>
+        {q.data.isSandbox ? <Badge tone="warn">Sandbox</Badge> : null}
         <code className="num text-sm text-muted">{q.data.bootstrapServers}</code>
       </div>
       <nav aria-label="Cluster sections" className="mb-5 flex gap-1 border-b border-border">
@@ -157,6 +165,9 @@ function ClusterLayout() {
         </NavLink>
         <NavLink to={`${base}/live`} className={tabClass}>
           Live
+        </NavLink>
+        <NavLink to={`${base}/dlqs`} className={tabClass}>
+          DLQs
         </NavLink>
       </nav>
       <Outlet />
@@ -184,7 +195,13 @@ export function App() {
               <Route path="groups" element={<GroupsPage />} />
               <Route path="groups/:groupId" element={<GroupPage />} />
               <Route path="live" element={<LivePage />} />
+              <Route path="dlqs" element={<DlqsPage />} />
             </Route>
+            <Route path="replays" element={<ReplaysPage />} />
+            <Route path="replays/:replayId" element={<ReplayJobPage />} />
+            <Route path="lab" element={<LabPage />} />
+            <Route path="lab/runs" element={<LabRunsPage />} />
+            <Route path="lab/runs/:runId" element={<LabRunPage />} />
             <Route path="members" element={<MembersPage />} />
             <Route path="invites" element={<InvitesPage />} />
             <Route path="api-keys" element={<ApiKeysPage />} />

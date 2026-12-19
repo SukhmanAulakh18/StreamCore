@@ -1,4 +1,4 @@
-// Hand-written mirror of docs/api/openapi.yaml (version 0.4.0). Keep in sync with the contract.
+// Hand-written mirror of docs/api/openapi.yaml (version 0.5.0). Keep in sync with the contract.
 // int64 values (offsets, lag, sizes) arrive as JSON numbers and are treated as `number`.
 
 export interface ProblemField {
@@ -36,6 +36,7 @@ export interface ClusterCreate {
   bootstrapServers: string;
   securityProtocol?: SecurityProtocol;
   credentials?: ClusterCredentials;
+  isSandbox?: boolean;
 }
 
 export interface ClusterUpdate {
@@ -44,6 +45,7 @@ export interface ClusterUpdate {
   securityProtocol?: SecurityProtocol;
   credentials?: ClusterCredentials;
   clearCredentials?: boolean;
+  isSandbox?: boolean;
 }
 
 export interface Cluster {
@@ -52,6 +54,7 @@ export interface Cluster {
   bootstrapServers: string;
   securityProtocol: SecurityProtocol;
   credentialSummary: CredentialSummary | null;
+  isSandbox: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -71,12 +74,15 @@ export interface ConnectionTest {
   error?: string | null;
 }
 
+export type DlqSource = "marked" | "convention" | "no";
+
 export interface TopicSummary {
   name: string;
   partitionCount: number;
   replicationFactor: number;
   internal: boolean;
   messageCount: number;
+  dlq: DlqSource;
 }
 export type TopicSummaryPage = Page<TopicSummary>;
 
@@ -111,6 +117,14 @@ export interface EventHeader {
   value: Payload | null;
 }
 
+export interface DlqInfo {
+  exceptionMessage: string | null;
+  exceptionClass: string | null;
+  originalTopic: string | null;
+  originalPartition: number | null;
+  originalOffset: number | null;
+}
+
 export interface KafkaEvent {
   partition: number;
   offset: number;
@@ -118,6 +132,7 @@ export interface KafkaEvent {
   key: Payload | null;
   value: Payload | null;
   headers: EventHeader[];
+  dlq: DlqInfo | null;
 }
 
 export interface EventPage {
@@ -308,3 +323,167 @@ export interface AuditVerification {
   checked: number;
   firstBrokenId: number | null;
 }
+
+// ---- Sandbox, DLQs, replay and the reliability lab (contract v0.5.0) ----
+
+export interface TopicSettings {
+  /** true or false marks the topic; null returns to the name convention. */
+  dlq: boolean | null;
+}
+
+export type ReplayStatus =
+  | "planned"
+  | "approved"
+  | "running"
+  | "succeeded"
+  | "failed"
+  | "cancelled"
+  | "rejected"
+  | "expired";
+
+export interface ReplaySource {
+  clusterId: string;
+  topic: string;
+  partition: number;
+  fromOffset: number;
+  /** Inclusive. */
+  toOffset: number;
+  filter?: string;
+}
+
+export interface ReplayTarget {
+  clusterId: string;
+  topic: string;
+  partition?: number | null;
+}
+
+export interface ReplayOptions {
+  keepKeys?: boolean;
+  keepHeaders?: boolean;
+  keepTimestamps?: boolean;
+  recordsPerSecond?: number;
+  maxRecords?: number;
+}
+
+export interface ReplayCreate {
+  source: ReplaySource;
+  target: ReplayTarget;
+  options?: ReplayOptions;
+}
+
+export interface ReplayPlan {
+  records: number;
+  bytes: number;
+  firstOffset: number | null;
+  lastOffset: number | null;
+  production: boolean;
+  samples: KafkaEvent[];
+}
+
+export interface ReplayJob {
+  id: string;
+  status: ReplayStatus;
+  source: ReplaySource;
+  target: ReplayTarget;
+  options: ReplayOptions;
+  plan: ReplayPlan;
+  recordsDone: number;
+  lastSourceOffset: number | null;
+  requestedBy: User;
+  approvedBy: User | null;
+  createdAt: string;
+  updatedAt: string;
+  /** A planned job expires 24 h after creation. */
+  expiresAt: string;
+  error: string | null;
+}
+export type ReplayJobPage = Page<ReplayJob>;
+
+export type Invariant =
+  | "no_loss"
+  | "no_duplicates"
+  | "per_key_order"
+  | "invalid_to_dlq"
+  | "bounded_latency"
+  | "lag_recovers"
+  | "bounded_memory"
+  | "progress_after_outage";
+
+export type ExperimentId =
+  | "duplicate"
+  | "delay"
+  | "reorder"
+  | "invalid_schema"
+  | "slow_consumer"
+  | "consumer_crash"
+  | "dependency_failure"
+  | "burst"
+  | "saturation";
+
+export type SampleBugId =
+  | "commit_before_process"
+  | "not_idempotent"
+  | "parallel_breaks_order"
+  | "crash_on_invalid"
+  | "no_dependency_timeout"
+  | "unbounded_buffer"
+  | "slow_poll_loop";
+
+export interface Experiment {
+  id: ExperimentId;
+  name: string;
+  description: string;
+  invariants: Invariant[];
+  /** Ids of the sample bugs this experiment is designed to catch. */
+  catches: string[];
+  defaults: Record<string, unknown>;
+  limits: Record<string, unknown>;
+}
+
+export interface SampleBug {
+  id: SampleBugId;
+  description: string;
+}
+
+export interface ExperimentCatalogue {
+  items: Experiment[];
+  sampleBugs: SampleBug[];
+}
+
+export interface LabRunCreate {
+  experiment: ExperimentId;
+  clusterId: string;
+  config?: Record<string, unknown>;
+  sampleBugs?: SampleBugId[];
+}
+
+export type LabRunStatus = "running" | "passed" | "failed" | "error" | "cancelled";
+
+export interface InvariantResult {
+  invariant: Invariant;
+  passed: boolean;
+  evidence: Record<string, unknown>;
+}
+
+export interface LabReport {
+  environment: Record<string, unknown>;
+  config: Record<string, unknown>;
+  baseline: Record<string, unknown>;
+  fault: Record<string, unknown>;
+  invariants: InvariantResult[];
+  limitHit: string | null;
+  cleanup: "done" | "partial" | "failed";
+}
+
+export interface LabRun {
+  id: string;
+  experiment: ExperimentId;
+  clusterId: string;
+  sampleBugs: SampleBugId[];
+  status: LabRunStatus;
+  startedBy: User;
+  startedAt: string;
+  finishedAt: string | null;
+  report: LabReport | null;
+}
+export type LabRunPage = Page<LabRun>;
