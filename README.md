@@ -214,8 +214,8 @@ The v0.1 public release is Phases 0 to 5 plus rule-based diagnostics. Details an
 control-plane/               Phase 3: Spring Boot API, Flyway migrations, Kafka inspection (Dockerfile builds it with the console)
 console/                     Phase 3: React + Vite web console
 demo-producer/               Phase 3: demo workload for the Compose stack
-e2e/                         Phase 3: Playwright gate test
-scripts/                     phase3-gate.sh
+e2e/                         Playwright gate test (Phases 3 and 4)
+scripts/                     gate.sh
 docker-compose.yml           local stack: Kafka, PostgreSQL, control plane, demo producer
 engine/                      Phases 1 and 2: durable log, broker, wire protocol, server
   src/main/java/.../engine/
