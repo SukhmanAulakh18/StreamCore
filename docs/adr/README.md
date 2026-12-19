@@ -19,3 +19,6 @@ One file per decision, never edited after it is accepted (supersede it with a ne
 | [0013](0013-blocking-io-on-virtual-threads.md) | Blocking I/O with one virtual thread per connection | Accepted |
 | [0014](0014-control-plane-read-only-kafka-inspection.md) | Control plane design; read-only Kafka inspection | Accepted |
 | [0015](0015-console-as-static-spa.md) | The console is a static React app served by the control plane | Accepted |
+| [0016](0016-identity-sessions-api-keys-roles.md) | Identity: server-side sessions, hashed API keys and four roles | Accepted |
+| [0017](0017-cluster-credentials-envelope-encryption.md) | Cluster credentials use envelope encryption with AES-256-GCM | Accepted |
+| [0018](0018-tenant-isolation-and-audit-log.md) | Tenant isolation with row-level security; a hash-chained audit log | Accepted |
