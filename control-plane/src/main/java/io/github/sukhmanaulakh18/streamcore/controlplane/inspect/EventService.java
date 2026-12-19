@@ -1,5 +1,6 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.inspect;
 
+import java.util.UUID;
 import io.github.sukhmanaulakh18.streamcore.controlplane.config.StreamcoreProperties;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.Event;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.EventPage;
@@ -37,7 +38,7 @@ public class EventService {
     }
 
     public EventPage browse(
-            String ws, String clusterId, String topic, Integer partition, Long fromOffset, Integer fromEnd,
+            UUID ws, String clusterId, String topic, Integer partition, Long fromOffset, Integer fromEnd,
             Integer limitParam, String filter) {
         List<ApiException.FieldError> errors = new ArrayList<>();
         if (partition == null || partition < 0) {

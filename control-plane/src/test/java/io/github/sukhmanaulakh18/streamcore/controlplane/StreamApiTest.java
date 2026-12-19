@@ -27,7 +27,7 @@ class StreamApiTest extends IntegrationTestBase {
 
     private HttpResponse<Stream<String>> open(String clusterId, int interval) throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create(url(clusterPath(clusterId) + "/stream?intervalSeconds=" + interval)))
-                .header("Accept", "text/event-stream").GET().build();
+                .header("Accept", "text/event-stream").header("Cookie", cookieHeader()).GET().build();
         return client.send(request, BodyHandlers.ofLines());
     }
 
@@ -137,7 +137,7 @@ class StreamApiTest extends IntegrationTestBase {
                 }
             }
             assertThat(open).hasSize(16);
-            HttpRequest extra = HttpRequest.newBuilder(URI.create(url(clusterPath(id) + "/stream"))).GET().build();
+            HttpRequest extra = HttpRequest.newBuilder(URI.create(url(clusterPath(id) + "/stream"))).header("Cookie", cookieHeader()).GET().build();
             HttpResponse<String> rejected = client.send(extra, BodyHandlers.ofString());
             assertThat(rejected.statusCode()).isEqualTo(503);
             assertThat(rejected.headers().firstValue("Content-Type").orElse("")).startsWith("application/problem+json");

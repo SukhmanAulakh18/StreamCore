@@ -2,19 +2,68 @@
 
 The control plane is a Spring Boot service (Java 21, Spring Boot 4.2) that lets you register Kafka clusters and look at
 them: topics and partitions, events, consumer groups with lag, and a live lag and throughput stream. It is Phase 3 of the
-roadmap. The API contract is [`docs/api/openapi.yaml`](../api/openapi.yaml); the design is
+roadmap, extended in Phase 4.1 with accounts, workspaces, roles, API keys and an audit log. The API contract is [`docs/api/openapi.yaml`](../api/openapi.yaml); the design is
 [ADR-0014](../adr/0014-control-plane-read-only-kafka-inspection.md).
 
-PostgreSQL stores cluster registrations only (metadata, never event payloads). Everything else is read from Kafka on
+PostgreSQL stores accounts, workspaces, clusters, sessions and the audit log (metadata, never event payloads). Everything else is read from Kafka on
 demand.
 
-## Warning: no authentication
+## Authentication, roles and tenancy (milestone 4.1)
 
-Phase 3 has no accounts, no API keys and no TLS. Anyone who can reach the port can read every registered cluster. The
-service therefore listens on `127.0.0.1` by default. Only set `SERVER_ADDRESS=0.0.0.0` inside a network you trust, such as
-a Compose network that is not published to the host. Accounts, credentials and TLS clusters arrive in Phase 4.
+Design: ADR-0016 (identity, sessions, keys, roles) and ADR-0018 (tenant isolation, audit log). Every `/api/v1` call except
+register, login and the invite preview needs a caller.
 
-The database defaults (`streamcore` / `streamcore`) exist for local development only. Override them anywhere else.
+- **Sessions.** `POST /api/v1/auth/login` sets the `SC_SESSION` cookie (HttpOnly, SameSite=Lax, `Secure` by default, no
+  max-age). Sessions are stored in PostgreSQL (Spring Session JDBC): idle timeout 12 h, absolute timeout 7 days. Cookie
+  mutations need the `X-XSRF-TOKEN` header, copied from the readable `XSRF-TOKEN` cookie.
+- **API keys.** `Authorization: Bearer sc_<id>_<secret>`. Keys belong to one workspace, carry a role up to admin, may
+  expire, and are shown once; only a SHA-256 hash of the secret is stored. A key never falls back to the cookie and needs
+  no CSRF token. Session-only operations (account, members, invites, keys) answer 403 to a key (`getMe` answers 401, as
+  the contract says). Removing a member revokes the keys they created.
+- **Roles.** `viewer` < `operator` < `admin` < `owner`. In this milestone: viewer reads clusters, topics, events, groups
+  and streams; admin creates, changes, deletes and tests clusters, manages invites, keys and members; owner may also
+  promote to or remove owners. The per-operation minimum is in `docs/api/openapi.yaml`. A non-member (or a key of another
+  workspace) gets 404, so a workspace slug does not reveal that it exists; a member below the minimum gets 403.
+- **Passwords.** Argon2id; 12 to 128 characters; rejected if on the bundled list of the 10,000 most common passwords
+  (compared case-insensitively). An unknown email costs the same time as a wrong password. Changing the password with a
+  wrong current password is a 400 on field `currentPassword` (not 401) and counts toward the rate limit.
+- **Rate limit.** Per lower-cased email and per client IP: 5 failures, then a backoff of 2^(n-5) seconds up to 15 minutes
+  (429 with `Retry-After`). The window lapses 15 minutes after the last failure; a success clears the email counter. State
+  is in memory, so it is per instance and lost on restart. The client IP is the socket address; behind a reverse proxy
+  set `server.forward-headers-strategy` deliberately, and do not trust `X-Forwarded-For` otherwise. An attacker can lock
+  a known email out for up to 15 minutes.
+- **Registration.** `first-user-only` (default): the first account becomes owner of every workspace, later registrations
+  get 403 and join through invites. `open` allows anyone to register.
+- **Database isolation.** Flyway runs as `streamcore_owner`; the service runs as `streamcore_app`, which cannot create or
+  alter objects. Row-level security (enabled and forced) on `clusters` and `audit_events` scopes rows to the workspace
+  set at the start of each transaction. Details in
+  [`data-model-and-api.md`](../architecture/data-model-and-api.md).
+- **Audit log.** Every state change and every login, failed login and logout is an append-only row in a hash chain per
+  workspace (plus a `global` chain for account events). `GET /api/v1/workspaces/{ws}/audit` lists it and
+  `/audit/verify` recomputes the chain and reports `firstBrokenId`. Details never hold passwords, keys or credentials. A
+  trigger rejects UPDATE, DELETE and TRUNCATE. Truncating the tail of a chain (removing the newest rows) is not detectable
+  without an external anchor.
+- **Clusters.** Credentials and non-PLAINTEXT security protocols are not supported yet (arrive in 4.2 with the keyring):
+  such requests get 400, and `credentialSummary` is always null.
+
+### Database roles
+
+`deploy/postgres/init/01-roles.sh` creates the roles on first start of the Compose Postgres (needs
+`STREAMCORE_DB_OWNER_PASSWORD` and `STREAMCORE_DB_APP_PASSWORD`). For your own Postgres, as a superuser, in the database:
+
+```sql
+create role streamcore_owner login password '...' nosuperuser noinherit;
+create role streamcore_app login password '...' nosuperuser noinherit;
+alter database streamcore owner to streamcore_owner;
+revoke all on database streamcore from public;
+grant connect on database streamcore to streamcore_owner, streamcore_app;
+revoke create on schema public from public;
+grant usage on schema public to streamcore_app;
+grant all on schema public to streamcore_owner;
+```
+
+A Phase 3 Compose volume has no such roles: run `docker compose down -v` (loses the registered clusters) or run the SQL
+above.
 
 ## Run locally
 
@@ -23,13 +72,17 @@ docker run -d --name streamcore-pg -p 127.0.0.1:5432:5432 \
   -e POSTGRES_DB=streamcore -e POSTGRES_USER=streamcore -e POSTGRES_PASSWORD=streamcore postgres:17-alpine
 ./gradlew :control-plane:bootRun
 curl http://127.0.0.1:8080/health/ready
-curl http://127.0.0.1:8080/api/v1/workspaces/local/clusters
 ```
 
-Register a cluster (the host must be on the allowlist, see below):
+Create the roles first (see above; the quick start below uses the bootstrap user for everything, which works only if you
+also set `STREAMCORE_DB_OWNER_USER`/`PASSWORD` and `STREAMCORE_DB_USER`/`PASSWORD` to roles that exist). Then register
+the first account (`POST /api/v1/auth/register`); it owns workspace `local`. Cluster calls need its session cookie or an
+API key.
+
+Register a cluster with an API key (the host must be on the allowlist, see below):
 
 ```sh
-curl -X POST http://127.0.0.1:8080/api/v1/workspaces/local/clusters \
+curl -X POST http://127.0.0.1:8080/api/v1/workspaces/local/clusters -H "Authorization: Bearer $KEY" \
   -H 'Content-Type: application/json' -d '{"name":"dev","bootstrapServers":"localhost:9092"}'
 ```
 
@@ -51,8 +104,15 @@ Spring Boot's usual relaxed binding applies: `streamcore.events.preview-bytes` c
 | `server.address` / `SERVER_ADDRESS` | `127.0.0.1` | Listen address. Loopback only by default. |
 | `server.port` / `SERVER_PORT` | `8080` | Listen port. |
 | `spring.datasource.url` / `STREAMCORE_DB_URL` | `jdbc:postgresql://localhost:5432/streamcore` | PostgreSQL JDBC URL. |
-| `spring.datasource.username` / `STREAMCORE_DB_USER` | `streamcore` | Database user (development default). |
-| `spring.datasource.password` / `STREAMCORE_DB_PASSWORD` | `streamcore` | Database password (development default). |
+| `spring.datasource.username` / `STREAMCORE_DB_USER` | `streamcore_app` | Runtime database role (development default). Also the role Flyway grants table rights to. |
+| `spring.datasource.password` / `STREAMCORE_DB_PASSWORD` | `streamcore_app` | Runtime role password (development default). |
+| `spring.flyway.url` / `STREAMCORE_DB_OWNER_URL` | the datasource URL | JDBC URL for migrations. |
+| `spring.flyway.user` / `STREAMCORE_DB_OWNER_USER` | `streamcore_owner` | Migration role (owns the schema). |
+| `spring.flyway.password` / `STREAMCORE_DB_OWNER_PASSWORD` | `streamcore_owner` | Migration role password. |
+| `streamcore.auth.registration` / `STREAMCORE_AUTH_REGISTRATION` | `first-user-only` | `first-user-only` or `open`. |
+| `streamcore.auth.secure-cookie` / `STREAMCORE_AUTH_SECURE_COOKIE` | `true` | `Secure` flag of the session and CSRF cookies. Browsers send it over plain `http://` only for localhost (not Safari); set `false` only for plain-HTTP development. The committed `docker-compose.yml` sets it to `false` for the loopback-only local stack; every other deployment keeps `true`. |
+| `streamcore.auth.session.idle-timeout` / `.absolute-timeout` | `12h` / `7d` | Session lifetimes. |
+| `streamcore.auth.rate-limit.max-failures` / `.window` / `.max-backoff` / `.max-keys` | `5` / `15m` / `15m` / `10000` | Login rate limiter. |
 | `streamcore.clusters.allowed-hosts` / `STREAMCORE_ALLOWED_HOSTS` | `localhost,127.0.0.1,kafka` | Hosts a cluster may use. Exact, case-insensitive match; `*.example.com` allows any subdomain (not `example.com` itself). |
 | `streamcore.seed-clusters[n].name` and `.bootstrap-servers` / `STREAMCORE_SEEDCLUSTERS_0_NAME`, `STREAMCORE_SEEDCLUSTERS_0_BOOTSTRAPSERVERS` | empty | Clusters registered in workspace `local` at startup if no cluster with that name exists. Each is validated and checked against the allowlist like an API request; an invalid or disallowed one is logged and skipped. Docker Compose seeds `local-compose` → `kafka:9092`. |
 | `streamcore.events.preview-bytes` | `4096` | Maximum size of a payload preview in UTF-8 bytes (base64: characters). |
@@ -88,7 +148,8 @@ Spring Boot's usual relaxed binding applies: `streamcore.events.preview-bytes` c
   topics.
 - SSE: at most 16 streams per process, one sample every 1 to 60 seconds (default 2), keep-alive comment every 15 seconds.
 - Consumer: `max.poll.records=500`, `fetch.max.bytes=4 MiB`.
-- Only `PLAINTEXT` clusters are supported.
+- Only `PLAINTEXT` clusters are supported until milestone 4.2.
+- Audit list pages are at most 200 rows; verification reads the chain in batches.
 
 ## Redaction (threat T-9)
 
@@ -106,7 +167,7 @@ Spring Boot's usual relaxed binding applies: `streamcore.events.preview-bytes` c
 ## Errors
 
 Every error is `application/problem+json` (RFC 9457): 400 validation (with an `errors` list of `field` and `message`),
-404, 409 duplicate name, 422 host not on the allowlist, 502 when Kafka cannot be reached or does not answer in time, 503
+401 (no or invalid session or key), 403 (role too low, bad CSRF), 404, 409 duplicate name, 429 (login rate limit, with `Retry-After`), 422 host not on the allowlist, 502 when Kafka cannot be reached or does not answer in time, 503
 when 16 streams are open, and 500 with the detail `internal error` for anything unexpected (logged server-side, never
 with a stack trace in the response).
 
@@ -126,7 +187,16 @@ never HTML.
 ./gradlew :control-plane:test
 ```
 
-Docker must be running: the integration tests start one `postgres:17-alpine` and one `apache/kafka:4.4.0` container
+Docker must be running: the integration tests start one `postgres:17-alpine` (with the real role script) and one `apache/kafka:4.4.0` container
 (Testcontainers) per test JVM. Unit tests cover bootstrap parsing and the allowlist, cursors, payload decoding and
 redaction, and problem mapping. A contract test checks that the routes under `/api/` and `/health/` are exactly the
 (method, path) pairs in `docs/api/openapi.yaml`.
+
+Security tests: `RoleMatrixTest` (every operation against every role and caller kind), `TenantIsolationTest`, `AuthTest`,
+`ApiKeyTest`, `InvitesAndMembersTest`, `AuditTest`, `MigrationTest` (Phase 3 schema with data migrates), `SqlRuleTest`
+(no string-built SQL) and `LoginRateLimiterTest`.
+
+## Third-party data
+
+`src/main/resources/auth/common-passwords.txt` is the Xato top-10,000 list from
+[SecLists](https://github.com/danielmiessler/SecLists) (MIT); see `common-passwords.LICENSE` next to it.

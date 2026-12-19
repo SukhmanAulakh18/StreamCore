@@ -1,5 +1,8 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.web;
 
+import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Role;
+import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.MinRole;
+import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceContext;
 import io.github.sukhmanaulakh18.streamcore.controlplane.cluster.Cluster;
 import io.github.sukhmanaulakh18.streamcore.controlplane.cluster.ClusterCreate;
 import io.github.sukhmanaulakh18.streamcore.controlplane.cluster.ClusterService;
@@ -31,36 +34,42 @@ public class ClusterController {
     }
 
     @GetMapping
+    @MinRole(Role.VIEWER)
     public Paging.Page<Cluster> list(
-            @PathVariable String ws, @RequestParam(required = false) Integer limit,
+            WorkspaceContext ctx, @RequestParam(required = false) Integer limit,
             @RequestParam(required = false) String cursor) {
-        return clusters.list(ws, limit, cursor);
+        return clusters.list(ctx.id(), limit, cursor);
     }
 
     @PostMapping
-    public ResponseEntity<Cluster> create(@PathVariable String ws, @RequestBody ClusterCreate body) {
-        Cluster created = clusters.create(ws, body);
-        return ResponseEntity.created(URI.create("/api/v1/workspaces/" + ws + "/clusters/" + created.id())).body(created);
+    @MinRole(Role.ADMIN)
+    public ResponseEntity<Cluster> create(WorkspaceContext ctx, @RequestBody ClusterCreate body) {
+        Cluster created = clusters.create(ctx.id(), body);
+        return ResponseEntity.created(URI.create("/api/v1/workspaces/" + ctx.slug() + "/clusters/" + created.id())).body(created);
     }
 
     @GetMapping("/{clusterId}")
-    public Cluster get(@PathVariable String ws, @PathVariable String clusterId) {
-        return clusters.get(ws, clusterId);
+    @MinRole(Role.VIEWER)
+    public Cluster get(WorkspaceContext ctx, @PathVariable String clusterId) {
+        return clusters.get(ctx.id(), clusterId);
     }
 
     @PatchMapping("/{clusterId}")
-    public Cluster update(@PathVariable String ws, @PathVariable String clusterId, @RequestBody ClusterUpdate body) {
-        return clusters.update(ws, clusterId, body);
+    @MinRole(Role.ADMIN)
+    public Cluster update(WorkspaceContext ctx, @PathVariable String clusterId, @RequestBody ClusterUpdate body) {
+        return clusters.update(ctx.id(), clusterId, body);
     }
 
     @DeleteMapping("/{clusterId}")
-    public ResponseEntity<Void> delete(@PathVariable String ws, @PathVariable String clusterId) {
-        clusters.delete(ws, clusterId);
+    @MinRole(Role.ADMIN)
+    public ResponseEntity<Void> delete(WorkspaceContext ctx, @PathVariable String clusterId) {
+        clusters.delete(ctx.id(), clusterId);
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{clusterId}/test-connection")
-    public ConnectionTest testConnection(@PathVariable String ws, @PathVariable String clusterId) {
-        return connections.test(ws, clusterId);
+    @MinRole(Role.ADMIN)
+    public ConnectionTest testConnection(WorkspaceContext ctx, @PathVariable String clusterId) {
+        return connections.test(ctx.id(), clusterId);
     }
 }

@@ -1,0 +1,51 @@
+package io.github.sukhmanaulakh18.streamcore.controlplane.db;
+
+import java.util.UUID;
+import java.util.function.Supplier;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Every access to a table under row-level security (clusters, audit_events) goes through here: the transaction's
+ * first statement sets {@code streamcore.workspace_id} (transaction-local), so the database only shows that
+ * workspace's rows (ADR-0018). Without the setting the policies match nothing.
+ */
+@Component
+public class WorkspaceTx {
+
+    private final TransactionTemplate template;
+    private final JdbcClient jdbc;
+
+    public WorkspaceTx(PlatformTransactionManager transactionManager, JdbcClient jdbc) {
+        this.template = new TransactionTemplate(transactionManager);
+        this.jdbc = jdbc;
+    }
+
+    /** Runs {@code work} in a transaction scoped to one workspace. */
+    public <T> T inWorkspace(UUID workspaceId, Supplier<T> work) {
+        return template.execute(status -> {
+            setWorkspace(jdbc, workspaceId);
+            return work.get();
+        });
+    }
+
+    public void inWorkspace(UUID workspaceId, Runnable work) {
+        inWorkspace(workspaceId, () -> {
+            work.run();
+            return null;
+        });
+    }
+
+    /** Runs {@code work} in a plain transaction, for tables that are not under row-level security. */
+    public <T> T inTransaction(Supplier<T> work) {
+        return template.execute(status -> work.get());
+    }
+
+    /** Sets the transaction-local workspace setting. Must run inside a transaction. */
+    public static void setWorkspace(JdbcClient jdbc, UUID workspaceId) {
+        jdbc.sql("select set_config('streamcore.workspace_id', :ws, true)")
+                .param("ws", workspaceId.toString()).query((rs, i) -> 1).single();
+    }
+}

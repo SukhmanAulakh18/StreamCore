@@ -10,7 +10,10 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** All SQL is parameterised and every query is scoped by workspace. */
+/**
+ * All SQL is parameterised and every query is scoped by workspace. Call only inside {@code WorkspaceTx.inWorkspace}:
+ * the table is under row-level security (ADR-0018).
+ */
 @Repository
 public class ClusterRepository {
 
@@ -19,6 +22,7 @@ public class ClusterRepository {
             rs.getString("name"),
             rs.getString("bootstrap_servers"),
             rs.getString("security_protocol"),
+            null,
             rs.getObject("created_at", OffsetDateTime.class).toInstant(),
             rs.getObject("updated_at", OffsetDateTime.class).toInstant());
 
@@ -30,17 +34,9 @@ public class ClusterRepository {
         this.jdbc = jdbc;
     }
 
-    public boolean workspaceExists(String workspaceId) {
-        return jdbc.sql("select count(*) from workspaces where id = :id")
-                .param("id", workspaceId).query(Long.class).single() > 0;
-    }
-
-    public Cluster insert(String workspaceId, Cluster c) {
-        return jdbc.sql("""
-                insert into clusters (id, workspace_id, name, bootstrap_servers, security_protocol, created_at, updated_at)
-                values (:id, :ws, :name, :bootstrap, :protocol, :createdAt, :updatedAt)
-                returning ${COLUMNS}
-                """.replace("${COLUMNS}", COLUMNS))
+    public Cluster insert(UUID workspaceId, Cluster c) {
+        return jdbc.sql("insert into clusters (id, workspace_id, name, bootstrap_servers, security_protocol, created_at, updated_at)"
+                        + " values (:id, :ws, :name, :bootstrap, :protocol, :createdAt, :updatedAt) returning " + COLUMNS)
                 .param("id", c.id())
                 .param("ws", workspaceId)
                 .param("name", c.name())
@@ -51,13 +47,13 @@ public class ClusterRepository {
                 .query(MAPPER).single();
     }
 
-    public Optional<Cluster> find(String workspaceId, UUID id) {
+    public Optional<Cluster> find(UUID workspaceId, UUID id) {
         return jdbc.sql("select " + COLUMNS + " from clusters where workspace_id = :ws and id = :id")
                 .param("ws", workspaceId).param("id", id).query(MAPPER).optional();
     }
 
     /** Newest first; {@code after} is the keyset of the last row of the previous page. */
-    public List<Cluster> page(String workspaceId, Instant afterCreatedAt, UUID afterId, int limit) {
+    public List<Cluster> page(UUID workspaceId, Instant afterCreatedAt, UUID afterId, int limit) {
         if (afterCreatedAt == null) {
             return jdbc.sql("select " + COLUMNS + " from clusters where workspace_id = :ws"
                             + " order by created_at desc, id desc limit :limit")
@@ -73,7 +69,7 @@ public class ClusterRepository {
                 .query(MAPPER).list();
     }
 
-    public Optional<Cluster> update(String workspaceId, UUID id, String name, String bootstrapServers, Instant now) {
+    public Optional<Cluster> update(UUID workspaceId, UUID id, String name, String bootstrapServers, Instant now) {
         return jdbc.sql("update clusters set name = coalesce(:name, name),"
                         + " bootstrap_servers = coalesce(:bootstrap, bootstrap_servers), updated_at = :now"
                         + " where workspace_id = :ws and id = :id returning " + COLUMNS)
@@ -85,7 +81,7 @@ public class ClusterRepository {
                 .query(MAPPER).optional();
     }
 
-    public boolean delete(String workspaceId, UUID id) {
+    public boolean delete(UUID workspaceId, UUID id) {
         return jdbc.sql("delete from clusters where workspace_id = :ws and id = :id")
                 .param("ws", workspaceId).param("id", id).update() > 0;
     }

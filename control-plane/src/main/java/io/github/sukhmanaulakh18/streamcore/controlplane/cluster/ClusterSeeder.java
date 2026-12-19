@@ -1,9 +1,11 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.cluster;
 
 import io.github.sukhmanaulakh18.streamcore.controlplane.config.StreamcoreProperties;
+import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceRepository;
 import io.github.sukhmanaulakh18.streamcore.controlplane.config.StreamcoreProperties.SeedCluster;
 import io.github.sukhmanaulakh18.streamcore.controlplane.web.ApiException;
 import java.util.List;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -23,10 +25,12 @@ public class ClusterSeeder implements ApplicationRunner {
 
     private final ClusterService clusters;
     private final StreamcoreProperties properties;
+    private final WorkspaceRepository workspaces;
 
-    public ClusterSeeder(ClusterService clusters, StreamcoreProperties properties) {
+    public ClusterSeeder(ClusterService clusters, StreamcoreProperties properties, WorkspaceRepository workspaces) {
         this.clusters = clusters;
         this.properties = properties;
+        this.workspaces = workspaces;
     }
 
     @Override
@@ -35,10 +39,16 @@ public class ClusterSeeder implements ApplicationRunner {
     }
 
     public void seed(List<SeedCluster> seeds) {
-        for (SeedCluster seed : seeds == null ? List.<SeedCluster>of() : seeds) {
+        if (seeds == null || seeds.isEmpty()) {
+            return;
+        }
+        // V2 keeps the 'local' workspace; a database that somehow lacks it gets it back.
+        UUID local = workspaces.findBySlug("local")
+                .or(() -> workspaces.insert("local", "Local")).orElseThrow().id();
+        for (SeedCluster seed : seeds) {
             try {
-                clusters.create(ClusterService.LOCAL_WORKSPACE,
-                        new ClusterCreate(seed.name(), seed.bootstrapServers(), null));
+                clusters.create(local,
+                        new ClusterCreate(seed.name(), seed.bootstrapServers(), null, null));
             } catch (ApiException e) {
                 if (e.status().isSameCodeAs(HttpStatus.CONFLICT)) {
                     log.info("Seed cluster '{}' already exists; leaving it as is", seed.name());

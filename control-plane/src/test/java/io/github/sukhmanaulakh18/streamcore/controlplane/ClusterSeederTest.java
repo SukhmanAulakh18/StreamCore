@@ -16,11 +16,11 @@ class ClusterSeederTest extends IntegrationTestBase {
 
     @BeforeEach
     void clean() {
-        jdbc.sql("delete from clusters").update();
+        cleanClusters();
     }
 
     private int count(String name) {
-        return jdbc.sql("select count(*) from clusters where name = ?").param(name).query(Integer.class).single();
+        return (int) clusterCount("name = '" + name + "'");
     }
 
     @Test
@@ -44,7 +44,8 @@ class ClusterSeederTest extends IntegrationTestBase {
 
         seeder.seed(List.of(new SeedCluster("seeded", "kafka:9092")));
 
-        assertThat(jdbc.sql("select bootstrap_servers from clusters where name = 'seeded'")
-                .query(String.class).single()).isEqualTo("localhost:9092");
+        String bootstrap = ownerTx(workspaceId("local"), j -> j.sql("select bootstrap_servers from clusters where name = 'seeded'")
+                .query(String.class).single());
+        assertThat(bootstrap).isEqualTo("localhost:9092");
     }
 }

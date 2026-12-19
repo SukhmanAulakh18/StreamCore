@@ -1,5 +1,6 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.stream;
 
+import java.util.UUID;
 import io.github.sukhmanaulakh18.streamcore.controlplane.cluster.Cluster;
 import io.github.sukhmanaulakh18.streamcore.controlplane.cluster.ClusterService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.config.StreamcoreProperties;
@@ -52,7 +53,7 @@ public class StreamService {
         this.keepAliveSeconds = properties.stream().keepAliveSeconds();
     }
 
-    public SseEmitter open(String ws, String clusterId, Integer intervalParam) {
+    public SseEmitter open(UUID ws, String clusterId, Integer intervalParam) {
         int interval = intervalParam == null ? 2 : intervalParam;
         if (interval < 1 || interval > 60) {
             throw ApiException.validation("intervalSeconds", "Must be between 1 and 60.");

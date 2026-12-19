@@ -1,0 +1,105 @@
+package io.github.sukhmanaulakh18.streamcore.controlplane.web;
+
+import io.github.sukhmanaulakh18.streamcore.controlplane.auth.AuthService;
+import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Caller;
+import io.github.sukhmanaulakh18.streamcore.controlplane.auth.CallerAuthentication;
+import io.github.sukhmanaulakh18.streamcore.controlplane.auth.SessionService;
+import io.github.sukhmanaulakh18.streamcore.controlplane.auth.UserRepository;
+import io.github.sukhmanaulakh18.streamcore.controlplane.auth.UserView;
+import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.Membership;
+import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.SessionOnly;
+import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Registration, login, logout, password change and the current user. */
+@RestController
+@RequestMapping("/api/v1")
+public class AuthController {
+
+    public record RegisterRequest(String email, String password, String displayName, String inviteToken) {}
+
+    public record LoginRequest(String email, String password) {}
+
+    public record PasswordRequest(String currentPassword, String newPassword) {}
+
+    public record Me(UserView user, List<Membership> workspaces) {}
+
+    private final AuthService auth;
+    private final SessionService sessions;
+    private final WorkspaceService workspaces;
+    private final CookieCsrfTokenRepository csrf;
+    private final UserRepository users;
+
+    public AuthController(AuthService auth, SessionService sessions, WorkspaceService workspaces,
+            CookieCsrfTokenRepository csrf, UserRepository users) {
+        this.auth = auth;
+        this.sessions = sessions;
+        this.workspaces = workspaces;
+        this.csrf = csrf;
+        this.users = users;
+    }
+
+    @PostMapping("/auth/register")
+    public ResponseEntity<Me> register(@RequestBody RegisterRequest body, HttpServletRequest request, HttpServletResponse response) {
+        UserRepository.Account account = auth.register(body.email(), body.password(), body.displayName(), body.inviteToken());
+        return ResponseEntity.status(HttpStatus.CREATED).body(signIn(account, request, response));
+    }
+
+    @PostMapping("/auth/login")
+    public Me login(@RequestBody LoginRequest body, HttpServletRequest request, HttpServletResponse response) {
+        UserRepository.Account account = auth.login(body.email(), body.password(), request.getRemoteAddr());
+        return signIn(account, request, response);
+    }
+
+    @PostMapping("/auth/logout")
+    @SessionOnly
+    public ResponseEntity<Void> logout(HttpServletRequest request) {
+        auth.recordLogout((Caller.User) CallerAuthentication.current().orElseThrow());
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            session.invalidate();
+        }
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/auth/password")
+    @SessionOnly
+    public ResponseEntity<Void> changePassword(@RequestBody PasswordRequest body, HttpServletRequest request) {
+        Caller.User user = (Caller.User) CallerAuthentication.current().orElseThrow();
+        auth.changePassword(user, body.currentPassword(), body.newPassword(), request.getRemoteAddr());
+        HttpSession session = request.getSession(false);
+        sessions.deleteOthers(user.id(), session == null ? null : session.getId());
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Session only; also makes sure the XSRF-TOKEN cookie is issued (the security chain does that for every response). */
+    @GetMapping("/me")
+    public Me me() {
+        if (!(CallerAuthentication.current().orElseThrow(ApiException::unauthorized) instanceof Caller.User user)) {
+            throw ApiException.unauthorized();
+        }
+        UserRepository.Account account = users.findById(user.id()).orElseThrow(ApiException::unauthorized);
+        return new Me(account.view(), workspaces.allOf(user.id()));
+    }
+
+    private Me signIn(UserRepository.Account account, HttpServletRequest request, HttpServletResponse response) {
+        sessions.start(request, account.id());
+        boolean hadToken = request.getCookies() != null && java.util.Arrays.stream(request.getCookies())
+                .anyMatch(c -> "XSRF-TOKEN".equals(c.getName()));
+        if (hadToken) {
+            csrf.saveToken(csrf.generateToken(request), request, response);
+        }
+        return new Me(account.view(), workspaces.allOf(account.id()));
+    }
+}

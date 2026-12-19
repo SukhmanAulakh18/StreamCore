@@ -1,0 +1,186 @@
+package io.github.sukhmanaulakh18.streamcore.controlplane.auth;
+
+import io.github.sukhmanaulakh18.streamcore.controlplane.audit.AuditActor;
+import io.github.sukhmanaulakh18.streamcore.controlplane.audit.AuditLog;
+import io.github.sukhmanaulakh18.streamcore.controlplane.config.StreamcoreProperties;
+import io.github.sukhmanaulakh18.streamcore.controlplane.db.WorkspaceTx;
+import io.github.sukhmanaulakh18.streamcore.controlplane.web.ApiException;
+import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.InviteRepository;
+import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.InviteService;
+import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceRepository;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+
+/** Registration, login and password change (ADR-0016). The web layer owns cookies; this owns the rules. */
+@Service
+public class AuthService {
+
+    private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
+
+    private final UserRepository users;
+    private final PasswordService passwords;
+    private final LoginRateLimiter limiter;
+    private final InviteRepository invites;
+    private final InviteService inviteService;
+    private final WorkspaceRepository workspaces;
+    private final WorkspaceTx tx;
+    private final AuditLog audit;
+    private final JdbcClient jdbc;
+    private final StreamcoreProperties properties;
+
+    public AuthService(UserRepository users, PasswordService passwords, LoginRateLimiter limiter, InviteRepository invites,
+            InviteService inviteService, WorkspaceRepository workspaces, WorkspaceTx tx, AuditLog audit, JdbcClient jdbc,
+            StreamcoreProperties properties, Clock clock) {
+        this.users = users;
+        this.passwords = passwords;
+        this.limiter = limiter;
+        this.invites = invites;
+        this.inviteService = inviteService;
+        this.workspaces = workspaces;
+        this.tx = tx;
+        this.audit = audit;
+        this.jdbc = jdbc;
+        this.properties = properties;
+        this.clock = clock;
+    }
+
+    private final Clock clock;
+
+    static String normalizeEmail(String email) {
+        return email == null ? null : email.strip().toLowerCase(Locale.ROOT);
+    }
+
+    public UserRepository.Account register(String emailInput, String password, String displayName, String inviteToken) {
+        List<ApiException.FieldError> errors = new ArrayList<>();
+        String email = normalizeEmail(emailInput);
+        if (email == null || email.length() > 254 || !EMAIL.matcher(email).matches()) {
+            errors.add(new ApiException.FieldError("email", "Must be an email address of at most 254 characters."));
+        }
+        String name = displayName == null ? "" : displayName.strip();
+        if (name.isEmpty() || name.length() > 100) {
+            errors.add(new ApiException.FieldError("displayName", "Must be 1 to 100 characters."));
+        }
+        try {
+            passwords.requireAcceptable("password", password);
+        } catch (ApiException e) {
+            errors.addAll(e.errors());
+        }
+        if (inviteToken != null && inviteToken.length() > 100) {
+            errors.add(new ApiException.FieldError("inviteToken", "Must be at most 100 characters."));
+        }
+        if (!errors.isEmpty()) {
+            throw ApiException.validation(errors);
+        }
+        String hash = passwords.hash(password);
+        return tx.inTransaction(() -> {
+            // One registration at a time, so two simultaneous "first" accounts cannot both become owners.
+            jdbc.sql("select pg_advisory_xact_lock(hashtextextended('register', 0))").query((rs, i) -> 1).single();
+            InviteRepository.Open invite = null;
+            if (inviteToken != null && !inviteToken.isBlank()) {
+                invite = invites.findOpenByHash(InviteService.hashToken(inviteToken), clock.instant())
+                        .orElseThrow(() -> ApiException.notFound("Invite"));
+            }
+            boolean first = !users.anyExist();
+            boolean open = properties.auth().registration() == StreamcoreProperties.Auth.Registration.OPEN;
+            if (invite == null && !first && !open) {
+                throw ApiException.forbidden("Registration is closed. Ask a workspace admin for an invite.");
+            }
+            UserRepository.Account account = users.insert(email, name, hash)
+                    .orElseThrow(() -> ApiException.conflict("An account with this email already exists."));
+            AuditActor actor = new AuditActor("user", account.id(), account.email());
+            audit.append(null, actor, "auth.registered", account.id().toString(),
+                    Map.of("via", invite != null ? "invite" : first ? "first_user" : "open"));
+            if (invite != null) {
+                inviteService.join(invite, account.id(), account.email());
+            } else if (first) {
+                for (UUID ws : workspaces.allIds()) {
+                    workspaces.addMember(ws, account.id(), Role.OWNER.value());
+                    audit.append(ws, actor, "member.joined", account.id().toString(),
+                            Map.of("email", account.email(), "role", "owner", "reason", "first_user"));
+                }
+            }
+            return account;
+        });
+    }
+
+    /** Verifies credentials. Unknown email and wrong password are indistinguishable, including in time. */
+    public UserRepository.Account login(String emailInput, String password, String address) {
+        String email = normalizeEmail(emailInput);
+        if (email == null || email.isEmpty() || email.length() > 254 || password == null || password.length() > 128) {
+            throw ApiException.validation("body", "email and password are required.");
+        }
+        requireNotBlocked(email, address);
+        UserRepository.Account account = users.findByEmail(email).orElse(null);
+        boolean ok;
+        if (account == null) {
+            passwords.matchAgainstDummy(password);
+            ok = false;
+        } else {
+            ok = passwords.matches(password, account.passwordHash());
+        }
+        if (!ok) {
+            limiter.recordFailure(email, address);
+            tx.inTransaction(() -> {
+                audit.append(null, new AuditActor("user", null, email), "auth.login_failed", null, Map.of("ip", address));
+                return null;
+            });
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "invalid-credentials", "Unauthorized",
+                    "Wrong email or password.", List.of());
+        }
+        limiter.clearEmail(email);
+        tx.inTransaction(() -> {
+            audit.append(null, new AuditActor("user", account.id(), account.email()), "auth.login", null, Map.of("ip", address));
+            return null;
+        });
+        return account;
+    }
+
+    public void recordLogout(Caller.User user) {
+        tx.inTransaction(() -> {
+            audit.append(null, "auth.logout", null, Map.of());
+            return null;
+        });
+    }
+
+    /**
+     * Changes the password. A wrong current password is a 400 on {@code currentPassword} (401 would mean the session is
+     * invalid) and counts as a failed login for the user's email.
+     */
+    public void changePassword(Caller.User user, String current, String next, String address) {
+        requireNotBlocked(user.email(), address);
+        if (current == null || current.length() > 128) {
+            throw ApiException.validation("currentPassword", "Is required.");
+        }
+        UserRepository.Account account = users.findById(user.id()).orElseThrow(ApiException::unauthorized);
+        if (!passwords.matches(current, account.passwordHash())) {
+            limiter.recordFailure(user.email(), address);
+            tx.inTransaction(() -> {
+                audit.append(null, "auth.password_change_failed", null, Map.of("ip", address));
+                return null;
+            });
+            throw ApiException.validation("currentPassword", "Is not correct.");
+        }
+        passwords.requireAcceptable("newPassword", next);
+        String hash = passwords.hash(next);
+        tx.inTransaction(() -> {
+            users.updatePassword(user.id(), hash);
+            audit.append(null, "auth.password_changed", null, Map.of());
+            return null;
+        });
+        limiter.clearEmail(user.email());
+    }
+
+    private void requireNotBlocked(String email, String address) {
+        limiter.blockedFor(email, address).ifPresent(wait -> {
+            throw ApiException.tooManyRequests(Math.max(1, (wait.toMillis() + 999) / 1000));
+        });
+    }
+}

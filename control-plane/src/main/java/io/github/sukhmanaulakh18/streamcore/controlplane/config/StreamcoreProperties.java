@@ -1,5 +1,6 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.config;
 
+import java.time.Duration;
 import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -11,6 +12,7 @@ public record StreamcoreProperties(
         @DefaultValue Events events,
         @DefaultValue Kafka kafka,
         @DefaultValue Stream stream,
+        @DefaultValue Auth auth,
         List<SeedCluster> seedClusters) {
 
     /** A cluster registered in workspace {@code local} at startup if no cluster with that name exists. */
@@ -30,6 +32,27 @@ public record StreamcoreProperties(
             @DefaultValue("5000") int requestTimeoutMs,
             @DefaultValue("8000") int defaultApiTimeoutMs,
             @DefaultValue("5000") int connectionTestTimeoutMs) {}
+
+    /** Accounts, sessions and login protection (ADR-0016). */
+    public record Auth(
+            @DefaultValue("first-user-only") Registration registration,
+            @DefaultValue("true") boolean secureCookie,
+            @DefaultValue Session session,
+            @DefaultValue RateLimit rateLimit) {
+
+        public enum Registration { FIRST_USER_ONLY, OPEN }
+
+        public record Session(
+                @DefaultValue("12h") Duration idleTimeout,
+                @DefaultValue("7d") Duration absoluteTimeout) {}
+
+        /** Failed-login limiter: after {@code maxFailures} in {@code window}, back off 2^(n-max) seconds, up to maxBackoff. */
+        public record RateLimit(
+                @DefaultValue("5") int maxFailures,
+                @DefaultValue("15m") Duration window,
+                @DefaultValue("15m") Duration maxBackoff,
+                @DefaultValue("10000") int maxKeys) {}
+    }
 
     public record Stream(
             @DefaultValue("16") int maxStreams,

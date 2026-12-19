@@ -15,9 +15,16 @@ public class ApiException extends RuntimeException {
     private final String slug;
     private final String title;
     private final List<FieldError> errors;
+    private final Long retryAfterSeconds;
 
     public ApiException(HttpStatusCode status, String slug, String title, String detail, List<FieldError> errors) {
+        this(status, slug, title, detail, errors, null);
+    }
+
+    public ApiException(HttpStatusCode status, String slug, String title, String detail, List<FieldError> errors,
+            Long retryAfterSeconds) {
         super(detail);
+        this.retryAfterSeconds = retryAfterSeconds;
         this.status = status;
         this.slug = slug;
         this.title = title;
@@ -45,6 +52,20 @@ public class ApiException extends RuntimeException {
                 new FieldError("bootstrapServers", detail)));
     }
 
+    public static ApiException unauthorized() {
+        return new ApiException(HttpStatus.UNAUTHORIZED, "unauthorized", "Unauthorized",
+                "Authentication is required or the credentials are not valid.", List.of());
+    }
+
+    public static ApiException forbidden(String detail) {
+        return new ApiException(HttpStatus.FORBIDDEN, "forbidden", "Forbidden", detail, List.of());
+    }
+
+    public static ApiException tooManyRequests(long retryAfterSeconds) {
+        return new ApiException(HttpStatus.TOO_MANY_REQUESTS, "too-many-requests", "Too many requests",
+                "Too many failed attempts. Try again later.", List.of(), retryAfterSeconds);
+    }
+
     public static ApiException unavailable(String detail) {
         return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "unavailable", "Service unavailable", detail, List.of());
     }
@@ -53,4 +74,5 @@ public class ApiException extends RuntimeException {
     public String typeUri() { return TYPE_BASE + slug; }
     public String title() { return title; }
     public List<FieldError> errors() { return errors; }
+    public Long retryAfterSeconds() { return retryAfterSeconds; }
 }

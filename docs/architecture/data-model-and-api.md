@@ -6,12 +6,17 @@ Status: proposal for Phase 3–4. Written as a contract to review before impleme
 
 ```sql
 -- every table: created_at timestamptz not null default now()
-users              (id uuid pk, email citext unique not null, password_hash text, display_name text, disabled_at timestamptz)
-workspaces         (id uuid pk, slug text unique not null check (slug ~ '^[a-z0-9-]{3,40}$'), name text not null)
+users              (id uuid pk, email text unique not null check (email = lower(email)), password_hash text not null,
+                    display_name text, created_at)                       -- Argon2id
+workspaces         (id uuid pk, slug text unique not null check (slug ~ '^[a-z0-9][a-z0-9-]{2,39}$' or slug = 'local'),
+                    name text not null)
 memberships        (workspace_id fk, user_id fk, role text not null check (role in ('owner','admin','operator','viewer')),
                     pk (workspace_id, user_id))
-api_keys           (id uuid pk, workspace_id fk, prefix text unique not null, key_hash bytea not null,
-                    scopes text[] not null, expires_at timestamptz, last_used_at timestamptz, revoked_at timestamptz)
+invites            (id uuid pk, workspace_id fk, email text, role text, token_hash bytea unique, created_by fk,
+                    expires_at, accepted_at, revoked_at)                 -- partial index on open invites
+api_keys           (id uuid pk, workspace_id fk, key_id text unique not null, secret_hash bytea not null, role text,
+                    created_by fk, expires_at, last_used_at, revoked_at) -- key = sc_<key_id>_<secret>; SHA-256 of the secret
+spring_session, spring_session_attributes   -- Spring Session JDBC; state is the attribute sc.userId
 clusters           (id uuid pk, workspace_id fk, name text not null, bootstrap text not null,
                     security_protocol text not null, credentials_ciphertext bytea, credentials_key_id text,
                     is_sandbox boolean not null default false, unique (workspace_id, name))
@@ -29,10 +34,13 @@ benchmark_results  (id uuid pk, workspace_id fk null, suite text, git_sha text, 
                     parameters jsonb not null, results jsonb not null)   -- environment = hardware, OS, JVM flags
 diagnostic_reports (id uuid pk, workspace_id fk, cluster_id fk, findings jsonb not null,
                     evidence jsonb not null, model text null)          -- model null = rules only
-audit_events       (id bigserial pk, workspace_id fk, actor_type text, actor_id uuid, action text, target text,
-                    details jsonb, prev_hash bytea, hash bytea not null)   -- append-only, hash-chained
+audit_events       (id bigserial pk, chain text not null, workspace_id fk null, actor_type text, actor_id uuid,
+                    actor_label text, action text, target text, details jsonb, at timestamptz,
+                    prev_hash bytea, hash bytea not null)   -- append-only, hash-chained per chain ('ws:<uuid>' or 'global')
 ```
-Indexes: every foreign key; `audit_events (workspace_id, id desc)`; `replay_jobs (workspace_id, status)`; `experiment_runs (experiment_id, started_at desc)`.
+Indexes: every foreign key; `audit_events (chain, id)` and `(workspace_id, id desc)`; `replay_jobs (workspace_id, status)`; `experiment_runs (experiment_id, started_at desc)`.
+
+**Implemented (Phase 4.1):** `users`, `workspaces`, `memberships`, `invites`, `api_keys`, the Spring Session tables, `clusters` and `audit_events` (migration `V2__identity_rls_audit.sql`). Two database roles: `streamcore_owner` runs Flyway; `streamcore_app` is the runtime role (no DDL; `audit_events` select and insert only). Row-level security (enabled and forced) on `clusters` and `audit_events` uses the transaction-local setting `streamcore.workspace_id`. A trigger rejects UPDATE, DELETE and TRUNCATE of `audit_events`. Other tables above are still proposals.
 
 **Not stored:** event payloads, offsets or lag history (lag is computed live from Kafka and exported to Prometheus for history).
 

@@ -1,5 +1,6 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.inspect;
 
+import java.util.UUID;
 import io.github.sukhmanaulakh18.streamcore.controlplane.cluster.Cluster;
 import io.github.sukhmanaulakh18.streamcore.controlplane.cluster.ClusterService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.kafka.KafkaGateway;
@@ -19,7 +20,7 @@ public class SessionRunner {
         this.gateway = gateway;
     }
 
-    public <T> T run(String ws, String clusterId, Function<KafkaSession, T> work) {
+    public <T> T run(UUID ws, String clusterId, Function<KafkaSession, T> work) {
         Cluster cluster = clusters.get(ws, clusterId);
         try (KafkaSession session = gateway.open(cluster.bootstrapServers())) {
             return work.apply(session);

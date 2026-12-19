@@ -1,5 +1,6 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.inspect;
 
+import java.util.UUID;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.PartitionInfo;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.TopicDetail;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.TopicSummary;
@@ -24,7 +25,7 @@ public class TopicService {
     }
 
     public Paging.Page<TopicSummary> list(
-            String ws, String clusterId, Integer limitParam, String cursor, Boolean includeInternal, String q) {
+            UUID ws, String clusterId, Integer limitParam, String cursor, Boolean includeInternal, String q) {
         int limit = Paging.limit(limitParam);
         if (q != null && q.length() > 249) {
             throw ApiException.validation("q", "Must be at most 249 characters.");
@@ -49,7 +50,7 @@ public class TopicService {
         });
     }
 
-    public TopicDetail get(String ws, String clusterId, String topic) {
+    public TopicDetail get(UUID ws, String clusterId, String topic) {
         if (!TOPIC_NAME.matcher(topic).matches()) {
             // Validate the cluster first so an unknown workspace/cluster is reported as such.
             runner.run(ws, clusterId, s -> null);

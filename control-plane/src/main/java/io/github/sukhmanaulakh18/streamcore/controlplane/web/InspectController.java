@@ -1,5 +1,8 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.web;
 
+import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Role;
+import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.MinRole;
+import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceContext;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.ConsumerGroupService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.EventPage;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.GroupDetail;
@@ -29,37 +32,42 @@ public class InspectController {
         this.groups = groups;
     }
 
+    @MinRole(Role.VIEWER)
     @GetMapping("/topics")
     public Paging.Page<TopicSummary> listTopics(
-            @PathVariable String ws, @PathVariable String clusterId,
+            WorkspaceContext ctx, @PathVariable String clusterId,
             @RequestParam(required = false) Integer limit, @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Boolean includeInternal, @RequestParam(required = false) String q) {
-        return topics.list(ws, clusterId, limit, cursor, includeInternal, q);
+        return topics.list(ctx.id(), clusterId, limit, cursor, includeInternal, q);
     }
 
+    @MinRole(Role.VIEWER)
     @GetMapping("/topics/{topic}")
-    public TopicDetail getTopic(@PathVariable String ws, @PathVariable String clusterId, @PathVariable String topic) {
-        return topics.get(ws, clusterId, topic);
+    public TopicDetail getTopic(WorkspaceContext ctx, @PathVariable String clusterId, @PathVariable String topic) {
+        return topics.get(ctx.id(), clusterId, topic);
     }
 
+    @MinRole(Role.VIEWER)
     @GetMapping("/topics/{topic}/events")
     public EventPage browseEvents(
-            @PathVariable String ws, @PathVariable String clusterId, @PathVariable String topic,
+            WorkspaceContext ctx, @PathVariable String clusterId, @PathVariable String topic,
             @RequestParam(required = false) Integer partition, @RequestParam(required = false) Long fromOffset,
             @RequestParam(required = false) Integer fromEnd, @RequestParam(required = false) Integer limit,
             @RequestParam(required = false) String filter) {
-        return events.browse(ws, clusterId, topic, partition, fromOffset, fromEnd, limit, filter);
+        return events.browse(ctx.id(), clusterId, topic, partition, fromOffset, fromEnd, limit, filter);
     }
 
+    @MinRole(Role.VIEWER)
     @GetMapping("/consumer-groups")
     public Paging.Page<GroupSummary> listGroups(
-            @PathVariable String ws, @PathVariable String clusterId,
+            WorkspaceContext ctx, @PathVariable String clusterId,
             @RequestParam(required = false) Integer limit, @RequestParam(required = false) String cursor) {
-        return groups.list(ws, clusterId, limit, cursor);
+        return groups.list(ctx.id(), clusterId, limit, cursor);
     }
 
+    @MinRole(Role.VIEWER)
     @GetMapping("/consumer-groups/{groupId}")
-    public GroupDetail getGroup(@PathVariable String ws, @PathVariable String clusterId, @PathVariable String groupId) {
-        return groups.get(ws, clusterId, groupId);
+    public GroupDetail getGroup(WorkspaceContext ctx, @PathVariable String clusterId, @PathVariable String groupId) {
+        return groups.get(ctx.id(), clusterId, groupId);
     }
 }

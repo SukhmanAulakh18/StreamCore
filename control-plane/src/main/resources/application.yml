@@ -1,6 +1,5 @@
 server:
-  # Loopback by default: the control plane has no authentication in Phase 3.
-  # Set SERVER_ADDRESS=0.0.0.0 only inside a container network you trust (Compose).
+  # Loopback by default. Set SERVER_ADDRESS=0.0.0.0 only inside a container network, or behind TLS you control.
   address: ${SERVER_ADDRESS:127.0.0.1}
   port: 8080
   error:
@@ -26,13 +25,29 @@ spring:
       # Static files and the SPA fallback are served by WebConfig.
       add-mappings: false
   datasource:
-    # These defaults are for local development only. Override all three in any shared environment.
+    # These defaults are for local development only. Override all of them in any shared environment.
+    # The runtime role (ADR-0018): no DDL; table privileges are granted by the migrations.
     url: ${STREAMCORE_DB_URL:jdbc:postgresql://localhost:5432/streamcore}
-    username: ${STREAMCORE_DB_USER:streamcore}
-    password: ${STREAMCORE_DB_PASSWORD:streamcore}
+    username: ${STREAMCORE_DB_USER:streamcore_app}
+    password: ${STREAMCORE_DB_PASSWORD:streamcore_app}
   flyway:
     enabled: true
+    # Migrations run as the owner role, never as the runtime role.
+    url: ${STREAMCORE_DB_OWNER_URL:${STREAMCORE_DB_URL:jdbc:postgresql://localhost:5432/streamcore}}
+    user: ${STREAMCORE_DB_OWNER_USER:streamcore_owner}
+    password: ${STREAMCORE_DB_OWNER_PASSWORD:streamcore_owner}
+    placeholders:
+      "[appRole]": ${STREAMCORE_DB_USER:streamcore_app}
+  session:
+    timeout: 12h
+    jdbc:
+      # The tables come from Flyway (V2), not from Spring Session.
+      initialize-schema: never
 
 streamcore:
+  auth:
+    # first-user-only (default) or open
+    registration: ${STREAMCORE_AUTH_REGISTRATION:first-user-only}
+    secure-cookie: ${STREAMCORE_AUTH_SECURE_COOKIE:true}
   clusters:
     allowed-hosts: ${STREAMCORE_ALLOWED_HOSTS:localhost,127.0.0.1,kafka}

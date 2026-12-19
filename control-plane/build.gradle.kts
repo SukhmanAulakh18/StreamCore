@@ -16,6 +16,9 @@ dependencies {
     implementation(libs.spring.boot.starter.webmvc)
     implementation(libs.spring.boot.starter.jdbc)
     implementation(libs.spring.boot.starter.flyway)
+    implementation(libs.spring.boot.starter.security)
+    implementation(libs.spring.boot.starter.session.jdbc)
+    implementation(libs.bouncycastle.bcprov)
     implementation(libs.flyway.core)
     implementation(libs.flyway.postgresql)
     implementation(libs.kafka.clients)
@@ -25,6 +28,7 @@ dependencies {
     testImplementation(platform(libs.testcontainers.bom))
     testImplementation(libs.spring.boot.starter.test)
     testImplementation(libs.spring.boot.starter.webmvc.test)
+    testImplementation(libs.spring.security.test)
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.testcontainers.kafka)
     testImplementation(libs.testcontainers.junit)
@@ -39,6 +43,8 @@ tasks.withType<JavaCompile> {
 tasks.test {
     useJUnitPlatform()
     systemProperty("openapi.path", rootProject.file("docs/api/openapi.yaml").absolutePath)
+    systemProperty("roles.script", rootProject.file("deploy/postgres/init/01-roles.sh").absolutePath)
+    systemProperty("project.root", rootProject.projectDir.absolutePath)
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
 

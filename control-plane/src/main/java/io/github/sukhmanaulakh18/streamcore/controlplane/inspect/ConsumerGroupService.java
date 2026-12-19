@@ -1,5 +1,6 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.inspect;
 
+import java.util.UUID;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.Assignment;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.GroupDetail;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.GroupSummary;
@@ -33,7 +34,7 @@ public class ConsumerGroupService {
         this.runner = runner;
     }
 
-    public Paging.Page<GroupSummary> list(String ws, String clusterId, Integer limitParam, String cursor) {
+    public Paging.Page<GroupSummary> list(UUID ws, String clusterId, Integer limitParam, String cursor) {
         int limit = Paging.limit(limitParam);
         String after = cursor == null ? null : Cursors.decodeText(cursor);
         return runner.run(ws, clusterId, session -> {
@@ -55,7 +56,7 @@ public class ConsumerGroupService {
         });
     }
 
-    public GroupDetail get(String ws, String clusterId, String groupId) {
+    public GroupDetail get(UUID ws, String clusterId, String groupId) {
         return runner.run(ws, clusterId, session -> {
             if (groupId.isEmpty() || groupId.length() > 255) {
                 throw ApiException.notFound("Consumer group");

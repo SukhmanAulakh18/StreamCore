@@ -33,6 +33,10 @@ public class ProblemAdvice extends ResponseEntityExceptionHandler {
         if (!e.errors().isEmpty()) {
             pd.setProperty("errors", e.errors());
         }
+        if (e.retryAfterSeconds() != null) {
+            return ResponseEntity.status(pd.getStatus()).contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                    .header(HttpHeaders.RETRY_AFTER, String.valueOf(e.retryAfterSeconds())).body(withInstance(pd, request));
+        }
         return respond(pd, request);
     }
 
@@ -77,6 +81,15 @@ public class ProblemAdvice extends ResponseEntityExceptionHandler {
         out.putAll(response.getHeaders());
         out.setContentType(MediaType.APPLICATION_PROBLEM_JSON);
         return new ResponseEntity<>(pd, out, statusCode);
+    }
+
+    private static ProblemDetail withInstance(ProblemDetail pd, HttpServletRequest request) {
+        try {
+            pd.setInstance(URI.create(request.getRequestURI()));
+        } catch (IllegalArgumentException ignored) {
+            // leave instance unset for a URI that cannot be represented
+        }
+        return pd;
     }
 
     private static ResponseEntity<Object> respond(ProblemDetail pd, HttpServletRequest request) {

@@ -1,5 +1,8 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.stream;
 
+import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Role;
+import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.MinRole;
+import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceContext;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -16,10 +19,11 @@ public class StreamController {
         this.streams = streams;
     }
 
+    @MinRole(Role.VIEWER)
     @GetMapping(path = "/api/v1/workspaces/{ws}/clusters/{clusterId}/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter stream(
-            @PathVariable String ws, @PathVariable String clusterId,
+            WorkspaceContext ctx, @PathVariable String clusterId,
             @RequestParam(required = false) Integer intervalSeconds) {
-        return streams.open(ws, clusterId, intervalSeconds);
+        return streams.open(ctx.id(), clusterId, intervalSeconds);
     }
 }

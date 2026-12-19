@@ -1,6 +1,7 @@
 # StreamCore local stack: Kafka (KRaft) + Postgres + control plane with the bundled console + a demo producer.
 # Start: docker compose up -d --build --wait    Console: http://localhost:8080    Stop: docker compose down -v
-# See docs/deploy/compose.md. Everything here is for a single local user; there is no authentication yet.
+# See docs/deploy/compose.md. First run: open the console and register; the first account owns workspace 'local'.
+# Every password below is a local-only default for a database that is not published to the host. Change them for anything shared.
 
 services:
   kafka:
@@ -38,14 +39,20 @@ services:
     init: true
     mem_limit: 256m
     environment:
-      # Local-only defaults for a database that is not published to the host. Change them for anything shared.
+      # POSTGRES_USER is the bootstrap superuser, used only by the init script and for admin work. The application
+      # never connects as it: it uses streamcore_owner (migrations) and streamcore_app (runtime), see ADR-0018.
       POSTGRES_DB: streamcore
       POSTGRES_USER: streamcore
-      POSTGRES_PASSWORD: streamcore
+      POSTGRES_PASSWORD: ${STREAMCORE_DB_BOOTSTRAP_PASSWORD:-streamcore}
+      STREAMCORE_DB_OWNER_PASSWORD: ${STREAMCORE_DB_OWNER_PASSWORD:-streamcore_owner}
+      STREAMCORE_DB_APP_PASSWORD: ${STREAMCORE_DB_PASSWORD:-streamcore_app}
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      # Creates the streamcore_owner and streamcore_app roles on first start of an empty data volume.
+      - ./deploy/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U streamcore -d streamcore"]
+      # -h 127.0.0.1: the temporary server of the init phase listens on the socket only, so this waits for init scripts.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U streamcore -d streamcore"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -58,15 +65,20 @@ services:
     mem_limit: 768m
     environment:
       STREAMCORE_DB_URL: jdbc:postgresql://postgres:5432/streamcore
-      STREAMCORE_DB_USER: streamcore
-      STREAMCORE_DB_PASSWORD: streamcore
+      STREAMCORE_DB_USER: streamcore_app
+      STREAMCORE_DB_PASSWORD: ${STREAMCORE_DB_PASSWORD:-streamcore_app}
+      STREAMCORE_DB_OWNER_USER: streamcore_owner
+      STREAMCORE_DB_OWNER_PASSWORD: ${STREAMCORE_DB_OWNER_PASSWORD:-streamcore_owner}
       # Listen on all interfaces inside the container; the published port below is loopback-only.
       SERVER_ADDRESS: 0.0.0.0
       STREAMCORE_ALLOWED_HOSTS: localhost,127.0.0.1,kafka
+      # The local stack is plain HTTP on loopback, where the Secure cookie flag adds nothing and Safari would refuse the
+      # cookie. Every other deployment keeps the default (true).
+      STREAMCORE_AUTH_SECURE_COOKIE: "false"
       STREAMCORE_SEEDCLUSTERS_0_NAME: local-compose
       STREAMCORE_SEEDCLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
     ports:
-      # Loopback only: the control plane has no authentication until Phase 4.
+      # Loopback only. Put TLS in front of it (and keep STREAMCORE_AUTH_SECURE_COOKIE at its default, true) before exposing it.
       - "127.0.0.1:8080:8080"
     depends_on:
       postgres:

@@ -1,12 +1,14 @@
 # Running the stack with Docker Compose
 
-`docker-compose.yml` at the repository root starts a complete local StreamCore: a Kafka broker, PostgreSQL, the control plane with the web console bundled in, and a demo producer that gives you something to look at. It is for one local user; there is no authentication until Phase 4 and nothing here is hardened for shared or production use.
+`docker-compose.yml` at the repository root starts a complete local StreamCore: a Kafka broker, PostgreSQL, the control plane with the web console bundled in, and a demo producer that gives you something to look at. It is meant for a local machine or a trusted network; nothing here is hardened for production use (see [The loopback rule](#the-loopback-rule)).
 
 ```bash
 docker compose up -d --build --wait
 ```
 
-Then open <http://localhost:8080>. The cluster `local-compose` is already registered. You will see the topics `orders`, `payments` and `customer-events`, the consumer groups `billing-service`, `fulfillment` and `analytics` (with `fulfillment` building lag), the redacted event explorer and the live view.
+Then open <http://localhost:8080> and **register**: the first account on a fresh install becomes the **owner** of the existing workspace `local`, where the cluster `local-compose` is already registered. After that, registration is closed; the owner adds people with invite links (Members) or an admin turns registration on, see [docs/control-plane/README.md](../control-plane/README.md).
+
+You will see the topics `orders`, `payments` and `customer-events`, the consumer groups `billing-service`, `fulfillment` and `analytics` (with `fulfillment` building lag), the redacted event explorer and the live view.
 
 Stop and delete all data:
 
@@ -21,7 +23,7 @@ docker compose down -v
 | Service | Image | Purpose | Memory limit |
 |---|---|---|---|
 | `kafka` | `apache/kafka:4.4.0` (pinned by digest) | Single-node KRaft broker (broker and controller in one process). Topic auto-creation is off. | 1 GB |
-| `postgres` | `postgres:17-alpine` (pinned by digest) | Control-plane metadata (Flyway migrates it on start). | 256 MB |
+| `postgres` | `postgres:17-alpine` (pinned by digest) | Control-plane metadata. On the first start of an empty volume `deploy/postgres/init/01-roles.sh` creates two roles; Flyway then migrates as `streamcore_owner` and the app runs as `streamcore_app` (ADR-0018). | 256 MB |
 | `app` | built from `control-plane/Dockerfile` | Control plane API plus the bundled console. Runs as uid 10001. | 768 MB |
 | `demo-producer` | built from `demo-producer/Dockerfile` | Creates the three topics, writes about 20 records/s and runs three consumer groups. Restarts unless stopped. See [demo-producer/README.md](../../demo-producer/README.md). | 256 MB |
 
@@ -38,12 +40,13 @@ PostgreSQL is not published. Containers reach Kafka at `kafka:9092`.
 
 ### The loopback rule
 
-Both published ports bind to `127.0.0.1` on purpose. The control plane has no login in Phase 3, so anyone who can reach port 8080 can read topics and message previews of every registered cluster. Do not change the mapping to `0.0.0.0` or put the port behind a proxy until accounts and the security baseline land in Phase 4. Inside the container the app listens on `0.0.0.0` (`SERVER_ADDRESS`), which is safe only because the container network is private and the host mapping is loopback.
+Both published ports bind to `127.0.0.1` on purpose. The control plane now has accounts, sessions and roles, but the stack speaks plain HTTP on loopback, so the committed file sets `STREAMCORE_AUTH_SECURE_COOKIE: "false"` (the `Secure` flag adds nothing on loopback and Safari would refuse the cookie). Every other deployment keeps the default `true`. Before exposing it beyond loopback, put TLS in front of it (a reverse proxy), remove that override so `STREAMCORE_AUTH_SECURE_COOKIE` is `true` again, set strong passwords below, and read the registration and rate-limit notes in the control-plane README (behind a proxy, client addresses need `server.forward-headers-strategy` to be configured; it is not trusted by default). Inside the container the app listens on `0.0.0.0` (`SERVER_ADDRESS`), which is safe only because the container network is private and the host mapping is loopback.
 
 ## Volumes and credentials
 
 - `kafka-data` and `postgres-data` are named volumes. `down -v` removes them.
-- The PostgreSQL user, database and password are all `streamcore`. These are local-only defaults for a database that is not reachable from outside the Compose network. Change them (in both `postgres` and `app`) for anything else.
+- PostgreSQL has three logins, all with local-only defaults for a database that is not reachable from outside the Compose network: the bootstrap superuser `streamcore` (init script and admin work only), `streamcore_owner` (migrations) and `streamcore_app` (runtime, no DDL). Override the passwords with `STREAMCORE_DB_BOOTSTRAP_PASSWORD`, `STREAMCORE_DB_OWNER_PASSWORD` and `STREAMCORE_DB_PASSWORD` (shell environment or an `.env` file) **before the first start**: the roles are created once, when the `postgres-data` volume is empty.
+- Upgrading a Phase 3 volume is not supported by Compose: its database has no `streamcore_owner` and `streamcore_app` roles because the init script only runs on an empty volume. Run `docker compose down -v` (this deletes registered clusters; they are re-seeded), or create the roles by hand as described in the control-plane README and move table ownership to `streamcore_owner`.
 
 ## Pointing the console at your own Kafka
 
@@ -52,7 +55,7 @@ The control plane refuses to register a cluster whose host is not on an allowlis
 1. Add its host to the `app` service environment, for example `STREAMCORE_ALLOWED_HOSTS: localhost,127.0.0.1,kafka,broker.example.internal`, and run `docker compose up -d`.
 2. Register it in the console (Clusters, Register cluster) or with the API, using a bootstrap address the **container** can reach. `localhost` inside the container is the container itself; for a broker on your own machine use the host address your Docker setup provides (for example `host.docker.internal` on Docker Desktop) and allowlist that name.
 
-Only PLAINTEXT connections are supported in Phase 3. The control plane only reads: it lists topics and groups and previews records, and never creates, changes or deletes anything in Kafka. Further settings are in [docs/control-plane/README.md](../control-plane/README.md).
+Only PLAINTEXT connections are supported so far (credentials and TLS come in a later milestone). The control plane only reads: it lists topics and groups and previews records, and never creates, changes or deletes anything in Kafka. Further settings are in [docs/control-plane/README.md](../control-plane/README.md).
 
 ## Without Docker for the app
 
@@ -60,7 +63,7 @@ Only PLAINTEXT connections are supported in Phase 3. The control plane only read
 
 ## Verifying it works
 
-`scripts/phase3-gate.sh` starts the stack, waits for `/health/ready`, runs the Playwright test in `e2e/` and prints two timings. The test checks the topics and lag, redaction, safe rendering of a record containing `<script>` markup, the CSP header and the live view. It leaves the stack running.
+`scripts/gate.sh` starts the stack, waits for `/health/ready`, runs the Playwright test in `e2e/` and prints two timings. The test registers the first account (or signs in, on a re-run; `E2E_EMAIL` and `E2E_PASSWORD` override the defaults), then checks the topics and lag, redaction, safe rendering of a record containing `<script>` markup, the CSP header the live view, and the access controls (API keys, invites and the viewer role, audit chain, CSRF, cookie flags, logout). It leaves the stack running.
 
 ## Troubleshooting
 

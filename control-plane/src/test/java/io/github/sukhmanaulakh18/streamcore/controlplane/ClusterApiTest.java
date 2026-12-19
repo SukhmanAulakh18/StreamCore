@@ -13,7 +13,7 @@ class ClusterApiTest extends IntegrationTestBase {
 
     @BeforeEach
     void clean() {
-        jdbc.sql("delete from clusters").update();
+        cleanClusters();
     }
 
     private static String body(String name, String bootstrap) {
@@ -68,7 +68,7 @@ class ClusterApiTest extends IntegrationTestBase {
         assertThat(post(CLUSTERS, body("x".repeat(101), "localhost:9092")).status()).isEqualTo(400);
         assertThat(post(CLUSTERS, "{\"name\":\"x\",\"bootstrapServers\":\"localhost:9092\",\"extra\":1}").status()).isEqualTo(400);
         assertThat(post(CLUSTERS, "not json").status()).isEqualTo(400);
-        assertThat(jdbc.sql("select count(*) from clusters").query(Long.class).single()).isZero();
+        assertThat(clusterCount(null)).isZero();
     }
 
     @Test
@@ -99,7 +99,7 @@ class ClusterApiTest extends IntegrationTestBase {
         String id = register("ok", "localhost:9092");
         assertThat(patch(clusterPath(id), "{\"bootstrapServers\":\"10.0.0.1:9092\"}").status()).isEqualTo(422);
         assertThat(get(clusterPath(id)).json().get("bootstrapServers").asString()).isEqualTo("localhost:9092");
-        assertThat(jdbc.sql("select count(*) from clusters").query(Long.class).single()).isEqualTo(1L);
+        assertThat(clusterCount(null)).isEqualTo(1L);
     }
 
     @Test
