@@ -1,0 +1,43 @@
+plugins {
+    java
+    alias(libs.plugins.spring.boot)
+}
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(21) }
+}
+
+repositories { mavenCentral() }
+
+dependencies {
+    // Versions come from the Spring Boot BOM, used as a Gradle platform (no dependency-management plugin).
+    // Flyway, Kafka, PostgreSQL and Testcontainers are pinned explicitly in libs.versions.toml.
+    implementation(platform(libs.spring.boot.bom))
+    implementation(libs.spring.boot.starter.webmvc)
+    implementation(libs.spring.boot.starter.jdbc)
+    implementation(libs.spring.boot.starter.flyway)
+    implementation(libs.flyway.core)
+    implementation(libs.flyway.postgresql)
+    implementation(libs.kafka.clients)
+    runtimeOnly(libs.postgresql)
+
+    testImplementation(platform(libs.spring.boot.bom))
+    testImplementation(platform(libs.testcontainers.bom))
+    testImplementation(libs.spring.boot.starter.test)
+    testImplementation(libs.spring.boot.starter.webmvc.test)
+    testImplementation(libs.testcontainers.postgresql)
+    testImplementation(libs.testcontainers.kafka)
+    testImplementation(libs.testcontainers.junit)
+    testRuntimeOnly(libs.junit.launcher)
+}
+
+// -serial is disabled as in the engine: exceptions are never serialised.
+tasks.withType<JavaCompile> {
+    options.compilerArgs.addAll(listOf("-Xlint:all,-serial", "-Werror", "-parameters"))
+}
+
+tasks.test {
+    useJUnitPlatform()
+    systemProperty("openapi.path", rootProject.file("docs/api/openapi.yaml").absolutePath)
+    testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+}

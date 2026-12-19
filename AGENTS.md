@@ -10,6 +10,7 @@ Today only `engine/` exists (Gradle module, Java 21). Other modules are created 
 
 - Build and test everything: `./gradlew build`
 - Single test: `./gradlew :engine:test --tests '*Name*'`
+- Control plane tests: `./gradlew :control-plane:test` (needs Docker for Testcontainers)
 - Run the demo: `./gradlew :engine:run --args="/tmp/streamcore-demo 10000"`
 
 ## Conventions

@@ -1,0 +1,38 @@
+server:
+  # Loopback by default: the control plane has no authentication in Phase 3.
+  # Set SERVER_ADDRESS=0.0.0.0 only inside a container network you trust (Compose).
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  port: 8080
+  error:
+    include-stacktrace: never
+    include-message: never
+    include-binding-errors: never
+
+spring:
+  application:
+    name: streamcore-control-plane
+  threads:
+    virtual:
+      enabled: true
+  jackson:
+    deserialization:
+      # additionalProperties: false in the contract
+      fail-on-unknown-properties: true
+  mvc:
+    problemdetails:
+      enabled: true
+  web:
+    resources:
+      # Static files and the SPA fallback are served by WebConfig.
+      add-mappings: false
+  datasource:
+    # These defaults are for local development only. Override all three in any shared environment.
+    url: ${STREAMCORE_DB_URL:jdbc:postgresql://localhost:5432/streamcore}
+    username: ${STREAMCORE_DB_USER:streamcore}
+    password: ${STREAMCORE_DB_PASSWORD:streamcore}
+  flyway:
+    enabled: true
+
+streamcore:
+  clusters:
+    allowed-hosts: ${STREAMCORE_ALLOWED_HOSTS:localhost,127.0.0.1,kafka}
