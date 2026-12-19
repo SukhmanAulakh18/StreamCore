@@ -1,0 +1,105 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ClustersPage } from "@/pages/ClustersPage";
+import { json, mockFetch, problem, renderRoute } from "./helpers";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const cluster = { id: "11111111-1111-1111-1111-111111111111", name: "local", bootstrapServers: "localhost:9092", securityProtocol: "PLAINTEXT", createdAt: "2026-12-01T10:00:00Z", updatedAt: "2026-12-01T10:00:00Z" };
+const render = () => renderRoute(<ClustersPage />, "/", "/");
+
+describe("clusters page", () => {
+  it("lists clusters", async () => {
+    mockFetch(() => json({ items: [cluster], nextCursor: null }));
+    render();
+    expect(await screen.findByRole("link", { name: "local" })).toBeInTheDocument();
+    expect(screen.getByText("localhost:9092")).toBeInTheDocument();
+  });
+
+  it("explains how to register the local cluster when empty", async () => {
+    mockFetch(() => json({ items: [], nextCursor: null }));
+    render();
+    expect(await screen.findByText("No clusters registered yet")).toBeInTheDocument();
+    expect(screen.getByText("kafka:9092")).toBeInTheDocument();
+  });
+
+  it("loads more with the cursor", async () => {
+    const f = mockFetch((url) =>
+      url.searchParams.get("cursor") === "c2"
+        ? json({ items: [{ ...cluster, id: "2", name: "second" }], nextCursor: null })
+        : json({ items: [cluster], nextCursor: "c2" }),
+    );
+    render();
+    await userEvent.click(await screen.findByRole("button", { name: "Load more" }));
+    expect(await screen.findByRole("link", { name: "second" })).toBeInTheDocument();
+    expect(f.mock.calls.some((c) => String(c[0]).includes("cursor=c2"))).toBe(true);
+  });
+
+  it("shows a 422 allowlist error inline in the register dialog", async () => {
+    mockFetch((url, init) =>
+      init.method === "POST" && url.pathname.endsWith("/clusters")
+        ? problem(422, "Host not allowed", { detail: "Host evil.internal is not on the allowlist." })
+        : json({ items: [], nextCursor: null }),
+    );
+    render();
+    await userEvent.click(await screen.findByRole("button", { name: "Register cluster" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText("Name"), "x");
+    await userEvent.type(within(dialog).getByLabelText("Bootstrap servers"), "evil.internal:9092");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Register" }));
+    expect(await within(dialog).findByText("Host evil.internal is not on the allowlist.")).toBeInTheDocument();
+    expect(within(dialog).getByText(/must be on the control plane's allowlist/)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Bootstrap servers")).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("shows 409 on the name field and 400 field errors", async () => {
+    let n = 0;
+    mockFetch((url, init) => {
+      if (init.method === "POST" && url.pathname.endsWith("/clusters")) {
+        return n++ === 0 ? problem(409, "Conflict", { detail: "Name already used." }) : problem(400, "Validation failed", { errors: [{ field: "bootstrapServers", message: "must be host:port" }] });
+      }
+      return json({ items: [], nextCursor: null });
+    });
+    render();
+    await userEvent.click(await screen.findByRole("button", { name: "Register cluster" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText("Name"), "x");
+    await userEvent.type(within(dialog).getByLabelText("Bootstrap servers"), "y");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Register" }));
+    expect(await within(dialog).findByText("Name already used.")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Register" }));
+    expect(await within(dialog).findByText("must be host:port")).toBeInTheDocument();
+  });
+
+  it("shows the test-connection result for a row", async () => {
+    mockFetch((url, init) =>
+      init.method === "POST" && url.pathname.endsWith("/test-connection")
+        ? json({ ok: true, latencyMs: 42, brokerCount: 3, clusterId: "k", controllerId: 1 })
+        : json({ items: [cluster], nextCursor: null }),
+    );
+    render();
+    await userEvent.click(await screen.findByRole("button", { name: "Test connection for local" }));
+    await waitFor(() => expect(screen.getByText(/42 ms/)).toBeInTheDocument());
+    expect(screen.getByText(/brokers/)).toBeInTheDocument();
+  });
+
+  it("shows the error when a connection test fails", async () => {
+    mockFetch((_url, init) =>
+      init.method === "POST" ? json({ ok: false, latencyMs: 5000, error: "Timed out" }) : json({ items: [cluster], nextCursor: null }),
+    );
+    render();
+    await userEvent.click(await screen.findByRole("button", { name: "Test connection for local" }));
+    expect(await screen.findByText(/Unreachable: Timed out/)).toBeInTheDocument();
+  });
+
+  it("asks for confirmation before deleting", async () => {
+    const f = mockFetch((_u, init) => (init.method === "DELETE" ? json(null, 204) : json({ items: [cluster], nextCursor: null })));
+    render();
+    await userEvent.click(await screen.findByRole("button", { name: "Delete local" }));
+    expect(f.mock.calls.some((c) => (c[1] as RequestInit | undefined)?.method === "DELETE")).toBe(false);
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(f.mock.calls.some((c) => (c[1] as RequestInit | undefined)?.method === "DELETE")).toBe(true));
+  });
+});

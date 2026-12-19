@@ -1,0 +1,41 @@
+import { Dialog as D } from "radix-ui";
+import type { ComponentProps, HTMLAttributes } from "react";
+import { cn } from "@/lib/utils";
+
+export const Dialog = D.Root;
+export const DialogTrigger = D.Trigger;
+export const DialogClose = D.Close;
+
+export function DialogContent({
+  className,
+  children,
+  side = "center",
+  ...props
+}: ComponentProps<typeof D.Content> & { side?: "center" | "right" }) {
+  return (
+    <D.Portal>
+      <D.Overlay className="fixed inset-0 z-40 bg-black/50" />
+      <D.Content
+        className={cn(
+          "fixed z-50 border border-border bg-surface text-fg shadow-xl focus:outline-none",
+          side === "center"
+            ? "top-1/2 left-1/2 w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-lg p-5"
+            : "top-0 right-0 h-full w-[min(40rem,100vw)] overflow-y-auto p-5",
+          className,
+        )}
+        {...props}
+      >
+        {children}
+      </D.Content>
+    </D.Portal>
+  );
+}
+export function DialogTitle({ className, ...props }: ComponentProps<typeof D.Title>) {
+  return <D.Title className={cn("text-base font-semibold", className)} {...props} />;
+}
+export function DialogDescription({ className, ...props }: ComponentProps<typeof D.Description>) {
+  return <D.Description className={cn("mt-1 text-sm text-muted", className)} {...props} />;
+}
+export function DialogFooter({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+  return <div className={cn("mt-5 flex justify-end gap-2", className)} {...props} />;
+}

@@ -1,0 +1,102 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+  --bg: #f5f6f5;
+  --surface: #ffffff;
+  --surface-2: #eceeed;
+  --border: #d5dad8;
+  --fg: #131c1a;
+  --muted: #53605d;
+  --accent: #0f766e;
+  --accent-fg: #ffffff;
+  --accent-soft: #d9efec;
+  --danger: #b42318;
+  --danger-soft: #fbe4e1;
+  --warn: #8a5a00;
+  --warn-soft: #fbefcf;
+  --ok: #17663a;
+  --ok-soft: #dcf2e4;
+  --ring: #0f766e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1211;
+    --surface: #151b1a;
+    --surface-2: #1d2524;
+    --border: #2d3836;
+    --fg: #e5ece9;
+    --muted: #97a6a2;
+    --accent: #2bb5a6;
+    --accent-fg: #04201d;
+    --accent-soft: #123532;
+    --danger: #ff8a7d;
+    --danger-soft: #3a1b18;
+    --warn: #f0be5c;
+    --warn-soft: #3a2c0d;
+    --ok: #6fd392;
+    --ok-soft: #12301e;
+    --ring: #2bb5a6;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+}
+
+html {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+}
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+  font-family: var(--font-mono);
+  font-size: 0.93em;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+@keyframes sc-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+.skeleton {
+  animation: sc-pulse 1.4s ease-in-out infinite;
+  background: var(--surface-2);
+  border-radius: 4px;
+}
+.sc-scroll-locked {
+  overflow: hidden;
+}
