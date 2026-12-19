@@ -13,7 +13,7 @@ Rule: a technology enters the project only when a phase needs it, and only after
 | Kafka | Apache Kafka 4.x (KRaft only), official Java clients | The real thing for user workloads | — | Phase 3 |
 | Integration tests | Testcontainers | Real Kafka and PostgreSQL in tests | Embedded fakes | Phase 3 |
 | Database | PostgreSQL 17 | Transactions, constraints and JSONB for experiment configurations; metadata only (ADR-0005) | — | Phase 3 |
-| Frontend | Next.js + React + TypeScript, Tailwind CSS, shadcn/ui (Radix) | Accessible primitives, fast iteration | — | Phase 3 |
+| Frontend | Vite + React + TypeScript, React Router, TanStack Query, Tailwind CSS, shadcn/ui (Radix); static files served by the control plane (ADR-0015) | Accessible primitives, fast iteration, strict CSP with no inline scripts, one origin | Next.js (inline bootstrap scripts conflict with a strict CSP; its server features are unused) | Phase 3 |
 | Live updates | Server-Sent Events | One-way server→browser updates are all that is needed, and SSE works through proxies | WebSockets (two-way; not needed yet) | Phase 3 |
 | API contract | OpenAPI 3.1, written before the code | Contract tests; generated TypeScript client | — | Phase 3 |
 | End-to-end tests | Playwright | Real browser tests | — | Phase 3 |

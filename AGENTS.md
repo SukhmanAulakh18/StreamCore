@@ -4,7 +4,7 @@ Instructions for any coding agent or contributor working on StreamCore.
 
 ## Project layout
 
-Today only `engine/` exists (Gradle module, Java 21). Other modules are created only when their roadmap phase starts (see `docs/plan/roadmap.md`). The target components, from `docs/architecture/ARCHITECTURE.md`, are: engine, Connect, control plane (Spring Boot), web console (Next.js), Lab runner, diagnostics, CLI, and observability/deploy assets.
+Today only `engine/` exists (Gradle module, Java 21). Other modules are created only when their roadmap phase starts (see `docs/plan/roadmap.md`). The target components, from `docs/architecture/ARCHITECTURE.md`, are: engine, Connect, control plane (Spring Boot), web console (React + Vite, ADR-0015), Lab runner, diagnostics, CLI, and observability/deploy assets.
 
 ## Commands
 

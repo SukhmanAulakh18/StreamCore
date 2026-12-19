@@ -41,7 +41,7 @@ Legend: ✅ done · 🟡 in progress · ⬜ not started
 | Graceful shutdown | In-flight requests finish or fail cleanly within a deadline | ✅ (`ServerTest`) |
 
 ## Phase 3: Local console + read-only Kafka inspection ⬜
-Spring Boot control plane, PostgreSQL with Flyway, Next.js console, Docker Compose (Kafka 4.x KRaft, Postgres, app). Single local user, no accounts yet.
+Spring Boot control plane, PostgreSQL with Flyway, a React console served by the control plane (ADR-0014, ADR-0015), Docker Compose (Kafka 4.x KRaft, Postgres, app). Single local user, no accounts yet.
 - Register a cluster (the local Compose cluster works out of the box); test the connection.
 - Topics and partitions page, event explorer (paged, filtered, redacted, truncated), consumer groups with lag; live lag over SSE.
 - OpenAPI contract written first; Testcontainers integration tests; Playwright smoke test.

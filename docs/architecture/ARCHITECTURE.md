@@ -6,7 +6,7 @@ Status: Phase 0 design. Only `engine/` exists in code today. Every other box bel
 
 ```mermaid
 flowchart LR
-  dev[Developer<br/>browser / CLI] --> web[Console<br/>Next.js]
+  dev[Developer<br/>browser / CLI] --> web[Console<br/>React SPA]
   dev --> cli[StreamCore CLI]
   web --> cp[Control plane<br/>Spring Boot · REST/OpenAPI · SSE]
   cli --> cp

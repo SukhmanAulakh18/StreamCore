@@ -17,3 +17,5 @@ One file per decision, never edited after it is accepted (supersede it with a ne
 | [0011](0011-consumer-offsets-in-checkpoint-files.md) | Consumer offsets in per-group atomic checkpoint files | Accepted |
 | [0012](0012-bounded-queues-and-group-commit.md) | Bounded per-partition queues with group commit | Accepted |
 | [0013](0013-blocking-io-on-virtual-threads.md) | Blocking I/O with one virtual thread per connection | Accepted |
+| [0014](0014-control-plane-read-only-kafka-inspection.md) | Control plane design; read-only Kafka inspection | Accepted |
+| [0015](0015-console-as-static-spa.md) | The console is a static React app served by the control plane | Accepted |
