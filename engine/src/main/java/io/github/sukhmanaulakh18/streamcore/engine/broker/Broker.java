@@ -16,6 +16,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
@@ -46,6 +47,7 @@ public final class Broker implements Closeable {
 
     private final Path topicsDir;
     private final BrokerConfig config;
+    private OffsetStore offsets;
     private final Map<String, Topic> topics = new ConcurrentHashMap<>();
     private volatile boolean closed;
 
@@ -58,6 +60,7 @@ public final class Broker implements Closeable {
         Path topicsDir = dataDir.resolve("topics");
         Files.createDirectories(topicsDir);
         Broker broker = new Broker(topicsDir, config);
+        broker.offsets = OffsetStore.open(dataDir.resolve("offsets"));
         try (Stream<Path> dirs = Files.list(topicsDir)) {
             for (Path dir : dirs.filter(Files::isDirectory).sorted().toList()) {
                 Path props = dir.resolve(PROPS);
@@ -199,6 +202,54 @@ public final class Broker implements Closeable {
 
     public long endOffset(TopicPartition tp) {
         return log(tp).endOffset();
+    }
+
+    /**
+     * Records that {@code group} has consumed everything below the given offsets. The committed value is the
+     * next offset the group will read (Kafka's convention), so after processing record N commit N + 1.
+     * Entries merge into the group's existing commits. Every entry is validated before any is stored, so a
+     * rejected call changes nothing. Committing exactly the end offset is allowed (caught up).
+     *
+     * @throws IllegalArgumentException if an offset is negative or beyond the partition's end offset
+     */
+    public void commitOffsets(String group, Map<TopicPartition, Long> offsets) throws IOException {
+        ensureOpen();
+        Names.validateGroup(group);
+        if (offsets == null || offsets.isEmpty()) throw new IllegalArgumentException("offsets must not be empty");
+        for (Map.Entry<TopicPartition, Long> e : offsets.entrySet()) {
+            TopicPartition tp = e.getKey();
+            long end = log(tp).endOffset(); // throws UnknownTopicException / InvalidPartitionException
+            long off = e.getValue();
+            if (off < 0 || off > end) {
+                throw new IllegalArgumentException("cannot commit offset " + off + " beyond end " + end + " of " + tp);
+            }
+        }
+        this.offsets.commit(group, Map.copyOf(offsets));
+    }
+
+    /** The next offset {@code group} will read for {@code tp}, or empty if it never committed one. */
+    public OptionalLong committedOffset(String group, TopicPartition tp) {
+        ensureOpen();
+        Names.validateGroup(group);
+        return offsets.committed(group, tp);
+    }
+
+    /** All committed offsets of {@code group} (unmodifiable copy; empty if none). */
+    public Map<TopicPartition, Long> committedOffsets(String group) {
+        ensureOpen();
+        Names.validateGroup(group);
+        return offsets.committed(group);
+    }
+
+    /**
+     * Records the group has yet to read: {@code endOffset - committed}, where no commit counts as the start
+     * offset. If retention deleted records past the committed offset, lag still counts from the committed
+     * offset, and the consumer's next fetch will get OffsetOutOfRangeException.
+     */
+    public long lag(String group, TopicPartition tp) {
+        long end = endOffset(tp);
+        long from = committedOffset(group, tp).orElseGet(() -> startOffset(tp));
+        return end - from;
     }
 
     private Log log(TopicPartition tp) {
