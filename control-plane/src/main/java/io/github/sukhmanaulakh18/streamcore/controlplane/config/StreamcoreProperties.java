@@ -10,7 +10,11 @@ public record StreamcoreProperties(
         @DefaultValue Clusters clusters,
         @DefaultValue Events events,
         @DefaultValue Kafka kafka,
-        @DefaultValue Stream stream) {
+        @DefaultValue Stream stream,
+        List<SeedCluster> seedClusters) {
+
+    /** A cluster registered in workspace {@code local} at startup if no cluster with that name exists. */
+    public record SeedCluster(String name, String bootstrapServers) {}
 
     /** Hosts a registered cluster may use (SSRF guard). Exact match, or {@code *.example.com} for subdomains. */
     public record Clusters(@DefaultValue({"localhost", "127.0.0.1", "kafka"}) List<String> allowedHosts) {}

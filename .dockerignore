@@ -1,0 +1,11 @@
+.git
+.gradle
+.claude
+.idea
+CLAUDE.md
+**/build
+**/node_modules
+**/dist
+**/*.log
+e2e/test-results
+e2e/playwright-report

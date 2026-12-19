@@ -1,0 +1,92 @@
+# StreamCore local stack: Kafka (KRaft) + Postgres + control plane with the bundled console + a demo producer.
+# Start: docker compose up -d --build --wait    Console: http://localhost:8080    Stop: docker compose down -v
+# See docs/deploy/compose.md. Everything here is for a single local user; there is no authentication yet.
+
+services:
+  kafka:
+    image: apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
+    init: true
+    mem_limit: 1g
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:9094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    ports:
+      # Loopback only, for tools on your machine. Containers use kafka:9092.
+      - "127.0.0.1:9094:9094"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "localhost:9092"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  postgres:
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    init: true
+    mem_limit: 256m
+    environment:
+      # Local-only defaults for a database that is not published to the host. Change them for anything shared.
+      POSTGRES_DB: streamcore
+      POSTGRES_USER: streamcore
+      POSTGRES_PASSWORD: streamcore
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U streamcore -d streamcore"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: control-plane/Dockerfile
+    init: true
+    mem_limit: 768m
+    environment:
+      STREAMCORE_DB_URL: jdbc:postgresql://postgres:5432/streamcore
+      STREAMCORE_DB_USER: streamcore
+      STREAMCORE_DB_PASSWORD: streamcore
+      # Listen on all interfaces inside the container; the published port below is loopback-only.
+      SERVER_ADDRESS: 0.0.0.0
+      STREAMCORE_ALLOWED_HOSTS: localhost,127.0.0.1,kafka
+      STREAMCORE_SEEDCLUSTERS_0_NAME: local-compose
+      STREAMCORE_SEEDCLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+    ports:
+      # Loopback only: the control plane has no authentication until Phase 4.
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  demo-producer:
+    build:
+      context: .
+      dockerfile: demo-producer/Dockerfile
+    init: true
+    mem_limit: 256m
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  kafka-data:
+  postgres-data:

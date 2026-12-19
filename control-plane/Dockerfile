@@ -1,0 +1,30 @@
+# Build context: the repository root (docker build -f control-plane/Dockerfile .)
+
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS console
+WORKDIR /console
+COPY console/package.json console/package-lock.json ./
+RUN npm ci
+COPY console/ ./
+RUN npm run build
+
+# The image's own Gradle (8.14.3, the wrapper's version) is used so the build does not download a distribution.
+FROM gradle:8.14.3-jdk21@sha256:21bd311ed01360c189b8870c6b6e988199ff10f72d445d02fb39d3cff9da91d7 AS build
+WORKDIR /src
+COPY settings.gradle.kts ./
+COPY gradle/libs.versions.toml gradle/
+COPY engine/build.gradle.kts engine/
+COPY control-plane/build.gradle.kts control-plane/
+COPY demo-producer/build.gradle.kts demo-producer/
+COPY control-plane/src control-plane/src
+COPY --from=console /console/dist /console/dist
+RUN gradle :control-plane:bootJar -PconsoleDist=/console/dist --no-daemon
+
+FROM eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70
+RUN adduser -D -u 10001 streamcore
+USER 10001
+WORKDIR /app
+COPY --from=build /src/control-plane/build/libs/control-plane.jar /app/app.jar
+EXPOSE 8080
+HEALTHCHECK --interval=10s --timeout=3s --start-period=40s --retries=5 \
+  CMD wget -qO- http://127.0.0.1:8080/health/ready || exit 1
+ENTRYPOINT ["java","-XX:MaxRAMPercentage=75","-jar","/app/app.jar"]

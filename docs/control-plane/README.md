@@ -33,8 +33,13 @@ curl -X POST http://127.0.0.1:8080/api/v1/workspaces/local/clusters \
   -H 'Content-Type: application/json' -d '{"name":"dev","bootstrapServers":"localhost:9092"}'
 ```
 
-Flyway creates the schema on start. `./gradlew :control-plane:bootRun` serves a placeholder page at `/` until the web
-console build is wired in (`src/main/resources/static/index.html`).
+Flyway creates the schema on start.
+
+The web console is bundled only when you ask for it: `./gradlew :control-plane:bootJar -PconsoleDist=<dir>` (after
+`npm run build` in `console/`) copies `<dir>` into the jar under `static/`. This is what `control-plane/Dockerfile` does.
+Without `-PconsoleDist` the jar and `bootRun` contain no console and `GET /` returns a 404 problem response; the API and
+health endpoints work either way. (The test sources carry their own placeholder `static/index.html` for the SPA-fallback
+tests; it never ships in a jar.)
 
 ## Configuration
 
@@ -49,6 +54,7 @@ Spring Boot's usual relaxed binding applies: `streamcore.events.preview-bytes` c
 | `spring.datasource.username` / `STREAMCORE_DB_USER` | `streamcore` | Database user (development default). |
 | `spring.datasource.password` / `STREAMCORE_DB_PASSWORD` | `streamcore` | Database password (development default). |
 | `streamcore.clusters.allowed-hosts` / `STREAMCORE_ALLOWED_HOSTS` | `localhost,127.0.0.1,kafka` | Hosts a cluster may use. Exact, case-insensitive match; `*.example.com` allows any subdomain (not `example.com` itself). |
+| `streamcore.seed-clusters[n].name` and `.bootstrap-servers` / `STREAMCORE_SEEDCLUSTERS_0_NAME`, `STREAMCORE_SEEDCLUSTERS_0_BOOTSTRAPSERVERS` | empty | Clusters registered in workspace `local` at startup if no cluster with that name exists. Each is validated and checked against the allowlist like an API request; an invalid or disallowed one is logged and skipped. Docker Compose seeds `local-compose` → `kafka:9092`. |
 | `streamcore.events.preview-bytes` | `4096` | Maximum size of a payload preview in UTF-8 bytes (base64: characters). |
 | `streamcore.events.scan-deadline-ms` | `5000` | Overall time budget of one event scan. |
 | `streamcore.events.redact-fields` | `password, passwd, secret, token, accesstoken, refreshtoken, apikey, authorization, cookie, ssn, creditcard, cardnumber, cvv, pin, privatekey` | Field names whose JSON values are replaced. Matching ignores case, `-` and `_`. |

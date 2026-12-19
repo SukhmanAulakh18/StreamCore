@@ -41,3 +41,11 @@ tasks.test {
     systemProperty("openapi.path", rootProject.file("docs/api/openapi.yaml").absolutePath)
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
+
+// -PconsoleDist=<dir> bundles a built web console (console/dist) into the jar under static/.
+// Without it the jar has no console and "/" is a 404 problem response; the API works either way.
+tasks.processResources {
+    (project.findProperty("consoleDist") as String?)?.let { dist ->
+        from(file(dist)) { into("static") }
+    }
+}
