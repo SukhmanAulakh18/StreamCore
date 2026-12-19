@@ -7,3 +7,7 @@ build/
 data/
 *.log.tmp
 .jqwik-database
+
+# Local agent tooling (not part of the project)
+.claude/
+CLAUDE.md
