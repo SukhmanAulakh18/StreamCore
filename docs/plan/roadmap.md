@@ -1,0 +1,71 @@
+# Roadmap and milestone backlog
+
+Single source of truth for phases (see `AUDIT.md` §1 and §3 for why this order differs from the original prompt). A phase is done only when its software works end to end, its tests pass in CI and its docs are updated. **Never move past a failed correctness gate.**
+
+Legend: ✅ done · 🟡 in progress · ⬜ not started
+
+## Phase 0: Requirements, threat model, decisions ✅
+- ✅ PRD (`product/PRD.md`)
+- ✅ Architecture (`architecture/ARCHITECTURE.md`)
+- ✅ Technology selection (`architecture/technology.md`)
+- ✅ Threat model (`security/threat-model.md`)
+- ✅ Data model and API proposal (`architecture/data-model-and-api.md`)
+- ✅ ADRs 0001–0009
+- ✅ Repository, AGENTS.md, CI
+
+## Phase 1: Single-node durable log ✅
+| Item | Acceptance criteria | Status |
+|---|---|---|
+| Binary record format v1 | Round-trips; any flipped bit is detected; unknown version is rejected | ✅ `RecordFormatTest` |
+| Append-only log with offsets | Offsets start at 0 and increase by 1; batches are atomic in validation | ✅ `LogTest` |
+| CRC32C | Checked on every read and on recovery | ✅ |
+| Segment rotation | Rolls by size; sealed segments are flushed before the roll | ✅ |
+| Sparse index + binary search | Read returns the exact offset for every offset in a multi-segment log | ✅ |
+| Restart recovery | Torn tail, partial length, garbage and corrupt tail are truncated; offsets continue | ✅ `RecoveryTest` |
+| Explicit corruption handling | Sealed-segment damage and segment gaps fail loudly; the index is rebuilt when stale | ✅ |
+| Retention | By size and by age; the active segment is never deleted | ✅ `RetentionTest` |
+| Concurrency (basic) | 4 writers and 2 readers: unique contiguous offsets, per-writer order, no partial reads | ✅ `ConcurrencyTest` |
+| Model-based test | Random append, batch, reopen and read sequences match an in-memory list | ✅ `LogPropertyTest` (found and fixed one bug) |
+| Runnable demo | `./gradlew :engine:run` writes, reopens, verifies and reads back | ✅ |
+
+**Remaining Phase 1 debt (tracked, not blocking):** crash tests that use a real `kill -9` of a child process (instead of simulated file damage); a jcstress check of the `endOffset` publication.
+
+## Phase 2: Concurrency, partitions, networking ⬜
+| Item | Acceptance criteria |
+|---|---|
+| Topics and partitions | Create a topic with N partitions; a key hashes to a stable partition; offsets are local to each partition; ordering tests per partition |
+| Bounded producer queue + group commit | Queue full → the request is rejected with a retriable error (never unbounded growth); one fsync covers many concurrent producers; memory stays bounded under a 10× overload test |
+| Network protocol v1 | Produce, fetch, metadata, health, commit/fetch offset; maximum frame size, timeouts, connection limit; fuzz test with no crash or hang |
+| Consumer offsets | Commits survive a restart; at-most-once vs at-least-once demonstrated by tests and documented |
+| Kill -9 crash test | Child process killed during appends; after restart every acknowledged record under `EVERY_APPEND` is present |
+| Graceful shutdown | In-flight requests finish or fail cleanly within a deadline |
+
+## Phase 3: Local console + read-only Kafka inspection ⬜
+Spring Boot control plane, PostgreSQL with Flyway, Next.js console, Docker Compose (Kafka 4.x KRaft, Postgres, app). Single local user, no accounts yet.
+- Register a cluster (the local Compose cluster works out of the box); test the connection.
+- Topics and partitions page, event explorer (paged, filtered, redacted, truncated), consumer groups with lag; live lag over SSE.
+- OpenAPI contract written first; Testcontainers integration tests; Playwright smoke test.
+- **Gate:** `docker compose up` → the user sees the topics and lag of the bundled demo producer within 15 minutes, starting from a clean machine.
+
+## Phase 4: Accounts, workspaces, security baseline ⬜
+Registration and login, workspaces, roles, API keys (hashed, scoped, rotatable), credential encryption, audit log, SSRF guard, tenant isolation test suite. **Gate:** threat-model items T-1 to T-7 and T-13 verified by tests.
+
+## Phase 5: Reliability lab, replay, DLQ ⬜
+Synthetic event generator; experiments (duplicate, delay, reorder across partitions, invalid schema, slow consumer, consumer crash, dependency failure through Toxiproxy, burst, saturation). Each has a configuration, a baseline, invariants, limits, logs, measurements, a report and cleanup. DLQ view; replay with dry run, sandbox default, approval and audit. UI and CLI. **Gate:** each experiment catches a seeded bug in the sample consumer.
+
+→ **v0.1 public release** = Phases 0–5 + rule-based diagnostics (from Phase 8).
+
+## Phase 6: Benchmarks, profiling, measured optimisation ⬜
+JMH suites (FileChannel vs mmap, batch sizes, buffer reuse, index vs scan); an end-to-end load generator that avoids coordinated omission (HdrHistogram); JFR and async-profiler reports; a published environment for every result. Optimise only what profiles show.
+
+## Phase 7: Experimental replication ⬜
+Leader and followers, leader epochs, high watermark, fencing stale leaders, divergent-log truncation; Ratis for election. Fault tests: partitions, kills, slow disks. A document lists the faults tolerated and the faults not tolerated.
+
+## Phase 8: Diagnostics ⬜
+Structured telemetry interface → deterministic rules (shipped in v0.1) → optional LLM behind an interface with read-only allowlisted tools → evaluation set of seeded incidents with known causes, scored for diagnosis accuracy and evidence citation.
+
+## Phase 9: Deploy, observe, harden ⬜
+Production images, OpenTelemetry, Prometheus and Grafana dashboards, backups, secrets, HTTPS, Terraform for one small environment with budget alerts, runbooks, SDK and CLI, API docs, a security test pass, published benchmark results.
+
+## Phase 10: Public release and iteration ⬜
+External testers (goal: 5, then 50), feedback loop, documented known limitations.

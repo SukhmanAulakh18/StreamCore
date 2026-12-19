@@ -1,0 +1,15 @@
+# Architecture decision records
+
+One file per decision, never edited after it is accepted (supersede it with a new ADR instead). Template: Status · Context · Options · Decision · Reasons · Trade-offs · Validation · Revisit when.
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0001](0001-append-only-segmented-log.md) | Append-only segmented log for the engine | Accepted |
+| [0002](0002-separate-experimental-engine-from-kafka.md) | Keep the experimental engine separate from user workloads | Accepted |
+| [0003](0003-gradle-kotlin-dsl.md) | Gradle (Kotlin DSL) as the only Java build | Accepted |
+| [0004](0004-java-21.md) | Java 21 for the engine and backend | Accepted |
+| [0005](0005-postgresql-metadata-only.md) | PostgreSQL for metadata only | Accepted |
+| [0006](0006-explicit-flush-policies.md) | Explicit flush policies; publish records only after the write | Accepted |
+| [0007](0007-self-hosted-first.md) | Self-hosted first; hosted edition uses synthetic workloads | Accepted |
+| [0008](0008-recovery-truncate-tail-fail-elsewhere.md) | Recovery: truncate the active tail, fail loudly elsewhere | Accepted |
+| [0009](0009-apache-2-license.md) | Apache License 2.0 | Accepted |

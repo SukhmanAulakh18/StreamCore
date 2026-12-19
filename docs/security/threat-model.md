@@ -1,0 +1,36 @@
+# Threat model (initial)
+
+Method: STRIDE over the planned architecture. Updated whenever a phase adds a trust boundary. Status: **design**. Mitigations are requirements for the phase that introduces the component.
+
+## Assets
+Kafka cluster credentials · event payloads (may contain personal data) · API keys · user accounts and sessions · audit log integrity · availability of the user's Kafka cluster (StreamCore must never overload it).
+
+## Trust boundaries
+1. Browser ↔ control plane (internet)
+2. CLI or SDK ↔ control plane (API keys)
+3. Control plane ↔ user Kafka cluster (credentials, untrusted payload data)
+4. Control plane ↔ LLM provider (third party)
+5. Engine network port ↔ any client (untrusted bytes)
+6. Workspace ↔ workspace (tenant isolation inside one deployment)
+
+## Threats and mitigations
+
+| ID | Threat | Mitigation | Verified by |
+|---|---|---|---|
+| T-1 | Broken tenant isolation: workspace A reads B's clusters or events | Every query is scoped by `workspace_id` from the authenticated principal, never from request input; PostgreSQL row-level security as a second layer | Tenant isolation test suite that hits every endpoint with a second tenant's IDs |
+| T-2 | **SSRF**: a user registers a "cluster" at an internal address (a cloud metadata service, internal services) | Self-hosted v1: an allowlist configured by the operator. Hosted: no user-supplied addresses at all; private clusters connect through an outbound connector agent (ADR-0007). Block link-local, loopback and RFC1918 ranges unless allowlisted; re-check after DNS resolution | Unit tests on the address validator; DNS-rebinding test |
+| T-3 | Credential exposure in the database, logs or AI prompts | Envelope encryption (AES-GCM, key outside the database); credentials never returned by the API (write-only); log redaction filter; diagnostics get no credentials | Log-scan test; API contract test that credential fields are write-only |
+| T-4 | API key leakage | Show the key once; store a SHA-256 hash with a lookup prefix (`sc_live_ab12…`); scoped and expiring keys; rotation; audited use | Tests on hashing, scope and expiry |
+| T-5 | SQL injection | Parameterised queries only (Spring Data or jOOQ); no string-built SQL | Static check in CI |
+| T-6 | XSS through event payloads shown in the UI | Payloads rendered as text only (React escaping), never as HTML; content-type sniffing off; a strict Content Security Policy | Playwright test with a script payload |
+| T-7 | CSRF | Same-site cookies, CSRF tokens for cookie sessions; API keys only in headers | Integration tests |
+| T-8 | Unbounded resource use (DoS on StreamCore or on the user's Kafka) | Limits on page size, payload preview, fetch bytes, concurrent replays, experiment duration and events; quotas per workspace; consumer fetch limits | Load tests in Phase 6 |
+| T-9 | Sensitive payload exposure to too many people | Role-based payload visibility; field-level redaction rules; previews truncated; payloads never stored in PostgreSQL | Authorization tests |
+| T-10 | Unsafe replay triggers real side effects (payments, emails) | Replay defaults to sandbox topics; a production target needs the admin role, a typed confirmation, a dry-run preview and creates an audit entry; replayed records carry a `streamcore-replay` header | Test: replay to a non-sandbox topic without an override is rejected |
+| T-11 | Malicious bytes on the engine port | Length-prefixed frames with a maximum size, timeouts, connection limits, strict parsing; fuzzing | Protocol fuzz tests (Phase 2) |
+| T-12 | Prompt injection through event payloads, logs or topic names fed to the LLM | The LLM gets structured metrics, not raw payloads; read-only allowlisted tools; outputs are never executed; untrusted text is fenced and labelled; no automatic mutations | Seeded injection cases in the AI evaluation set |
+| T-13 | Audit log tampering | Append-only table; the application role cannot update or delete it; hash-chained entries | Database permission test |
+| T-14 | Supply chain: malicious dependency | Pinned versions, lockfiles, Dependabot, `gradle dependency verification` metadata, CodeQL | CI |
+
+## Out of scope (for now)
+A compromised host OS, malicious operators of a self-hosted install, and side-channel attacks.
