@@ -1,0 +1,246 @@
+package io.github.sukhmanaulakh18.streamcore.engine.broker;
+
+import io.github.sukhmanaulakh18.streamcore.engine.log.CorruptLogException;
+import io.github.sukhmanaulakh18.streamcore.engine.log.Log;
+import io.github.sukhmanaulakh18.streamcore.engine.log.Record;
+import java.io.Closeable;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
+
+/**
+ * Topics made of independent partition logs. Offsets and ordering are per partition only.
+ *
+ * <pre>
+ * &lt;dataDir&gt;/topics/&lt;topic&gt;/topic.properties   format.version=1, partitions=N (creation commit point)
+ * &lt;dataDir&gt;/topics/&lt;topic&gt;/p-&lt;n&gt;/            one Log directory per partition
+ * </pre>
+ */
+public final class Broker implements Closeable {
+    private static final String PROPS = "topic.properties";
+
+    private static final class Topic {
+        final String name;
+        final Log[] partitions;
+        final Partitioner partitioner = new Partitioner();
+
+        Topic(String name, Log[] partitions) {
+            this.name = name;
+            this.partitions = partitions;
+        }
+    }
+
+    private final Path topicsDir;
+    private final BrokerConfig config;
+    private final Map<String, Topic> topics = new ConcurrentHashMap<>();
+    private volatile boolean closed;
+
+    private Broker(Path topicsDir, BrokerConfig config) {
+        this.topicsDir = topicsDir;
+        this.config = config;
+    }
+
+    public static Broker open(Path dataDir, BrokerConfig config) throws IOException {
+        Path topicsDir = dataDir.resolve("topics");
+        Files.createDirectories(topicsDir);
+        Broker broker = new Broker(topicsDir, config);
+        try (Stream<Path> dirs = Files.list(topicsDir)) {
+            for (Path dir : dirs.filter(Files::isDirectory).sorted().toList()) {
+                Path props = dir.resolve(PROPS);
+                // No topic.properties means creation never committed; leave it alone.
+                if (!Files.exists(props)) continue;
+                String name = dir.getFileName().toString();
+                broker.topics.put(name, broker.loadTopic(name, dir, props));
+            }
+        } catch (IOException | RuntimeException e) {
+            try {
+                broker.close();
+            } catch (IOException suppressed) {
+                e.addSuppressed(suppressed);
+            }
+            throw e;
+        }
+        return broker;
+    }
+
+    private Topic loadTopic(String name, Path dir, Path props) throws IOException {
+        Properties p = new Properties();
+        try (InputStream in = Files.newInputStream(props)) {
+            p.load(in);
+        }
+        if (!"1".equals(p.getProperty("format.version"))) {
+            throw new CorruptLogException("topic " + name + ": unknown format.version " + p.getProperty("format.version"));
+        }
+        int n;
+        try {
+            n = Integer.parseInt(p.getProperty("partitions", "").trim());
+        } catch (NumberFormatException e) {
+            throw new CorruptLogException("topic " + name + ": invalid partitions value", e);
+        }
+        if (n < 1) throw new CorruptLogException("topic " + name + ": invalid partitions value " + n);
+        Log[] logs = new Log[n];
+        try {
+            for (int i = 0; i < n; i++) {
+                Path pd = dir.resolve("p-" + i);
+                if (!Files.isDirectory(pd)) {
+                    throw new CorruptLogException("topic " + name + ": partition directory p-" + i + " is missing");
+                }
+                logs[i] = Log.open(pd, config.logConfig());
+            }
+        } catch (IOException | RuntimeException e) {
+            closeAll(logs, e);
+            throw e;
+        }
+        return new Topic(name, logs);
+    }
+
+    private static void closeAll(Log[] logs, Throwable into) {
+        for (Log l : logs) {
+            if (l == null) continue;
+            try {
+                l.close();
+            } catch (IOException | RuntimeException x) {
+                into.addSuppressed(x);
+            }
+        }
+    }
+
+    public synchronized void createTopic(String name, int partitions) throws IOException {
+        ensureOpen();
+        Names.validateTopic(name);
+        if (partitions < 1 || partitions > config.maxPartitionsPerTopic()) {
+            throw new InvalidPartitionException(
+                    "partitions must be in [1, " + config.maxPartitionsPerTopic() + "] but was " + partitions);
+        }
+        if (topics.containsKey(name)) throw new TopicExistsException("topic already exists: " + name);
+        Path dir = topicsDir.resolve(name);
+        if (Files.exists(dir)) deleteRecursively(dir); // incomplete earlier creation, never visible to producers
+        Files.createDirectories(dir);
+        Log[] logs = new Log[partitions];
+        try {
+            for (int i = 0; i < partitions; i++) logs[i] = Log.open(dir.resolve("p-" + i), config.logConfig());
+            Path tmp = dir.resolve(PROPS + ".tmp");
+            byte[] body = ("format.version=1\npartitions=" + partitions + "\n").getBytes(StandardCharsets.UTF_8);
+            try (FileChannel ch = FileChannel.open(tmp, StandardOpenOption.CREATE, StandardOpenOption.WRITE,
+                    StandardOpenOption.TRUNCATE_EXISTING)) {
+                ch.write(java.nio.ByteBuffer.wrap(body));
+                ch.force(true);
+            }
+            Files.move(tmp, dir.resolve(PROPS), StandardCopyOption.ATOMIC_MOVE);
+            Fs.fsyncDirectory(dir);
+            Fs.fsyncDirectory(topicsDir);
+        } catch (IOException | RuntimeException e) {
+            closeAll(logs, e);
+            throw e;
+        }
+        topics.put(name, new Topic(name, logs));
+    }
+
+    private static void deleteRecursively(Path dir) throws IOException {
+        try (Stream<Path> s = Files.walk(dir)) {
+            for (Path p : s.sorted(Comparator.reverseOrder()).toList()) Files.delete(p);
+        }
+    }
+
+    public Set<String> topics() {
+        ensureOpen();
+        return Collections.unmodifiableSet(new TreeSet<>(topics.keySet()));
+    }
+
+    public int partitionCount(String topic) {
+        ensureOpen();
+        return topic(topic).partitions.length;
+    }
+
+    public ProduceResult produce(String topic, int partition, byte[] key, byte[] value) throws IOException {
+        ensureOpen();
+        Topic t = topic(topic);
+        int count = t.partitions.length;
+        int p = partition;
+        if (p == -1) {
+            p = key != null ? Partitioner.forKey(key, count) : t.partitioner.nextRoundRobin(count);
+        } else {
+            checkPartition(t, p);
+        }
+        return new ProduceResult(p, t.partitions[p].append(key, value));
+    }
+
+    public long produceBatch(String topic, int partition, List<Log.Entry> entries) throws IOException {
+        ensureOpen();
+        Topic t = topic(topic);
+        checkPartition(t, partition);
+        return t.partitions[partition].append(entries);
+    }
+
+    public List<Record> fetch(String topic, int partition, long offset, int maxBytes) throws IOException {
+        ensureOpen();
+        Topic t = topic(topic);
+        checkPartition(t, partition);
+        return t.partitions[partition].read(offset, maxBytes);
+    }
+
+    public long startOffset(TopicPartition tp) {
+        return log(tp).startOffset();
+    }
+
+    public long endOffset(TopicPartition tp) {
+        return log(tp).endOffset();
+    }
+
+    private Log log(TopicPartition tp) {
+        ensureOpen();
+        Topic t = topic(tp.topic());
+        checkPartition(t, tp.partition());
+        return t.partitions[tp.partition()];
+    }
+
+    private Topic topic(String name) {
+        Topic t = name == null ? null : topics.get(name);
+        if (t == null) throw new UnknownTopicException("unknown topic: " + name);
+        return t;
+    }
+
+    private static void checkPartition(Topic t, int p) {
+        if (p < 0 || p >= t.partitions.length) {
+            throw new InvalidPartitionException(
+                    "partition " + p + " out of range [0, " + t.partitions.length + ") for topic " + t.name);
+        }
+    }
+
+    private void ensureOpen() {
+        if (closed) throw new IllegalStateException("broker is closed");
+    }
+
+    @Override
+    public synchronized void close() throws IOException {
+        if (closed) return;
+        closed = true;
+        IOException first = null;
+        for (Topic t : topics.values()) {
+            for (Log l : t.partitions) {
+                try {
+                    l.close();
+                } catch (IOException e) {
+                    if (first == null) first = e;
+                    else first.addSuppressed(e);
+                }
+            }
+        }
+        topics.clear();
+        if (first != null) throw first;
+    }
+}

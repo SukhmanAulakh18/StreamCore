@@ -79,3 +79,19 @@ Platform caveats: on macOS `fsync` does not flush the drive cache, and on Window
 - Each record read costs two positional reads (length, then body). Batching reads is a Phase 6 optimisation, done only once measured.
 - An interrupted thread closes a `FileChannel` (`ClosedByInterruptException`). Callers must not interrupt threads that are inside `append` or `read`; Phase 2 adds a worker model that respects this.
 - No compaction, no time index, no compression.
+
+## Topics and partitions
+
+A topic is a set of independent partition logs. Layout under the data directory:
+
+```
+<dataDir>/topics/<topic>/topic.properties   format.version=1, partitions=N
+<dataDir>/topics/<topic>/p-<n>/             one log directory per partition (n = 0..N-1)
+```
+
+- `topic.properties` is the creation commit point. Creation makes the partition logs first, then writes `topic.properties.tmp`, fsyncs it, renames it atomically and fsyncs the directory. A topic exists only once `topic.properties` is in place.
+- A topic directory without `topic.properties` is an incomplete creation (a crash mid-create). Open ignores it. Creating a topic with that name later deletes the leftovers first, since no producer could have seen it.
+- An unknown `format.version`, an invalid `partitions` value or a missing partition directory fails open with `CorruptLogException`.
+- Topic and group names match `[A-Za-z0-9._-]{1,200}`, may not be `.` or `..`, and may not start with `__` (reserved). They become directory names, so this also blocks path traversal.
+- Ordering holds within a partition only. There is no global order across partitions, because each partition is an independent log with its own offsets.
+- Keyed records go to partition `CRC32C(key) mod N` (ADR-0010), so the partition count is fixed at creation in v1.
