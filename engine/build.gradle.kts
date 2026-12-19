@@ -28,3 +28,11 @@ tasks.test {
     useJUnitPlatform()
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
+
+tasks.register<JavaExec>("runServer") {
+    group = "application"
+    description = "Runs the experimental engine server (loopback by default; no auth, no TLS)."
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass = "io.github.sukhmanaulakh18.streamcore.engine.server.ServerMain"
+    args = (project.findProperty("serverArgs") as String?)?.split(" ") ?: listOf("--data-dir", "build/streamcore-data")
+}

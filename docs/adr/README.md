@@ -16,3 +16,4 @@ One file per decision, never edited after it is accepted (supersede it with a ne
 | [0010](0010-partitioning-by-crc32c.md) | Partition keyed records by CRC32C; round robin for null keys | Accepted |
 | [0011](0011-consumer-offsets-in-checkpoint-files.md) | Consumer offsets in per-group atomic checkpoint files | Accepted |
 | [0012](0012-bounded-queues-and-group-commit.md) | Bounded per-partition queues with group commit | Accepted |
+| [0013](0013-blocking-io-on-virtual-threads.md) | Blocking I/O with one virtual thread per connection | Accepted |
