@@ -101,8 +101,9 @@ test("phase 3: topics, redacted events, XSS-safe rendering, lag and live view", 
   // 3. Orders: events are browsable.
   await page.getByRole("link", { name: "orders", exact: true }).click();
   let region = await browse(page, 0, "");
-  await expect(region.getByRole("row")).not.toHaveCount(1); // more than the header row
-  expect(await region.getByRole("row").count()).toBeGreaterThan(1);
+  // Wait for a data row. `not.toHaveCount(1)` is satisfied by 0 rows (the table is not rendered until the response has
+  // been processed), which made this step race the render and fail on slow runners (CI run 50660970096).
+  await expect(region.getByRole("row").nth(1)).toBeVisible(); // more than the header row
 
   // 4. Payments: sensitive fields are redacted, and the card number never reaches the page.
   await page.goto(topicsUrl);
