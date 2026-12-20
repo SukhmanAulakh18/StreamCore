@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: StreamCore control plane API
-  version: 0.4.0
-  summary: Accounts, workspaces and read-only Kafka inspection.
+  version: 0.5.0
+  summary: Accounts, workspaces, Kafka inspection, replay and the reliability lab.
   description: |
     Phase 4 contract. Every `/api/v1` operation needs a console session cookie or an API key,
     except registration, login and invite lookup (ADR-0016). Cookie-authenticated mutations
@@ -10,8 +10,8 @@ info:
     Each workspace operation declares `x-streamcore-min-role` (`viewer` < `operator` < `admin`
     < `owner`); a member below it gets 403, and a non-member gets 404 for the whole workspace
     so that workspace slugs cannot be probed (threat T-1). All Kafka access is read-only
-    (ADR-0014): nothing here creates topics, commits offsets or produces records on a
-    registered cluster.
+    (ADR-0014) except replay (ADR-0019), which writes only after a dry run and an approval,
+    and the lab (ADR-0020), which runs only against sandbox clusters.
 
     Conventions:
     - Errors are RFC 9457 problem details (`application/problem+json`).
@@ -37,6 +37,12 @@ tags:
     description: The hash-chained audit log (ADR-0018).
   - name: health
     description: Liveness and readiness probes.
+  - name: dlq
+    description: Dead letter queues (ADR-0019).
+  - name: replay
+    description: Planned, approved and audited replays (ADR-0019).
+  - name: lab
+    description: Reliability experiments against sandbox clusters (ADR-0020).
   - name: clusters
     description: Register Kafka clusters and test connections.
   - name: topics
@@ -835,6 +841,337 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "502": { $ref: "#/components/responses/KafkaUnavailable" }
 
+  /api/v1/workspaces/{ws}/clusters/{clusterId}/topics/{topic}/settings:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/ClusterId"
+      - $ref: "#/components/parameters/Topic"
+    put:
+      tags: [topics]
+      operationId: putTopicSettings
+      summary: Set StreamCore's own settings for a topic. Kafka itself is not changed.
+      x-streamcore-min-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TopicSettings" }
+      responses:
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TopicSettings" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/workspaces/{ws}/clusters/{clusterId}/dlqs:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/ClusterId"
+    get:
+      tags: [dlq]
+      operationId: listDlqs
+      summary: Topics treated as dead letter queues, by marking or by name convention (ADR-0019).
+      x-streamcore-min-role: viewer
+      responses:
+        "200":
+          description: DLQ topics sorted by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/TopicSummary" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "502": { $ref: "#/components/responses/KafkaUnavailable" }
+
+  /api/v1/workspaces/{ws}/replays:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      tags: [replay]
+      operationId: listReplays
+      summary: Replay jobs, newest first.
+      x-streamcore-min-role: viewer
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/ReplayStatus" }
+      responses:
+        "200":
+          description: A page of jobs.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReplayJobPage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [replay]
+      operationId: createReplay
+      summary: Plan a replay. Computes a dry run and writes nothing to Kafka.
+      description: |
+        The job starts in `planned` with its plan. It runs only after approval. A repeated
+        `Idempotency-Key` returns the existing job with 200 instead of creating another.
+      x-streamcore-min-role: operator
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 8, maxLength: 100 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReplayCreate" }
+      responses:
+        "200":
+          description: A job with this idempotency key already exists.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReplayJob" }
+        "201":
+          description: Planned.
+          headers:
+            Location:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReplayJob" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422":
+          description: The plan is empty, exceeds the record cap, or the source and target are the same topic on the same cluster.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "502": { $ref: "#/components/responses/KafkaUnavailable" }
+
+  /api/v1/workspaces/{ws}/replays/{replayId}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/ReplayId"
+    get:
+      tags: [replay]
+      operationId: getReplay
+      summary: One replay job with its plan and progress.
+      x-streamcore-min-role: viewer
+      responses:
+        "200":
+          description: The job.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReplayJob" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/workspaces/{ws}/replays/{replayId}/approve:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/ReplayId"
+    post:
+      tags: [replay]
+      operationId: approveReplay
+      summary: Approve a planned job so it runs.
+      description: |
+        An operator may approve a replay whose target cluster is a sandbox. A production replay
+        (non-sandbox target) needs an admin and `confirmTopic` equal to the target topic name;
+        otherwise 403. The plan is re-validated; if the source range is gone, 409.
+      x-streamcore-min-role: operator
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                confirmTopic: { type: string, maxLength: 249 }
+      responses:
+        "200":
+          description: Approved; it will start shortly.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReplayJob" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409":
+          description: The job is not in `planned`, it expired, or its source range no longer exists.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /api/v1/workspaces/{ws}/replays/{replayId}/reject:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/ReplayId"
+    post:
+      tags: [replay]
+      operationId: rejectReplay
+      summary: Reject a planned job.
+      x-streamcore-min-role: operator
+      responses:
+        "200":
+          description: Rejected.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReplayJob" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/workspaces/{ws}/replays/{replayId}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/ReplayId"
+    post:
+      tags: [replay]
+      operationId: cancelReplay
+      summary: Cancel an approved or running job. Records already written stay written.
+      x-streamcore-min-role: operator
+      responses:
+        "200":
+          description: Cancelled, or cancelling (a running job stops at its next record).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReplayJob" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/workspaces/{ws}/lab/experiments:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      tags: [lab]
+      operationId: listExperiments
+      summary: The experiment catalogue with defaults, limits, invariants and the seeded bugs each one is meant to catch.
+      x-streamcore-min-role: viewer
+      responses:
+        "200":
+          description: The catalogue.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, sampleBugs]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Experiment" } }
+                  sampleBugs: { type: array, items: { $ref: "#/components/schemas/SampleBug" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/workspaces/{ws}/lab/runs:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      tags: [lab]
+      operationId: listLabRuns
+      summary: Experiment runs, newest first.
+      x-streamcore-min-role: viewer
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: A page of runs (without full reports).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LabRunPage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [lab]
+      operationId: startLabRun
+      summary: Start an experiment against a sandbox cluster. At most one run per workspace at a time.
+      x-streamcore-min-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LabRunCreate" }
+      responses:
+        "202":
+          description: Started.
+          headers:
+            Location:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LabRun" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409":
+          description: Another run is active in this workspace.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          description: The cluster is not a sandbox, or the configuration exceeds a limit.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /api/v1/workspaces/{ws}/lab/runs/{runId}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/RunId"
+    get:
+      tags: [lab]
+      operationId: getLabRun
+      summary: One run, with its report once finished.
+      x-streamcore-min-role: viewer
+      responses:
+        "200":
+          description: The run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LabRun" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/workspaces/{ws}/lab/runs/{runId}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/RunId"
+    post:
+      tags: [lab]
+      operationId: cancelLabRun
+      summary: Stop a running experiment and clean up.
+      x-streamcore-min-role: operator
+      responses:
+        "200":
+          description: Cancelled, or cancelling.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LabRun" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
   /api/v1/workspaces/{ws}/clusters/{clusterId}/stream:
     parameters:
       - $ref: "#/components/parameters/Workspace"
@@ -886,6 +1223,16 @@ components:
       name: limit
       in: query
       schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    ReplayId:
+      name: replayId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    RunId:
+      name: runId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     Cursor:
       name: cursor
       in: query
@@ -1007,6 +1354,7 @@ components:
           examples: ["localhost:9092"]
         securityProtocol: { $ref: "#/components/schemas/SecurityProtocol", default: PLAINTEXT }
         credentials: { $ref: "#/components/schemas/ClusterCredentials" }
+        isSandbox: { type: boolean, default: false, description: 'Replay and lab targets. Marking a cluster as a sandbox needs admin.' }
     ClusterUpdate:
       type: object
       additionalProperties: false
@@ -1018,15 +1366,17 @@ components:
         securityProtocol: { $ref: "#/components/schemas/SecurityProtocol" }
         credentials: { $ref: "#/components/schemas/ClusterCredentials" }
         clearCredentials: { type: boolean }
+        isSandbox: { type: boolean }
     Cluster:
       type: object
-      required: [id, name, bootstrapServers, securityProtocol, credentialSummary, createdAt, updatedAt]
+      required: [id, name, bootstrapServers, securityProtocol, credentialSummary, isSandbox, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         bootstrapServers: { type: string }
         securityProtocol: { $ref: "#/components/schemas/SecurityProtocol" }
         credentialSummary: { $ref: "#/components/schemas/CredentialSummary" }
+        isSandbox: { type: boolean }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
     ClusterPage:
@@ -1049,7 +1399,7 @@ components:
 
     TopicSummary:
       type: object
-      required: [name, partitionCount, replicationFactor, internal, messageCount]
+      required: [name, partitionCount, replicationFactor, internal, messageCount, dlq]
       properties:
         name: { type: string }
         partitionCount: { type: integer }
@@ -1059,6 +1409,10 @@ components:
           type: integer
           format: int64
           description: Sum over partitions of (end offset − start offset). An upper bound when the topic is compacted or uses transactions.
+        dlq:
+          type: string
+          enum: [marked, convention, "no"]
+          description: 'Whether StreamCore treats it as a DLQ: marked by an admin, matched by name convention, or not.'
     TopicSummaryPage:
       type: object
       required: [items, nextCursor]
@@ -1089,13 +1443,14 @@ components:
 
     Event:
       type: object
-      required: [partition, offset, timestamp, key, value, headers]
+      required: [partition, offset, timestamp, key, value, headers, dlq]
       properties:
         partition: { type: integer }
         offset: { type: integer, format: int64 }
         timestamp: { type: string, format: date-time }
         key: { $ref: "#/components/schemas/Payload" }
         value: { $ref: "#/components/schemas/Payload" }
+        dlq: { $ref: "#/components/schemas/DlqInfo" }
         headers:
           type: array
           items:
@@ -1362,3 +1717,170 @@ components:
         ok: { type: boolean }
         checked: { type: integer, format: int64 }
         firstBrokenId: { type: [integer, "null"], format: int64 }
+
+    TopicSettings:
+      type: object
+      additionalProperties: false
+      required: [dlq]
+      properties:
+        dlq:
+          type: [boolean, "null"]
+          description: 'true or false marks the topic; null returns to the name convention (ADR-0019).'
+    DlqInfo:
+      type: [object, "null"]
+      description: Decoded error headers of common frameworks, when present. Values are redacted and truncated like other text.
+      required: [exceptionMessage, exceptionClass, originalTopic, originalPartition, originalOffset]
+      properties:
+        exceptionMessage: { type: [string, "null"] }
+        exceptionClass: { type: [string, "null"] }
+        originalTopic: { type: [string, "null"] }
+        originalPartition: { type: [integer, "null"] }
+        originalOffset: { type: [integer, "null"], format: int64 }
+    ReplayStatus:
+      type: string
+      enum: [planned, approved, running, succeeded, failed, cancelled, rejected, expired]
+    ReplayCreate:
+      type: object
+      additionalProperties: false
+      required: [source, target]
+      properties:
+        source: { $ref: "#/components/schemas/ReplaySource" }
+        target: { $ref: "#/components/schemas/ReplayTarget" }
+        options: { $ref: "#/components/schemas/ReplayOptions" }
+    ReplaySource:
+          type: object
+          additionalProperties: false
+          required: [clusterId, topic, partition, fromOffset, toOffset]
+          properties:
+            clusterId: { type: string, format: uuid }
+            topic: { type: string, pattern: "^[A-Za-z0-9._-]{1,249}$" }
+            partition: { type: integer, minimum: 0 }
+            fromOffset: { type: integer, format: int64, minimum: 0 }
+            toOffset: { type: integer, format: int64, minimum: 0, description: 'Inclusive.' }
+            filter: { type: string, maxLength: 200, description: 'Same matching as the event browser (redacted text).' }
+    ReplayTarget:
+          type: object
+          additionalProperties: false
+          required: [clusterId, topic]
+          properties:
+            clusterId: { type: string, format: uuid }
+            topic: { type: string, pattern: "^[A-Za-z0-9._-]{1,249}$" }
+            partition: { type: [integer, "null"], minimum: 0, description: 'Null lets the producer partition by key.' }
+    ReplayOptions:
+          type: object
+          additionalProperties: false
+          properties:
+            keepKeys: { type: boolean, default: true }
+            keepHeaders: { type: boolean, default: true }
+            keepTimestamps: { type: boolean, default: false }
+            recordsPerSecond: { type: integer, minimum: 1, maximum: 10000, default: 500 }
+            maxRecords: { type: integer, minimum: 1, maximum: 1000000, default: 100000 }
+    ReplayPlan:
+      type: object
+      required: [records, bytes, firstOffset, lastOffset, samples, production]
+      properties:
+        records: { type: integer, format: int64 }
+        bytes: { type: integer, format: int64 }
+        firstOffset: { type: [integer, "null"], format: int64 }
+        lastOffset: { type: [integer, "null"], format: int64 }
+        production: { type: boolean, description: 'True when the target cluster is not a sandbox.' }
+        samples: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/Event" } }
+    ReplayJob:
+      type: object
+      required: [id, status, source, target, options, plan, recordsDone, lastSourceOffset, requestedBy, approvedBy, createdAt, updatedAt, expiresAt, error]
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/ReplayStatus" }
+        source: { $ref: "#/components/schemas/ReplaySource" }
+        target: { $ref: "#/components/schemas/ReplayTarget" }
+        options: { $ref: "#/components/schemas/ReplayOptions" }
+        plan: { $ref: "#/components/schemas/ReplayPlan" }
+        recordsDone: { type: integer, format: int64 }
+        lastSourceOffset: { type: [integer, "null"], format: int64 }
+        requestedBy: { $ref: "#/components/schemas/User" }
+        approvedBy: { oneOf: [{ $ref: "#/components/schemas/User" }, { type: "null" }] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time, description: 'A planned job expires 24 h after creation.' }
+        error: { type: [string, "null"], description: 'Short reason when failed. No stack trace.' }
+    ReplayJobPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ReplayJob" } }
+        nextCursor: { type: [string, "null"] }
+    Invariant:
+      type: string
+      enum: [no_loss, no_duplicates, per_key_order, invalid_to_dlq, bounded_latency, lag_recovers, bounded_memory, progress_after_outage]
+    Experiment:
+      type: object
+      required: [id, name, description, invariants, catches, defaults, limits]
+      properties:
+        id: { $ref: "#/components/schemas/ExperimentId" }
+        name: { type: string }
+        description: { type: string }
+        invariants: { type: array, items: { $ref: "#/components/schemas/Invariant" } }
+        catches: { type: array, items: { type: string }, description: 'Ids of the sample bugs this experiment is designed to catch.' }
+        defaults: { type: object, description: 'Default configuration values.' }
+        limits: { type: object, description: 'Maximum configuration values.' }
+    SampleBug:
+      type: object
+      required: [id, description]
+      properties:
+        id: { $ref: "#/components/schemas/SampleBugId" }
+        description: { type: string }
+    LabRunCreate:
+      type: object
+      additionalProperties: false
+      required: [experiment, clusterId]
+      properties:
+        experiment: { $ref: "#/components/schemas/ExperimentId" }
+        clusterId: { type: string, format: uuid, description: 'Must be a sandbox cluster.' }
+        config: { type: object, description: 'Overrides of the experiment defaults, within its limits.' }
+        sampleBugs: { type: array, uniqueItems: true, maxItems: 7, items: { $ref: "#/components/schemas/SampleBugId" }, description: 'Seeded bugs to turn on in the sample consumer.' }
+    LabRunStatus:
+      type: string
+      enum: [running, passed, failed, error, cancelled]
+    InvariantResult:
+      type: object
+      required: [invariant, passed, evidence]
+      properties:
+        invariant: { $ref: "#/components/schemas/Invariant" }
+        passed: { type: boolean }
+        evidence: { type: object, description: 'Counts, measured values, thresholds and example keys and offsets.' }
+    LabReport:
+      type: object
+      required: [environment, config, baseline, fault, invariants, limitHit, cleanup]
+      properties:
+        environment: { type: object, description: 'Hardware, OS, JVM and Kafka version, as for benchmarks.' }
+        config: { type: object }
+        baseline: { type: object, description: 'Measurements without the fault.' }
+        fault: { type: object, description: 'Measurements with the fault.' }
+        invariants: { type: array, items: { $ref: "#/components/schemas/InvariantResult" } }
+        limitHit: { type: [string, "null"], description: 'Which limit stopped the run early, if any.' }
+        cleanup: { type: string, enum: [done, partial, failed] }
+    LabRun:
+      type: object
+      required: [id, experiment, clusterId, sampleBugs, status, startedBy, startedAt, finishedAt, report]
+      properties:
+        id: { type: string, format: uuid }
+        experiment: { $ref: "#/components/schemas/ExperimentId" }
+        clusterId: { type: string, format: uuid }
+        sampleBugs: { type: array, items: { $ref: "#/components/schemas/SampleBugId" } }
+        status: { $ref: "#/components/schemas/LabRunStatus" }
+        startedBy: { $ref: "#/components/schemas/User" }
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: [string, "null"], format: date-time }
+        report: { oneOf: [{ $ref: "#/components/schemas/LabReport" }, { type: "null" }] }
+    LabRunPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/LabRun" } }
+        nextCursor: { type: [string, "null"] }
+    ExperimentId:
+      type: string
+      enum: [duplicate, delay, reorder, invalid_schema, slow_consumer, consumer_crash, dependency_failure, burst, saturation]
+    SampleBugId:
+      type: string
+      enum: [commit_before_process, not_idempotent, parallel_breaks_order, crash_on_invalid, no_dependency_timeout, unbounded_buffer, slow_poll_loop]

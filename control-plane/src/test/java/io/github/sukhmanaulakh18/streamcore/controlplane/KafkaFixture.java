@@ -99,4 +99,66 @@ final class KafkaFixture {
     static Duration seconds(long s) {
         return Duration.ofSeconds(s);
     }
+
+    record Got(int partition, long offset, long timestamp, byte[] key, byte[] value, Map<String, byte[]> headers) {
+        String keyText() { return key == null ? null : new String(key, java.nio.charset.StandardCharsets.UTF_8); }
+        String valueText() { return value == null ? null : new String(value, java.nio.charset.StandardCharsets.UTF_8); }
+        String header(String name) {
+            byte[] v = headers.get(name);
+            return v == null ? null : new String(v, java.nio.charset.StandardCharsets.UTF_8);
+        }
+    }
+
+    /** Every record of every partition of a topic, read from the beginning with a group-less consumer. */
+    static List<Got> readAll(String topic) {
+        Properties p = props();
+        p.put("key.deserializer", ByteArrayDeserializer.class.getName());
+        p.put("value.deserializer", ByteArrayDeserializer.class.getName());
+        p.put("isolation.level", "read_committed");
+        List<Got> out = new java.util.ArrayList<>();
+        try (KafkaConsumer<byte[], byte[]> c = new KafkaConsumer<>(p)) {
+            List<org.apache.kafka.common.TopicPartition> tps = c.partitionsFor(topic).stream()
+                    .map(i -> new org.apache.kafka.common.TopicPartition(topic, i.partition())).toList();
+            c.assign(tps);
+            c.seekToBeginning(tps);
+            Map<org.apache.kafka.common.TopicPartition, Long> ends = c.endOffsets(tps);
+            long deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
+            while (tps.stream().anyMatch(tp -> c.position(tp) < ends.get(tp)) && System.nanoTime() < deadline) {
+                for (var r : c.poll(Duration.ofMillis(500))) {
+                    Map<String, byte[]> headers = new java.util.LinkedHashMap<>();
+                    r.headers().forEach(h -> headers.put(h.key(), h.value()));
+                    out.add(new Got(r.partition(), r.offset(), r.timestamp(), r.key(), r.value(), headers));
+                }
+            }
+        }
+        return out;
+    }
+
+    static long endOffset(String topic, int partition) {
+        var tp = new org.apache.kafka.common.TopicPartition(topic, partition);
+        try (KafkaConsumer<byte[], byte[]> c = consumer("end-" + System.nanoTime())) {
+            return c.endOffsets(List.of(tp)).get(tp);
+        }
+    }
+
+    /** Test setup that simulates retention: records before {@code offset} are deleted. */
+    static void deleteBefore(String topic, int partition, long offset) {
+        try (Admin admin = admin()) {
+            admin.deleteRecords(Map.of(new org.apache.kafka.common.TopicPartition(topic, partition),
+                    org.apache.kafka.clients.admin.RecordsToDelete.beforeOffset(offset))).all().get();
+        } catch (InterruptedException | ExecutionException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** {@code count} records on partition 0 with keys k0.. and values v0.. (headers h=<i>). */
+    static void produceNumbered(String topic, int count) {
+        List<Rec> recs = new java.util.ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            recs.add(new Rec(0, ("k" + i).getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    ("v" + i).getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    Map.of("h", Integer.toString(i).getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+        }
+        produce(topic, recs);
+    }
 }

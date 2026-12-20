@@ -16,7 +16,8 @@ public record StreamcoreProperties(
         List<SeedCluster> seedClusters,
         String keyring,
         String keyringFile,
-        @DefaultValue Crypto crypto) {
+        @DefaultValue Crypto crypto,
+        @DefaultValue Replay replay) {
 
     /**
      * {@code devKey} generates an in-memory key (local development only, never a default). {@code rewrap} re-wraps
@@ -30,8 +31,11 @@ public record StreamcoreProperties(
         return "StreamcoreProperties[***]";
     }
 
-    /** A cluster registered in workspace {@code local} at startup if no cluster with that name exists. */
-    public record SeedCluster(String name, String bootstrapServers) {}
+    /**
+     * A cluster registered in workspace {@code local} at startup if no cluster with that name exists. {@code sandbox}
+     * (default false) marks it as a replay and lab target (ADR-0019); an existing cluster is never changed.
+     */
+    public record SeedCluster(String name, String bootstrapServers, @DefaultValue("false") boolean sandbox) {}
 
     /** Hosts a registered cluster may use (SSRF guard). Exact match, or {@code *.example.com} for subdomains. */
     public record Clusters(@DefaultValue({"localhost", "127.0.0.1", "kafka"}) List<String> allowedHosts) {}
@@ -68,6 +72,26 @@ public record StreamcoreProperties(
                 @DefaultValue("15m") Duration maxBackoff,
                 @DefaultValue("10000") int maxKeys) {}
     }
+
+    /**
+     * Replay planning and execution (ADR-0019). A running job holds a database lease of {@code lease}, renewed every
+     * {@code renewEvery}; another worker may take the job over once the lease has expired. A running job notices a cancel
+     * request within {@code cancelPoll}. Progress is saved after {@code checkpointRecords} records or
+     * {@code checkpointInterval}. {@code planMaxScanned} bounds how many source records a dry run may read.
+     */
+    public record Replay(
+            @DefaultValue("true") boolean workerEnabled,
+            @DefaultValue("2") int workers,
+            @DefaultValue("1s") Duration pollInterval,
+            @DefaultValue("30s") Duration lease,
+            @DefaultValue("10s") Duration renewEvery,
+            @DefaultValue("1s") Duration cancelPoll,
+            @DefaultValue("1000") int checkpointRecords,
+            @DefaultValue("5s") Duration checkpointInterval,
+            @DefaultValue("60s") Duration planDeadline,
+            @DefaultValue("5000000") long planMaxScanned,
+            @DefaultValue("1m") Duration sweepInterval,
+            @DefaultValue("24h") Duration approvalWindow) {}
 
     public record Stream(
             @DefaultValue("16") int maxStreams,

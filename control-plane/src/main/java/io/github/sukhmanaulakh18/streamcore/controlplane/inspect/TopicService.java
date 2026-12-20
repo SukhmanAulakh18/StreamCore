@@ -1,6 +1,7 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.inspect;
 
 import java.util.UUID;
+import io.github.sukhmanaulakh18.streamcore.controlplane.db.WorkspaceTx;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.PartitionInfo;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.TopicDetail;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.TopicSummary;
@@ -9,6 +10,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.web.ApiException;
 import io.github.sukhmanaulakh18.streamcore.controlplane.web.Cursors;
 import io.github.sukhmanaulakh18.streamcore.controlplane.web.Paging;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
@@ -16,12 +18,16 @@ import org.springframework.stereotype.Service;
 @Service
 public class TopicService {
 
-    static final Pattern TOPIC_NAME = Pattern.compile("^[A-Za-z0-9._-]{1,249}$");
+    public static final Pattern TOPIC_NAME = Pattern.compile("^[A-Za-z0-9._-]{1,249}$");
 
     private final SessionRunner runner;
+    private final TopicSettingsRepository settings;
+    private final WorkspaceTx tx;
 
-    public TopicService(SessionRunner runner) {
+    public TopicService(SessionRunner runner, TopicSettingsRepository settings, WorkspaceTx tx) {
         this.runner = runner;
+        this.settings = settings;
+        this.tx = tx;
     }
 
     public Paging.Page<TopicSummary> list(
@@ -42,9 +48,10 @@ public class TopicService {
                     .toList();
             boolean more = names.size() > limit;
             List<String> pageNames = more ? names.subList(0, limit) : names;
+            UUID cluster = UUID.fromString(clusterId);
+            Map<String, Boolean> marks = tx.inWorkspace(ws, () -> settings.marks(ws, cluster));
             List<TopicSummary> items = session.describeTopics(pageNames).stream()
-                    .map(t -> new TopicSummary(
-                            t.name(), t.partitions().size(), t.replicationFactor(), t.internal(), t.messageCount()))
+                    .map(t -> TopicSettingsService.summary(t, marks))
                     .toList();
             return new Paging.Page<>(items, more ? Cursors.encodeText(pageNames.get(limit - 1)) : null);
         });

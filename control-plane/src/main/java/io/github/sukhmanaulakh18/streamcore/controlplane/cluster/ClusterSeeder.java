@@ -48,7 +48,7 @@ public class ClusterSeeder implements ApplicationRunner {
         for (SeedCluster seed : seeds) {
             try {
                 clusters.create(local,
-                        new ClusterCreate(seed.name(), seed.bootstrapServers(), null, null));
+                        new ClusterCreate(seed.name(), seed.bootstrapServers(), null, null, seed.sandbox()));
             } catch (ApiException e) {
                 if (e.status().isSameCodeAs(HttpStatus.CONFLICT)) {
                     log.info("Seed cluster '{}' already exists; leaving it as is", seed.name());

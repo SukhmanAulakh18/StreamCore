@@ -10,7 +10,12 @@ public final class Dtos {
 
     public record ConnectionTest(boolean ok, long latencyMs, String clusterId, Integer brokerCount, Integer controllerId, String error) {}
 
-    public record TopicSummary(String name, int partitionCount, int replicationFactor, boolean internal, long messageCount) {}
+    public record TopicSummary(
+            String name, int partitionCount, int replicationFactor, boolean internal, long messageCount, String dlq) {}
+
+    public record TopicSettings(Boolean dlq) {}
+
+    public record DlqList(List<TopicSummary> items) {}
 
     public record PartitionInfo(
             int partition, Integer leader, List<Integer> replicas, List<Integer> inSyncReplicas,
@@ -22,7 +27,13 @@ public final class Dtos {
 
     public record Header(String key, Payload value) {}
 
-    public record Event(int partition, long offset, String timestamp, Payload key, Payload value, List<Header> headers) {}
+    /** Decoded error headers of common frameworks; any field may be null. See {@link DlqDecoder}. */
+    public record DlqInfo(
+            String exceptionMessage, String exceptionClass, String originalTopic, Integer originalPartition,
+            Long originalOffset) {}
+
+    public record Event(
+            int partition, long offset, String timestamp, Payload key, Payload value, List<Header> headers, DlqInfo dlq) {}
 
     public record EventPage(
             List<Event> items, int partition, long startOffset, long endOffset, Long nextOffset,

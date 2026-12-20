@@ -45,6 +45,10 @@ public interface KafkaSession extends AutoCloseable {
      */
     ScanResult scan(String topic, int partition, long fromOffset, long endOffset, int maxScanned, RecordSink sink);
 
+    /** As {@link #scan(String, int, long, long, int, RecordSink)} with an explicit time budget instead of the events one. */
+    ScanResult scan(String topic, int partition, long fromOffset, long endOffset, int maxScanned, long deadlineMs,
+            RecordSink sink);
+
     @Override
     void close();
 }

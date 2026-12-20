@@ -81,6 +81,16 @@ public abstract class IntegrationTestBase {
         registry.add("spring.flyway.user", () -> "streamcore_owner");
         registry.add("spring.flyway.password", () -> OWNER_PASSWORD);
         registry.add("streamcore.keyring", () -> TEST_KEYRING);
+        // Short replay timings so the lease, resume and cancel tests run in seconds (production defaults are in
+        // StreamcoreProperties.Replay and docs/control-plane/README.md).
+        registry.add("streamcore.replay.workers", () -> "4");
+        registry.add("streamcore.replay.lease", () -> "4s");
+        registry.add("streamcore.replay.renew-every", () -> "1s");
+        registry.add("streamcore.replay.cancel-poll", () -> "200ms");
+        registry.add("streamcore.replay.poll-interval", () -> "200ms");
+        registry.add("streamcore.replay.checkpoint-records", () -> "200");
+        registry.add("streamcore.replay.checkpoint-interval", () -> "1s");
+        registry.add("streamcore.replay.sweep-interval", () -> "1h");
         registry.add("streamcore.clusters.allowed-hosts", () -> "localhost,127.0.0.1,kafka," + KAFKA.getHost());
     }
 
@@ -131,6 +141,7 @@ public abstract class IntegrationTestBase {
         public Response post(String path, String body) { return send("POST", path, body); }
         public Response patch(String path, String body) { return send("PATCH", path, body); }
         public Response delete(String path) { return send("DELETE", path, null); }
+        public Response put(String path, String body) { return send("PUT", path, body); }
 
         public Response send(String method, String path, String body) {
             return send(method, path, body, Map.of());
@@ -221,7 +232,8 @@ public abstract class IntegrationTestBase {
     /** A signed-in user with the given role in the workspace (membership inserted directly). */
     protected Client userIn(String slug, String role) {
         Client c = signedUp(uniqueEmail());
-        OWNER.sql("insert into memberships (workspace_id, user_id, role) values (:w, :u, :r)")
+        OWNER.sql("insert into memberships (workspace_id, user_id, role) values (:w, :u, :r)"
+                        + " on conflict (workspace_id, user_id) do update set role = excluded.role")
                 .param("w", workspaceId(slug)).param("u", userId(c.email)).param("r", role).update();
         return c;
     }
@@ -271,6 +283,13 @@ public abstract class IntegrationTestBase {
         });
     }
 
+    /** A count query as the runtime role with the given workspace setting (null = none); {@code id} may be null. */
+    protected static long appCount(UUID workspace, String sql, UUID id) {
+        Long n = appTx(workspace, j -> id == null ? j.sql(sql).query(Long.class).single()
+                : j.sql(sql).param("id", id).query(Long.class).single());
+        return n;
+    }
+
     // ---- the local workspace, as its owner (used by the Phase 3 tests) -----------------------------------------
 
     protected Client localOwner() {
@@ -302,7 +321,7 @@ public abstract class IntegrationTestBase {
 
     /** Removes every cluster (TRUNCATE is not subject to row-level security). */
     protected static void cleanClusters() {
-        OWNER.sql("truncate clusters").update();
+        OWNER.sql("truncate clusters cascade").update();
     }
 
     protected static long clusterCount(String where) {
@@ -313,6 +332,16 @@ public abstract class IntegrationTestBase {
     /** Registers the shared Kafka container as a new cluster and returns its id. */
     protected String registerKafka() {
         return register("kafka-" + UUID.randomUUID(), kafkaBootstrap());
+    }
+
+    /** Registers the shared Kafka container as a sandbox cluster (a replay target without production rules). */
+    protected String registerSandboxKafka() {
+        Response r = post(CLUSTERS, JSON.writeValueAsString(Map.of(
+                "name", "sandbox-" + UUID.randomUUID(), "bootstrapServers", kafkaBootstrap(), "isSandbox", true)));
+        if (r.status() != 201) {
+            throw new AssertionError("register failed: " + r.status() + " " + r.body());
+        }
+        return r.json().get("id").asString();
     }
 
     protected String register(String name, String bootstrap) {

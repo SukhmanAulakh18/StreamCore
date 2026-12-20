@@ -229,6 +229,12 @@ final class AdminKafkaSession implements KafkaSession {
 
     @Override
     public ScanResult scan(String topic, int partition, long fromOffset, long endOffset, int maxScanned, RecordSink sink) {
+        return scan(topic, partition, fromOffset, endOffset, maxScanned, properties.events().scanDeadlineMs(), sink);
+    }
+
+    @Override
+    public ScanResult scan(String topic, int partition, long fromOffset, long endOffset, int maxScanned, long deadlineMs,
+            RecordSink sink) {
         Properties config = commonConfig();
         config.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class.getName());
         config.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class.getName());
@@ -240,7 +246,7 @@ final class AdminKafkaSession implements KafkaSession {
         config.put(ConsumerConfig.ISOLATION_LEVEL_CONFIG, "read_committed");
 
         TopicPartition tp = new TopicPartition(topic, partition);
-        long deadline = System.nanoTime() + Duration.ofMillis(properties.events().scanDeadlineMs()).toNanos();
+        long deadline = System.nanoTime() + Duration.ofMillis(deadlineMs).toNanos();
         try (KafkaConsumer<byte[], byte[]> consumer = new KafkaConsumer<>(config)) {
             consumer.assign(List.of(tp));
             consumer.seek(tp, fromOffset);

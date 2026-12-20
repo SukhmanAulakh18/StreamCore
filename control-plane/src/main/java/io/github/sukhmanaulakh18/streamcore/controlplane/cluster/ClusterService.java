@@ -78,12 +78,16 @@ public class ClusterService {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         UUID id = UUID.randomUUID();
         ClusterCredentials creds = request.credentials();
+        boolean sandbox = Boolean.TRUE.equals(request.isSandbox());
         CredentialSummary summary = creds == null ? null : CredentialSummary.of(creds);
         StoredCredentials sealed = creds == null ? null : seal(ws, id, creds);
         try {
             Cluster created = tx.inWorkspace(ws, () -> {
-                Cluster c = repository.insert(ws, new Cluster(id, name, bootstrap, protocol, summary, now, now), sealed);
+                Cluster c = repository.insert(ws, new Cluster(id, name, bootstrap, protocol, summary, sandbox, now, now), sealed);
                 audit.append(ws, "cluster.created", c.id().toString(), Map.of("name", c.name(), "bootstrapServers", c.bootstrapServers()));
+                if (sandbox) {
+                    audit.append(ws, "cluster.sandbox_changed", c.id().toString(), Map.of("from", false, "to", true));
+                }
                 if (summary != null) {
                     audit.append(ws, "cluster.credentials_changed", c.id().toString(), summaryDetails(summary));
                 }
@@ -118,7 +122,7 @@ public class ClusterService {
     public Cluster update(UUID ws, String clusterId, ClusterUpdate request) {
         UUID id = parseId(clusterId);
         if (request.name() == null && request.bootstrapServers() == null && request.securityProtocol() == null
-                && request.credentials() == null && request.clearCredentials() == null) {
+                && request.credentials() == null && request.clearCredentials() == null && request.isSandbox() == null) {
             throw ApiException.validation("body", "At least one field is required.");
         }
         List<ApiException.FieldError> errors = new ArrayList<>();
@@ -147,7 +151,7 @@ public class ClusterService {
                 Cluster before = repository.find(ws, id).orElseThrow(() -> ApiException.notFound("Cluster"));
                 String protocol = request.securityProtocol() == null ? before.securityProtocol() : request.securityProtocol();
                 checkFit(protocol, before.credentialSummary(), request.credentials(), clear);
-                Cluster c = repository.update(ws, id, name, bootstrap, request.securityProtocol(), now)
+                Cluster c = repository.update(ws, id, name, bootstrap, request.securityProtocol(), request.isSandbox(), now)
                         .orElseThrow(() -> ApiException.notFound("Cluster"));
                 Map<String, Object> details = new LinkedHashMap<>();
                 if (name != null) {
@@ -161,6 +165,10 @@ public class ClusterService {
                 }
                 if (!details.isEmpty()) {
                     audit.append(ws, "cluster.updated", c.id().toString(), details);
+                }
+                if (c.isSandbox() != before.isSandbox()) {
+                    audit.append(ws, "cluster.sandbox_changed", c.id().toString(),
+                            Map.of("from", before.isSandbox(), "to", c.isSandbox()));
                 }
                 if (request.credentials() != null) {
                     CredentialSummary summary = CredentialSummary.of(request.credentials());

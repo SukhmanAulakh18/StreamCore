@@ -130,8 +130,8 @@ class CredentialValidatorTest {
     void toStringMasksEverything() {
         ClusterCredentials c = new ClusterCredentials(new ClusterCredentials.Sasl("PLAIN", "alice", "pw-secret"),
                 new ClusterCredentials.Tls("ca-secret", "cert", "key-secret", "kp-secret"));
-        String text = c + " " + c.sasl() + " " + c.tls() + " " + new ClusterCreate("n", "b", "SSL", c)
-                + " " + new ClusterUpdate("n", "b", "SSL", c, null);
+        String text = c + " " + c.sasl() + " " + c.tls() + " " + new ClusterCreate("n", "b", "SSL", c, null)
+                + " " + new ClusterUpdate("n", "b", "SSL", c, null, null);
         assertThat(text).contains("***").doesNotContain("pw-secret").doesNotContain("alice").doesNotContain("ca-secret")
                 .doesNotContain("key-secret").doesNotContain("kp-secret");
     }

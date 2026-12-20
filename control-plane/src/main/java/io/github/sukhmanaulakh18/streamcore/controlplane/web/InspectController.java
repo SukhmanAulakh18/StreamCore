@@ -4,18 +4,24 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Role;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.MinRole;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceContext;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.ConsumerGroupService;
+import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.DlqList;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.EventPage;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.GroupDetail;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.GroupSummary;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.TopicDetail;
+import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.TopicSettings;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.TopicSummary;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.EventService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.TopicService;
+import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.TopicSettingsService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
 
 /** Read-only views of a registered cluster: topics, events and consumer groups. */
 @RestController
@@ -25,8 +31,11 @@ public class InspectController {
     private final TopicService topics;
     private final EventService events;
     private final ConsumerGroupService groups;
+    private final TopicSettingsService settings;
 
-    public InspectController(TopicService topics, EventService events, ConsumerGroupService groups) {
+    public InspectController(TopicService topics, EventService events, ConsumerGroupService groups,
+            TopicSettingsService settings) {
+        this.settings = settings;
         this.topics = topics;
         this.events = events;
         this.groups = groups;
@@ -55,6 +64,19 @@ public class InspectController {
             @RequestParam(required = false) Integer fromEnd, @RequestParam(required = false) Integer limit,
             @RequestParam(required = false) String filter) {
         return events.browse(ctx.id(), clusterId, topic, partition, fromOffset, fromEnd, limit, filter);
+    }
+
+    @MinRole(Role.ADMIN)
+    @PutMapping("/topics/{topic}/settings")
+    public TopicSettings putTopicSettings(
+            WorkspaceContext ctx, @PathVariable String clusterId, @PathVariable String topic, @RequestBody JsonNode body) {
+        return new TopicSettings(settings.put(ctx.id(), clusterId, topic, body));
+    }
+
+    @MinRole(Role.VIEWER)
+    @GetMapping("/dlqs")
+    public DlqList listDlqs(WorkspaceContext ctx, @PathVariable String clusterId) {
+        return new DlqList(settings.dlqs(ctx.id(), clusterId));
     }
 
     @MinRole(Role.VIEWER)

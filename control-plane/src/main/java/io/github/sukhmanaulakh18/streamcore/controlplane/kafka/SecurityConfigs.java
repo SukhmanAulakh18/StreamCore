@@ -9,11 +9,11 @@ import java.util.Map;
  * become client config. Never log the result. {@code ssl.endpoint.identification.algorithm} is left at the client
  * default (https), so hostnames are verified.
  */
-final class SecurityConfigs {
+public final class SecurityConfigs {
 
     private SecurityConfigs() {}
 
-    static Map<String, Object> build(ClusterConnection c) {
+    public static Map<String, Object> build(ClusterConnection c) {
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("security.protocol", c.securityProtocol());
         ClusterCredentials creds = c.credentials();

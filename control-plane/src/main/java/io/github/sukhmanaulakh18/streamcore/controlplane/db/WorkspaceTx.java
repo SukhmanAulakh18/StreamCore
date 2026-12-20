@@ -43,6 +43,17 @@ public class WorkspaceTx {
         return template.execute(status -> work.get());
     }
 
+    /**
+     * Runs {@code work} in a transaction in which {@code replay_jobs} can be read across workspaces (select only; see V4).
+     * Only the replay worker uses this, to find which job to claim or expire; it then works inside that job's workspace.
+     */
+    public <T> T asReplayWorker(Supplier<T> work) {
+        return template.execute(status -> {
+            jdbc.sql("select set_config('streamcore.replay_worker', 'on', true)").query((rs, i) -> 1).single();
+            return work.get();
+        });
+    }
+
     /** Sets the transaction-local workspace setting. Must run inside a transaction. */
     public static void setWorkspace(JdbcClient jdbc, UUID workspaceId) {
         jdbc.sql("select set_config('streamcore.workspace_id', :ws, true)")

@@ -1,22 +1,14 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.inspect;
 
 import java.util.UUID;
-import io.github.sukhmanaulakh18.streamcore.controlplane.config.StreamcoreProperties;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.Event;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.EventPage;
-import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.Header;
-import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.Payload;
-import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.PayloadDecoder.Decoded;
 import io.github.sukhmanaulakh18.streamcore.controlplane.kafka.KafkaModels.PartitionMetadata;
-import io.github.sukhmanaulakh18.streamcore.controlplane.kafka.KafkaModels.RawHeader;
-import io.github.sukhmanaulakh18.streamcore.controlplane.kafka.KafkaModels.RawRecord;
 import io.github.sukhmanaulakh18.streamcore.controlplane.kafka.KafkaModels.ScanResult;
 import io.github.sukhmanaulakh18.streamcore.controlplane.kafka.KafkaModels.TopicMetadata;
 import io.github.sukhmanaulakh18.streamcore.controlplane.web.ApiException;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import org.springframework.stereotype.Service;
 
 /** Read-only event browsing: bounded, redacted, truncated (T-8, T-9). */
@@ -30,11 +22,11 @@ public class EventService {
     static final int MAX_FILTER = 200;
 
     private final SessionRunner runner;
-    private final PayloadDecoder decoder;
+    private final EventMapper mapper;
 
-    public EventService(SessionRunner runner, PayloadDecoder decoder, StreamcoreProperties properties) {
+    public EventService(SessionRunner runner, EventMapper mapper) {
         this.runner = runner;
-        this.decoder = decoder;
+        this.mapper = mapper;
     }
 
     public EventPage browse(
@@ -60,7 +52,7 @@ public class EventService {
             throw ApiException.validation(errors);
         }
         int limit = limitParam == null ? DEFAULT_LIMIT : limitParam;
-        String needle = filter == null || filter.isEmpty() ? null : filter.toLowerCase(Locale.ROOT);
+        String needle = EventMapper.needle(filter);
 
         return runner.run(ws, clusterId, session -> {
             if (!TopicService.TOPIC_NAME.matcher(topic).matches()) {
@@ -88,41 +80,12 @@ public class EventService {
             }
             List<Event> items = new ArrayList<>();
             ScanResult scan = session.scan(topic, partition, from, end, MAX_SCAN, record -> {
-                Event event = toEvent(record, needle);
-                if (event != null) {
-                    items.add(event);
+                if (mapper.matches(record, needle)) {
+                    items.add(mapper.toEvent(record));
                 }
                 return items.size() >= limit;
             });
             return new EventPage(items, partition, start, end, scan.nextOffset(), scan.scanned(), scan.limitReached());
         });
-    }
-
-    /** Returns the event, or null when a filter is set and the redacted key and value do not contain it. */
-    private Event toEvent(RawRecord r, String needle) {
-        boolean search = needle != null;
-        Decoded key = decoder.decode(r.key(), search);
-        Decoded value = decoder.decode(r.value(), search);
-        if (search && !contains(key, needle) && !contains(value, needle)) {
-            return null;
-        }
-        List<Header> headers = new ArrayList<>();
-        for (RawHeader h : r.headers()) {
-            Payload payload;
-            if (decoder.isDenied(h.key())) {
-                payload = decoder.redactedHeader(h.value());
-            } else {
-                Decoded d = decoder.decode(h.value(), false);
-                payload = d == null ? null : d.payload();
-            }
-            headers.add(new Header(h.key(), payload));
-        }
-        return new Event(
-                r.partition(), r.offset(), Instant.ofEpochMilli(Math.max(0, r.timestampMs())).toString(),
-                key == null ? null : key.payload(), value == null ? null : value.payload(), headers);
-    }
-
-    private static boolean contains(Decoded d, String needle) {
-        return d != null && d.searchText() != null && d.searchText().toLowerCase(Locale.ROOT).contains(needle);
     }
 }

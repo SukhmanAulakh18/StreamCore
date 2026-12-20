@@ -52,6 +52,11 @@ public class ApiException extends RuntimeException {
                 new FieldError("bootstrapServers", detail)));
     }
 
+    /** 422: the request is well formed but cannot be done as asked (for example an empty or oversized replay plan). */
+    public static ApiException unprocessable(String detail) {
+        return new ApiException(HttpStatusCode.valueOf(422), "unprocessable", "Unprocessable", detail, List.of());
+    }
+
     public static ApiException unauthorized() {
         return new ApiException(HttpStatus.UNAUTHORIZED, "unauthorized", "Unauthorized",
                 "Authentication is required or the credentials are not valid.", List.of());

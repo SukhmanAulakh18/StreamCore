@@ -23,7 +23,7 @@ class LoginRateLimiterTest {
                 new StreamcoreProperties.Auth(StreamcoreProperties.Auth.Registration.OPEN, true,
                         new StreamcoreProperties.Auth.Session(Duration.ofHours(12), Duration.ofDays(7)),
                         new StreamcoreProperties.Auth.RateLimit(5, Duration.ofMinutes(15), Duration.ofMinutes(15), maxKeys)),
-                null, null, null, null);
+                null, null, null, null, null);
     }
 
     @Test

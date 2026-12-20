@@ -20,13 +20,15 @@ spring_session, spring_session_attributes   -- Spring Session JDBC; state is the
 clusters           (id uuid pk, workspace_id fk, name text not null, bootstrap text not null,
                     security_protocol text not null, credentials_ciphertext bytea, credentials_key_id text, credential_summary jsonb,
                     is_sandbox boolean not null default false, unique (workspace_id, name))
-topic_settings     (cluster_id fk, topic text, json_schema jsonb, redaction_rules jsonb, is_dlq boolean,
-                    pk (cluster_id, topic))          -- StreamCore's own settings; Kafka stays the source of truth for topics
-replay_jobs        (id uuid pk, workspace_id fk, idempotency_key text, source_cluster fk, source_topic text,
-                    partition int, from_offset bigint, to_offset bigint, target_cluster fk, target_topic text,
-                    status text check (status in ('pending','dry_run','running','succeeded','failed','cancelled')),
-                    records_planned bigint, records_done bigint, requested_by fk users, approved_by fk users,
-                    unique (workspace_id, idempotency_key))
+topic_settings     (cluster_id, workspace_id, topic text, dlq boolean null, updated_at,
+                    pk (cluster_id, topic), fk (cluster_id, workspace_id) -> clusters on delete cascade)
+                                                  -- V4, under RLS; dlq null/no row = name convention (ADR-0019)
+replay_jobs        (id uuid pk, workspace_id fk, idempotency_key text, status text check (status in ('planned','approved',
+                    'running','succeeded','failed','cancelled','rejected','expired')), source jsonb, target jsonb, options jsonb,
+                    plan jsonb, source_cluster_id, target_cluster_id, records_done bigint, last_source_offset bigint,
+                    requested_by fk users, approved_by fk users, cancel_requested boolean, lease_owner text, lease_until,
+                    created_at, updated_at, expires_at, error text,
+                    unique (workspace_id, idempotency_key))   -- V4, under RLS; plus a SELECT-only worker policy
 experiments        (id uuid pk, workspace_id fk, name text, kind text, config jsonb not null, invariants jsonb not null)
 experiment_runs    (id uuid pk, experiment_id fk, status text, started_at, finished_at,
                     baseline jsonb, measurements jsonb, invariant_results jsonb, log_uri text)

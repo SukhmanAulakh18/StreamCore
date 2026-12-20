@@ -22,7 +22,7 @@ public class ClusterRepository {
     public record StoredCredentials(byte[] ciphertext, String keyId) {}
 
     private static final String COLUMNS =
-            "id, name, bootstrap_servers, security_protocol, credential_summary::text as credential_summary, created_at, updated_at";
+            "id, name, bootstrap_servers, security_protocol, credential_summary::text as credential_summary, is_sandbox, created_at, updated_at";
 
     private final JdbcClient jdbc;
     private final JsonMapper json;
@@ -32,6 +32,7 @@ public class ClusterRepository {
             rs.getString("bootstrap_servers"),
             rs.getString("security_protocol"),
             summary(rs.getString("credential_summary")),
+            rs.getBoolean("is_sandbox"),
             rs.getObject("created_at", OffsetDateTime.class).toInstant(),
             rs.getObject("updated_at", OffsetDateTime.class).toInstant());
 
@@ -47,9 +48,9 @@ public class ClusterRepository {
     /** Insert; credentials, when given, are already encrypted. */
     public Cluster insert(UUID workspaceId, Cluster c, StoredCredentials creds) {
         return jdbc.sql("insert into clusters (id, workspace_id, name, bootstrap_servers, security_protocol,"
-                        + " credentials_ciphertext, credentials_key_id, credential_summary, created_at, updated_at)"
+                        + " credentials_ciphertext, credentials_key_id, credential_summary, is_sandbox, created_at, updated_at)"
                         + " values (:id, :ws, :name, :bootstrap, :protocol, :ct, :keyId, cast(:summary as jsonb),"
-                        + " :createdAt, :updatedAt) returning " + COLUMNS)
+                        + " :sandbox, :createdAt, :updatedAt) returning " + COLUMNS)
                 .param("id", c.id())
                 .param("ws", workspaceId)
                 .param("name", c.name())
@@ -59,6 +60,7 @@ public class ClusterRepository {
                 .param("keyId", creds == null ? null : creds.keyId(), java.sql.Types.VARCHAR)
                 .param("summary", c.credentialSummary() == null ? null : json.writeValueAsString(c.credentialSummary()),
                         java.sql.Types.VARCHAR)
+                .param("sandbox", c.isSandbox())
                 .param("createdAt", Timestamp.from(c.createdAt()))
                 .param("updatedAt", Timestamp.from(c.updatedAt()))
                 .query(mapper).single();
@@ -126,14 +128,16 @@ public class ClusterRepository {
     }
 
     public Optional<Cluster> update(
-            UUID workspaceId, UUID id, String name, String bootstrapServers, String securityProtocol, Instant now) {
+            UUID workspaceId, UUID id, String name, String bootstrapServers, String securityProtocol, Boolean sandbox, Instant now) {
         return jdbc.sql("update clusters set name = coalesce(:name, name),"
                         + " bootstrap_servers = coalesce(:bootstrap, bootstrap_servers),"
-                        + " security_protocol = coalesce(:protocol, security_protocol), updated_at = :now"
+                        + " security_protocol = coalesce(:protocol, security_protocol),"
+                        + " is_sandbox = coalesce(:sandbox, is_sandbox), updated_at = :now"
                         + " where workspace_id = :ws and id = :id returning " + COLUMNS)
                 .param("name", name)
                 .param("bootstrap", bootstrapServers)
                 .param("protocol", securityProtocol)
+                .param("sandbox", sandbox, java.sql.Types.BOOLEAN)
                 .param("now", Timestamp.from(now))
                 .param("ws", workspaceId)
                 .param("id", id)
