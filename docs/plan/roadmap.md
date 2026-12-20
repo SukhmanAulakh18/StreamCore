@@ -52,8 +52,9 @@ Spring Boot control plane, PostgreSQL with Flyway, a React console served by the
 Registration and login, workspaces, roles, API keys (hashed, scoped, rotatable), credential encryption, audit log, SSRF guard, tenant isolation test suite. **Gate:** threat-model items T-1 to T-7 and T-13 verified by tests.
 - **Status:** done on 2026-12-19. Each gate item has a named test in the threat model's "Verified by" column, and CI passed on the final Phase 4 commit (run 50510128805), including the Playwright gate for sign-in, API keys, invites, CSRF and audit. Known gap: T-2 has no DNS-rebinding test yet (addresses are not re-checked at connect time).
 
-## Phase 5: Reliability lab, replay, DLQ 🟡
+## Phase 5: Reliability lab, replay, DLQ ✅
 Synthetic event generator; experiments (duplicate, delay, reorder across partitions, invalid schema, slow consumer, consumer crash, dependency failure through Toxiproxy, burst, saturation). Each has a configuration, a baseline, invariants, limits, logs, measurements, a report and cleanup. DLQ view; replay with dry run, sandbox default, approval and audit. UI and CLI. **Gate:** each experiment catches a seeded bug in the sample consumer.
+- **Status:** done on 2026-12-20. `LabGateTest` runs each of the nine experiments with its seeded bug on (the mapped invariant must fail) and with no bugs (every invariant must pass); it passed in CI on a fresh runner, together with the replay, DLQ and lab API tests and the Playwright gate (CI run 50666989413). Limits that remain: the in-process crash is a thread-level kill (the consumer still leaves its group), `dependency_failure` shows lost records rather than an indefinitely stuck consumer, several experiments share a bug (nine experiments, seven bugs), and replay to SASL/TLS clusters and ranges near one million records were not exercised. See docs/lab/README.md and docs/control-plane/README.md.
 
 → **v0.1 public release** = Phases 0–5 + rule-based diagnostics (from Phase 8).
 

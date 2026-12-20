@@ -9,7 +9,7 @@ StreamCore is an experimental Java streaming engine for learning how brokers wor
 ![Java](https://img.shields.io/badge/Java-21-orange.svg)
 ![Status](https://img.shields.io/badge/status-experimental-yellow.svg)
 
-> **Status.** Phases 0 to 4 are complete: design, the single-node durable log, partitions with consumer offsets, group commit with backpressure, a TCP server with a wire protocol, and a local console with read-only Kafka inspection that runs with `docker compose up`, plus accounts, workspaces, roles, API keys, encrypted cluster credentials and a hash-chained audit log. The engine is experimental. Phase 5 (reliability lab, replay, dead letter queues) is in progress; everything after it is planned.
+> **Status.** Phases 0 to 5 are complete: design, the single-node durable log, partitions with consumer offsets, group commit with backpressure, a TCP server with a wire protocol, and a local console with read-only Kafka inspection that runs with `docker compose up`, plus accounts, workspaces, roles, API keys, encrypted cluster credentials and a hash-chained audit log, and a reliability lab with replay and dead letter queues: nine experiments against a sample consumer with seeded bugs, and approved, audited replay jobs that target sandbox clusters by default. The engine is experimental. Everything after Phase 5 is planned.
 > The engine is experimental. It is not production-ready and it is not Kafka-compatible.
 
 ## Why StreamCore
@@ -199,7 +199,7 @@ A phase is done only when its software works end to end, its tests pass in CI an
 | 2 | Concurrency, partitions, networking | ✅ |
 | 3 | Local console and read-only Kafka inspection | ✅ |
 | 4 | Accounts, workspaces, security baseline | ✅ |
-| 5 | Reliability lab, replay, dead letter queue | 🟡 |
+| 5 | Reliability lab, replay, dead letter queue | ✅ |
 | 6 | Benchmarks, profiling, measured optimisation | ⬜ |
 | 7 | Experimental replication | ⬜ |
 | 8 | Diagnostics (rules first, optional LLM later) | ⬜ |
@@ -214,9 +214,11 @@ The v0.1 public release is Phases 0 to 5 plus rule-based diagnostics. Details an
 control-plane/               Phase 3: Spring Boot API, Flyway migrations, Kafka inspection (Dockerfile builds it with the console)
 console/                     Phase 3: React + Vite web console
 demo-producer/               Phase 3: demo workload for the Compose stack
+lab/                         Phase 5: reliability lab library and the streamcore-lab CLI
+lab-sample/                  Phase 5: sample order processor with seeded bugs (the lab's system under test)
 e2e/                         Playwright gate test (Phases 3 and 4)
 scripts/                     gate.sh
-docker-compose.yml           local stack: Kafka, PostgreSQL, control plane, demo producer
+docker-compose.yml           local stack: Kafka, PostgreSQL, control plane, demo producer (Toxiproxy in the lab profile)
 engine/                      Phases 1 and 2: durable log, broker, wire protocol, server
   src/main/java/.../engine/
     log/                     Log, LogConfig, FlushPolicy, Record, RecordFormat, Segment, exceptions

@@ -4,7 +4,7 @@ Instructions for any coding agent or contributor working on StreamCore.
 
 ## Project layout
 
-Today `engine/`, `control-plane/` and `demo-producer/` (Gradle modules, Java 21), `console/` (React + Vite, Node 24) and `e2e/` (Playwright) exist, plus `docker-compose.yml`. Other modules are created only when their roadmap phase starts (see `docs/plan/roadmap.md`). The target components, from `docs/architecture/ARCHITECTURE.md`, are: engine, Connect, control plane (Spring Boot), web console (React + Vite, ADR-0015), Lab runner, diagnostics, CLI, and observability/deploy assets.
+Today `engine/`, `control-plane/`, `demo-producer/`, `lab/` and `lab-sample/` (Gradle modules, Java 21), `console/` (React + Vite, Node 24) and `e2e/` (Playwright) exist, plus `docker-compose.yml`. Other modules are created only when their roadmap phase starts (see `docs/plan/roadmap.md`). The target components, from `docs/architecture/ARCHITECTURE.md`, are: engine, Connect, control plane (Spring Boot), web console (React + Vite, ADR-0015), Lab runner, diagnostics, CLI, and observability/deploy assets.
 
 ## Commands
 
@@ -12,6 +12,7 @@ Today `engine/`, `control-plane/` and `demo-producer/` (Gradle modules, Java 21)
 - Single test: `./gradlew :engine:test --tests '*Name*'`
 - Control plane tests: `./gradlew :control-plane:test` (needs Docker for Testcontainers)
 - Run the demo: `./gradlew :engine:run --args="/tmp/streamcore-demo 10000"`
+- Lab gate (needs Docker): `./gradlew :lab:test --tests '*LabGateTest*'`; lab CLI: see `docs/lab/README.md`
 
 ## Conventions
 
