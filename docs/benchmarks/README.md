@@ -53,6 +53,36 @@ scripts/bench-env.sh /tmp   # JSON: CPU, cores, memory, OS, kernel, java -versio
 
 Proxy host and port values in JVM options are replaced by `<set>`.
 
+## Load generator
+
+`loadgen/` is an open-loop load generator that talks to a running engine server over the real wire protocol, to measure latency under a fixed offered load (the JMH suites above measure the in-process log, not the server).
+
+**Coordinated omission** is what happens when a load generator waits for each response before sending the next request: when the server stalls, the generator quietly stops sending, so the requests that *would* have been issued during the stall are never measured and the percentiles look far better than any client would experience. This tool avoids it by fixing the *intended* start time of every request in advance (a per-connection schedule of `rate / connections` requests per second), sending late requests back to back, and measuring latency from the intended start, not from when the request was actually sent.
+
+Each connection has its own platform thread (the client is synchronous, so the thread blocks on the round trip; platform threads give the most precise timed parking, virtual threads would add scheduler jitter to the timestamps). Warm-up requests are not recorded. Latencies of failed requests are never mixed into the latency histograms; errors and `OVERLOADED` rejections are counted separately. If the achieved rate (requests completed during the measured window per second) is below 95% of the target, the run is marked `saturated`; requests that could not be sent within 10 s after the window ends are counted as `dropped`.
+
+```bash
+# server as a separate process (the engine's ServerMain always uses EVERY_APPEND; LoadGenServer takes a flush policy)
+./gradlew :loadgen:installDist
+java -cp 'loadgen/build/install/loadgen/lib/*' io.github.sukhmanaulakh18.streamcore.loadgen.LoadGenServer \
+  --data-dir /tmp/lg-data --port 7171 --flush-policy OS_PAGE_CACHE &
+
+# load: 60 s measured after 10 s warm-up, 4 connections, 1 KiB records, 5000 req/s in total
+./gradlew :loadgen:run --args="--port 7171 --topic t --create-topic --workload produce --rate 5000 \
+  --connections 4 --record-bytes 1024 --duration 60s --warmup 10s --out /tmp/lg-out"
+
+# convenience / CI smoke: the server runs inside the load generator JVM (shares CPU, heap and GC; not for publishing)
+./gradlew :loadgen:smoke
+```
+
+Options: `--host --port --topic --partitions --workload produce|fetch|mixed --rate --connections --record-bytes --batch --duration --warmup --out [--create-topic] [--prefill N] [--embedded-server <dir> --flush-policy ...]`. `--rate` is the total over all connections. `mixed` alternates produce and fetch per connection; `fetch` with `--create-topic` first prefills 10,000 records per partition (`--prefill` overrides), then tails each partition and starts over at offset 0 when it reaches the end.
+
+Output in `--out`: `summary.json` (config, `scripts/bench-env.sh` output or a note that it was unavailable, p50/p90/p99/p99.9/p99.99/max in **microseconds** for both histograms, counts, errors, rejections, achieved rate, `saturated`), and `latency-corrected.hlog` / `latency-uncorrected.hlog` (HdrHistogram interval logs, one interval per second, values in microseconds, 3 significant digits, highest trackable 60 s).
+
+How to read them: **corrected** = completion minus *intended* start; this is what a client with that arrival pattern experiences, including time spent waiting behind a slow request. **uncorrected** = completion minus *actual* send; this is the service time of the request alone and is what a closed-loop tool would report. At a rate the server sustains, the two are close. When they diverge (corrected much larger), the system was not keeping up, and the uncorrected numbers hide it. Report the corrected ones.
+
+Plot or summarise the `.hlog` files with the HdrHistogram tools: `HistogramLogProcessor` (in the HdrHistogram jar) turns a log into percentile-distribution `.hgrm` files, which [HdrHistogram's plotter](https://hdrhistogram.github.io/HdrHistogram/plotFiles.html) draws. The load generator itself is CPU-hungry and, run on the same machine as the server, competes with it; see the limitations in each result file.
+
 ## Profiling
 
 JFR is used for every published profile (no kernel privileges needed). With JMH 1.37:
@@ -75,4 +105,4 @@ A change made for speed lands only with (1) a profile that shows the hotspot, (2
 
 ## CI
 
-CI runs `./gradlew :bench:jmh -Pbench.smoke` after the build to prove every suite runs. Shared runners are noisy, so CI numbers are never published.
+CI runs `./gradlew :bench:jmh -Pbench.smoke` and `./gradlew :loadgen:smoke` after the build to prove every suite and the load generator run. Shared runners are noisy, so CI numbers are never published.

@@ -216,6 +216,8 @@ console/                     Phase 3: React + Vite web console
 demo-producer/               Phase 3: demo workload for the Compose stack
 lab/                         Phase 5: reliability lab library and the streamcore-lab CLI
 lab-sample/                  Phase 5: sample order processor with seeded bugs (the lab's system under test)
+bench/                       Phase 6: JMH microbenchmarks (results in docs/benchmarks/)
+loadgen/                     Phase 6: open-loop load generator with HdrHistogram
 e2e/                         Playwright gate test (Phases 3 and 4)
 scripts/                     gate.sh
 docker-compose.yml           local stack: Kafka, PostgreSQL, control plane, demo producer (Toxiproxy in the lab profile)

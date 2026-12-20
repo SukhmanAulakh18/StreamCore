@@ -1,0 +1,67 @@
+{
+  "config": {
+    "host": "127.0.0.1",
+    "port": 7171,
+    "topic": "run30000",
+    "partitions": 1,
+    "workload": "produce",
+    "targetRatePerSecond": 30000.000,
+    "connections": 4,
+    "recordBytes": 1024,
+    "batch": 1,
+    "durationSeconds": 60.000,
+    "warmupSeconds": 10.000,
+    "createTopic": true,
+    "prefillRecordsPerPartition": 0,
+    "server": "external process at 127.0.0.1:7171",
+    "flushPolicy": "not known to the client (set on the server)"
+  },
+  "environment": {
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "cores": 4,
+    "memoryKiB": 16473124,
+    "virtualization": "docker",
+    "os": "Ubuntu 24.04.5 LTS",
+    "kernel": "6.18.44-fc-v3140",
+    "java": "openjdk version \"21.0.13.1\" 2026-11-17;OpenJDK Runtime Environment (build 21.0.13.1+2-1-24.04.1-Ubuntu);OpenJDK 64-Bit Server VM (build 21.0.13.1+2-1-24.04.1-Ubuntu, mixed mode, sharing)",
+    "JAVA_TOOL_OPTIONS": "-Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=<set> -Dhttps.proxyPort=<set> -Dhttp.nonProxyHosts=<set> -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=",
+    "_JAVA_OPTIONS": "-XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock",
+    "benchmarkDir": "docs/benchmarks/results/loadgen-2026-12-20/produce-30000",
+    "filesystemType": "ext4",
+    "device": "/dev/vda",
+    "mountOptions": "rw,relatime,discard,nobarrier,no_prefetch_block_bitmaps,resv_strict,resuid=65534,resgid=65534",
+    "gitCommit": "1b67af047ecb1c176afd4018952e1bc51d915326",
+    "workingTreeDirty": true,
+    "date": "2026-12-20T20:39:15Z"
+  },
+  "latencyUnit": "microseconds",
+  "latencyCorrected": {
+    "count": 1800005,
+    "p50": 1882111,
+    "p90": 2293759,
+    "p99": 2539519,
+    "p99.9": 2578431,
+    "p99.99": 2582527,
+    "max": 2582527
+  },
+  "latencyUncorrected": {
+    "count": 1800005,
+    "p50": 126,
+    "p90": 197,
+    "p99": 292,
+    "p99.9": 868,
+    "p99.99": 3125,
+    "max": 42079
+  },
+  "counts": {
+    "successes": 1800005,
+    "errors": 0,
+    "rejections": 0,
+    "dropped": 0,
+    "completedInWindow": 1752767
+  },
+  "firstError": null,
+  "targetRatePerSecond": 30000.000,
+  "achievedRatePerSecond": 29212.783,
+  "saturated": false
+}

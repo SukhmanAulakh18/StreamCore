@@ -10,6 +10,7 @@ testcontainers = "2.0.5"
 bouncycastle = "1.87"
 jmh = "1.37"
 jmh-plugin = "0.7.4"
+hdrhistogram = "2.2.2"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
@@ -41,6 +42,7 @@ testcontainers-kafka = { module = "org.testcontainers:testcontainers-kafka" }
 testcontainers-junit = { module = "org.testcontainers:testcontainers-junit-jupiter" }
 jmh-core = { module = "org.openjdk.jmh:jmh-core", version.ref = "jmh" }
 jmh-annprocess = { module = "org.openjdk.jmh:jmh-generator-annprocess", version.ref = "jmh" }
+hdrhistogram = { module = "org.hdrhistogram:HdrHistogram", version.ref = "hdrhistogram" }
 # Version managed by the Spring Boot BOM (3.1.9 for Boot 4.2.1), as for the control plane.
 jackson-databind = { module = "tools.jackson.core:jackson-databind" }
 
