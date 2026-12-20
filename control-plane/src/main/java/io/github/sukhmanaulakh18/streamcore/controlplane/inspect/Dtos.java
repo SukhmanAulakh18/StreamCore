@@ -21,7 +21,8 @@ public final class Dtos {
             int partition, Integer leader, List<Integer> replicas, List<Integer> inSyncReplicas,
             long startOffset, long endOffset) {}
 
-    public record TopicDetail(String name, boolean internal, List<PartitionInfo> partitions, Map<String, String> configs) {}
+    public record TopicDetail(
+            String name, boolean internal, String dlq, List<PartitionInfo> partitions, Map<String, String> configs) {}
 
     public record Payload(String encoding, String text, long sizeBytes, boolean truncated, boolean redacted) {}
 

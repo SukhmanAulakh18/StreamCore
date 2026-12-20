@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { useCan, useWs } from "@/lib/workspace";
 import { api } from "@/api/client";
+import type { DlqSource } from "@/api/types";
 import { EventBrowser } from "@/components/EventBrowser";
 import { FormError } from "@/components/form";
 import { ErrorState, Loading } from "@/components/states";
@@ -10,26 +11,21 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { fmtInt } from "@/lib/utils";
 
-/** DLQ state is not on TopicDetail; read it from the topic list, filtered to this name. */
-function DlqStatus({ ws, clusterId, topic }: { ws: string; clusterId: string; topic: string }) {
+/** DLQ state comes from TopicDetail.dlq (contract 0.5.1). */
+function DlqStatus({ ws, clusterId, topic, dlq }: { ws: string; clusterId: string; topic: string; dlq: DlqSource }) {
   const admin = useCan("admin");
   const qc = useQueryClient();
-  const q = useQuery({
-    queryKey: ["topic-dlq", ws, clusterId, topic],
-    queryFn: ({ signal }) => api.listTopics(ws, clusterId, { q: topic, includeInternal: true, limit: 200 }, signal),
-  });
   const set = useMutation({
     mutationFn: (dlq: boolean | null) => api.putTopicSettings(ws, clusterId, topic, { dlq }),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["topic-dlq", ws, clusterId, topic] });
+      await qc.invalidateQueries({ queryKey: ["topic", ws, clusterId, topic] });
       await qc.invalidateQueries({ queryKey: ["topics"] });
       await qc.invalidateQueries({ queryKey: ["dlqs"] });
     },
   });
-  const dlq = q.data?.items.find((t) => t.name === topic)?.dlq;
   return (
     <>
-      {dlq && dlq !== "no" ? <Badge tone="danger">DLQ ({dlq === "marked" ? "marked" : "by name"})</Badge> : null}
+      {dlq !== "no" ? <Badge tone="danger">DLQ ({dlq === "marked" ? "marked" : "by name"})</Badge> : null}
       {admin ? (
         <div className="basis-full">
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Dead letter queue setting">
@@ -69,7 +65,7 @@ export function TopicPage() {
       <div className="mt-1 mb-4 flex flex-wrap items-baseline gap-3">
         <h2 className="font-mono text-lg font-semibold break-all">{t.name}</h2>
         {t.internal ? <Badge>internal</Badge> : null}
-        <DlqStatus ws={ws} clusterId={clusterId} topic={t.name} />
+        <DlqStatus ws={ws} clusterId={clusterId} topic={t.name} dlq={t.dlq} />
       </div>
 
       <h3 className="mb-2 text-sm font-semibold">

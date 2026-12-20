@@ -72,8 +72,7 @@ describe("DLQs", () => {
 
   const topicApi = (dlq: TopicSummary["dlq"]) =>
     mockApi({
-      "GET /api/v1/workspaces/local/clusters/c1/topics/orders.dlq": json({ name: "orders.dlq", internal: false, partitions: [], configs: {} }),
-      "GET /api/v1/workspaces/local/clusters/c1/topics": json({ items: [topic("orders.dlq", dlq)], nextCursor: null }),
+      "GET /api/v1/workspaces/local/clusters/c1/topics/orders.dlq": json({ name: "orders.dlq", internal: false, dlq, partitions: [], configs: {} }),
       "PUT /api/v1/workspaces/local/clusters/c1/topics/orders.dlq/settings": (_u, init) => json(body(init)),
     });
   const show = (role: "admin" | "operator") =>

@@ -73,7 +73,9 @@ public class TopicService {
                     .map(p -> new PartitionInfo(
                             p.partition(), p.leader(), p.replicas(), p.inSyncReplicas(), p.startOffset(), p.endOffset()))
                     .toList();
-            return new TopicDetail(t.name(), t.internal(), partitions, session.topicConfigs(topic));
+            Map<String, Boolean> marks = tx.inWorkspace(ws, () -> settings.marks(ws, UUID.fromString(clusterId)));
+            return new TopicDetail(t.name(), t.internal(), DlqRules.status(t.name(), marks.get(t.name())), partitions,
+                    session.topicConfigs(topic));
         });
     }
 }

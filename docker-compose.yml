@@ -84,6 +84,13 @@ services:
       STREAMCORE_SEEDCLUSTERS_0_NAME: local-compose
       STREAMCORE_SEEDCLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
       STREAMCORE_SEEDCLUSTERS_0_SANDBOX: "true"
+      # Reliability lab (docs/lab/README.md, "running from the console"). The lab runs inside this container, so the
+      # Toxiproxy container reaches the lab's pricing service through this service's name, and the lab's sample consumer
+      # reaches the proxy through Toxiproxy's. Without `docker compose --profile lab up -d toxiproxy` the host below does
+      # not resolve and dependency_failure answers 422; every other experiment is unaffected.
+      STREAMCORE_LAB_TOXIPROXY_URL: http://toxiproxy:8474
+      STREAMCORE_LAB_TOXIPROXY_CLIENT_HOST: toxiproxy
+      STREAMCORE_LAB_TOXIPROXY_UPSTREAM_HOST: app
     ports:
       # Loopback only. Put TLS in front of it (and keep STREAMCORE_AUTH_SECURE_COOKIE at its default, true) before exposing it.
       - "127.0.0.1:8080:8080"

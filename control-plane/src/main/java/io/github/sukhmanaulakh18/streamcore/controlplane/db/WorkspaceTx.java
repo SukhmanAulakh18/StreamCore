@@ -55,6 +55,14 @@ public class WorkspaceTx {
     }
 
     /** Sets the transaction-local workspace setting. Must run inside a transaction. */
+    /** The lab's startup recovery: lets it select the runs a previous process left running, in every workspace. */
+    public <T> T asLabRecovery(Supplier<T> work) {
+        return template.execute(status -> {
+            jdbc.sql("select set_config('streamcore.lab_recovery', 'on', true)").query((rs, i) -> 1).single();
+            return work.get();
+        });
+    }
+
     public static void setWorkspace(JdbcClient jdbc, UUID workspaceId) {
         jdbc.sql("select set_config('streamcore.workspace_id', :ws, true)")
                 .param("ws", workspaceId.toString()).query((rs, i) -> 1).single();

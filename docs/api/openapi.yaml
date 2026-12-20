@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: StreamCore control plane API
-  version: 0.5.0
+  version: 0.5.1
   summary: Accounts, workspaces, Kafka inspection, replay and the reliability lab.
   description: |
     Phase 4 contract. Every `/api/v1` operation needs a console session cookie or an API key,
@@ -18,6 +18,9 @@ info:
     - Lists use cursor pagination: `?limit=` (1–200, default 50) and `?cursor=` (opaque);
       responses are `{items, nextCursor}`, with `nextCursor: null` on the last page.
     - Timestamps are RFC 3339 strings in UTC.
+
+    0.5.1: `TopicDetail` gains `dlq` (same values as `TopicSummary.dlq`); `LabRun` gains the optional
+    `progress` (last progress line of a running run) and `error` (why a run ended as `error`).
   license:
     name: Apache-2.0
     identifier: Apache-2.0
@@ -1431,10 +1434,14 @@ components:
         endOffset: { type: integer, format: int64 }
     TopicDetail:
       type: object
-      required: [name, internal, partitions, configs]
+      required: [name, internal, dlq, partitions, configs]
       properties:
         name: { type: string }
         internal: { type: boolean }
+        dlq:
+          type: string
+          enum: [marked, convention, "no"]
+          description: 'Whether StreamCore treats it as a DLQ: marked by an admin, matched by name convention, or not.'
         partitions: { type: array, items: { $ref: "#/components/schemas/PartitionInfo" } }
         configs:
           type: object
@@ -1872,6 +1879,8 @@ components:
         startedAt: { type: string, format: date-time }
         finishedAt: { type: [string, "null"], format: date-time }
         report: { oneOf: [{ $ref: "#/components/schemas/LabReport" }, { type: "null" }] }
+        progress: { type: [string, "null"], description: 'The last progress line of a run that is still running.' }
+        error: { type: [string, "null"], description: 'Why the run ended as error (for example "control plane restarted").' }
     LabRunPage:
       type: object
       required: [items, nextCursor]

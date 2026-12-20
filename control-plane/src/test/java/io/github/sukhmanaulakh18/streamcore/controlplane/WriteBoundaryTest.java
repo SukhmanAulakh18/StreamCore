@@ -54,6 +54,44 @@ class WriteBoundaryTest {
         assertThat(adminWrites).isEmpty();
     }
 
+    /**
+     * ADR-0020: the control plane's lab package reaches Kafka writes (the library creates and deletes topics and
+     * produces records) only through {@code LabGateway}, whose single {@code target} method refuses a non-sandbox
+     * cluster before it builds the connection. The 422 itself is tested in {@code LabApiTest}.
+     */
+    @Test
+    void theLabLibraryIsReachedOnlyThroughTheGatewayAndOnlyForSandboxClusters() throws IOException {
+        Path root = Path.of(System.getProperty("user.dir"), "src/main/java");
+        List<String> libraryUsers = new ArrayList<>();
+        List<String> kafkaInLabPackage = new ArrayList<>();
+        try (Stream<Path> files = Files.walk(root)) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
+                String src = Files.readString(file);
+                boolean inLab = root.relativize(file).toString().contains("/controlplane/lab/");
+                if (src.matches("(?s).*\\b(LabRunner|LabCleanup)\\b.*")) {
+                    libraryUsers.add(file.getFileName().toString());
+                }
+                if (inLab && src.contains("org.apache.kafka")) {
+                    kafkaInLabPackage.add(file.getFileName().toString());
+                }
+            }
+        }
+        assertThat(libraryUsers).as("only the gateway names the lab runner or its cleanup").containsExactly("LabGateway.java");
+        assertThat(kafkaInLabPackage).as("the lab package has no Kafka client of its own").isEmpty();
+
+        String gateway = Files.readString(root.resolve(
+                "io/github/sukhmanaulakh18/streamcore/controlplane/lab/LabGateway.java"));
+        int target = gateway.indexOf("private Target target(");
+        assertThat(target).isPositive();
+        String body = gateway.substring(target);
+        assertThat(body.indexOf("requireSandbox(")).as("target() checks the sandbox first").isPositive()
+                .isLessThan(body.indexOf("clusters.connection("));
+        assertThat(gateway).contains("!cluster.isSandbox()");
+        // Both library calls take the target from that method and from nowhere else.
+        assertThat(gateway).contains("LabRunner.run(request, target(workspaceId, clusterId)")
+                .contains("LabCleanup.cleanup(target(workspaceId, clusterId)");
+    }
+
     @Test
     void theScannerFindsAProducerInAnUnexpectedPlace() {
         assertThat(PRODUCER.matcher("new org.apache.kafka.clients.producer.KafkaProducer<>(p)").find()).isTrue();

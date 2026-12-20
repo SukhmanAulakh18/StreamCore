@@ -1,4 +1,4 @@
-// Hand-written mirror of docs/api/openapi.yaml (version 0.5.0). Keep in sync with the contract.
+// Hand-written mirror of docs/api/openapi.yaml (version 0.5.1). Keep in sync with the contract.
 // int64 values (offsets, lag, sizes) arrive as JSON numbers and are treated as `number`.
 
 export interface ProblemField {
@@ -98,6 +98,7 @@ export interface PartitionInfo {
 export interface TopicDetail {
   name: string;
   internal: boolean;
+  dlq: DlqSource;
   partitions: PartitionInfo[];
   configs: Record<string, string>;
 }

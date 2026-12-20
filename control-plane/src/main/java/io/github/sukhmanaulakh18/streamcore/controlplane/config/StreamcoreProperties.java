@@ -17,7 +17,8 @@ public record StreamcoreProperties(
         String keyring,
         String keyringFile,
         @DefaultValue Crypto crypto,
-        @DefaultValue Replay replay) {
+        @DefaultValue Replay replay,
+        @DefaultValue Lab lab) {
 
     /**
      * {@code devKey} generates an in-memory key (local development only, never a default). {@code rewrap} re-wraps
@@ -92,6 +93,27 @@ public record StreamcoreProperties(
             @DefaultValue("5000000") long planMaxScanned,
             @DefaultValue("1m") Duration sweepInterval,
             @DefaultValue("24h") Duration approvalWindow) {}
+
+    /**
+     * Reliability lab (ADR-0020). {@code effects*} are optional: unset, the lab uses the control plane's own database
+     * in the {@code lab_effects} schema. {@code toxiproxy*} describe how the lab reaches Toxiproxy and how Toxiproxy
+     * and the sample consumer reach each other; {@code toxiproxyUrl} unset means {@code dependency_failure} is unavailable.
+     */
+    public record Lab(
+            @DefaultValue("1") int maxConcurrentRuns,
+            String toxiproxyUrl,
+            @DefaultValue("8666") int toxiproxyListenPort,
+            @DefaultValue("127.0.0.1") String toxiproxyClientHost,
+            @DefaultValue("0") int toxiproxyClientPort,
+            @DefaultValue("host.docker.internal") String toxiproxyUpstreamHost,
+            String effectsJdbcUrl,
+            String effectsJdbcUser,
+            String effectsJdbcPassword) {
+        @Override
+        public String toString() {
+            return "Lab[***]";
+        }
+    }
 
     public record Stream(
             @DefaultValue("16") int maxStreams,

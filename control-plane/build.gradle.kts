@@ -10,6 +10,7 @@ java {
 repositories { mavenCentral() }
 
 dependencies {
+    implementation(project(":lab"))
     // Versions come from the Spring Boot BOM, used as a Gradle platform (no dependency-management plugin).
     // Flyway, Kafka, PostgreSQL and Testcontainers are pinned explicitly in libs.versions.toml.
     implementation(platform(libs.spring.boot.bom))

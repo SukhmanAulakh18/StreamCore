@@ -27,6 +27,22 @@ class DlqApiTest extends IntegrationTestBase {
     }
 
     @Test
+    void topicDetailCarriesTheSameDlqStateAsTheList() {
+        String p = "td" + UUID.randomUUID().toString().substring(0, 6);
+        String byName = p + "-orders.dlq";
+        String plain = p + "-orders";
+        KafkaFixture.createTopic(byName, 1);
+        KafkaFixture.createTopic(plain, 1);
+        String cluster = registerKafka();
+        assertThat(get(clusterPath(cluster) + "/topics/" + byName).json().get("dlq").asString()).isEqualTo("convention");
+        assertThat(get(clusterPath(cluster) + "/topics/" + plain).json().get("dlq").asString()).isEqualTo("no");
+        assertThat(localOwner().send("PUT", clusterPath(cluster) + "/topics/" + plain + "/settings", "{\"dlq\":true}").status())
+                .isEqualTo(200);
+        assertThat(get(clusterPath(cluster) + "/topics/" + plain).json().get("dlq").asString()).isEqualTo("marked");
+        assertThat(dlqByName(cluster, p)).containsEntry(plain, "marked");
+    }
+
+    @Test
     void theNameConventionIsExactlyTheFourListedSuffixesAndIsCaseSensitive() {
         String p = "dq" + UUID.randomUUID().toString().substring(0, 6);
         Map<String, String> expected = new LinkedHashMap<>();
