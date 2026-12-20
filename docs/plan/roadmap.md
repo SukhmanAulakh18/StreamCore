@@ -58,7 +58,7 @@ Synthetic event generator; experiments (duplicate, delay, reorder across partiti
 
 → **v0.1 public release** = Phases 0–5 + rule-based diagnostics (from Phase 8).
 
-## Phase 6: Benchmarks, profiling, measured optimisation ⬜
+## Phase 6: Benchmarks, profiling, measured optimisation 🟡
 JMH suites (FileChannel vs mmap, batch sizes, buffer reuse, index vs scan); an end-to-end load generator that avoids coordinated omission (HdrHistogram); JFR and async-profiler reports; a published environment for every result. Optimise only what profiles show.
 
 ## Phase 7: Experimental replication ⬜
