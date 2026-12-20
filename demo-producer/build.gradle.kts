@@ -32,3 +32,12 @@ tasks.test {
     useJUnitPlatform()
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
+
+// Downloads every external dependency without compiling anything, so the Docker build can cache them in a layer
+// of their own and then build offline (see the Dockerfile). Project dependencies are skipped: they are built from source.
+tasks.register("resolveDependencies") {
+    val external = listOf(configurations.compileClasspath, configurations.runtimeClasspath).map { cfg ->
+        cfg.get().incoming.artifactView { componentFilter { it is org.gradle.api.artifacts.component.ModuleComponentIdentifier } }.files
+    }
+    doLast { external.forEach { it.files } }
+}

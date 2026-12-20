@@ -58,6 +58,7 @@ services:
       retries: 10
 
   app:
+    image: streamcore/control-plane:local
     build:
       context: .
       dockerfile: control-plane/Dockerfile
@@ -101,6 +102,7 @@ services:
         condition: service_healthy
 
   demo-producer:
+    image: streamcore/demo-producer:local
     build:
       context: .
       dockerfile: demo-producer/Dockerfile

@@ -7,8 +7,10 @@ COPY gradle/libs.versions.toml gradle/
 COPY engine/build.gradle.kts engine/
 COPY control-plane/build.gradle.kts control-plane/
 COPY demo-producer/build.gradle.kts demo-producer/
+# Dependencies first, in their own layer (see control-plane/Dockerfile).
+RUN gradle :demo-producer:resolveDependencies --no-daemon
 COPY demo-producer/src demo-producer/src
-RUN gradle :demo-producer:installDist --no-daemon
+RUN gradle :demo-producer:installDist --offline --no-daemon
 
 FROM eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70
 RUN adduser -D -u 10001 streamcore

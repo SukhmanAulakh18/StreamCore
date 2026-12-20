@@ -63,8 +63,23 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: e2e/package-lock.json
+      # Build the two images with BuildKit and keep their layers in the GitHub Actions cache between runs, so the
+      # Gradle dependency layer is reused and a fresh runner does not download everything from Maven Central again.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build images
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        with:
+          source: .
+          files: docker-compose.yml
+          targets: app,demo-producer
+          load: true
+          set: |
+            app.cache-from=type=gha,scope=app
+            app.cache-to=type=gha,scope=app,mode=max
+            demo-producer.cache-from=type=gha,scope=demo-producer
+            demo-producer.cache-to=type=gha,scope=demo-producer,mode=max
       - name: Start the stack
-        run: docker compose up -d --build --wait
+        run: docker compose up -d --wait --no-build
       - name: Install Playwright Chromium
         working-directory: e2e
         run: |

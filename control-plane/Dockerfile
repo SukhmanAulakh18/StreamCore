@@ -17,12 +17,15 @@ COPY control-plane/build.gradle.kts control-plane/
 COPY demo-producer/build.gradle.kts demo-producer/
 COPY lab/build.gradle.kts lab/
 COPY lab-sample/build.gradle.kts lab-sample/
+# Dependencies first, in their own layer: it is rebuilt only when a build file changes, and CI caches it between
+# runs, so a source change does not download anything from Maven Central again.
+RUN gradle :control-plane:resolveDependencies --no-daemon
 # The control plane embeds the lab library (and its sample consumer) to run experiments.
 COPY lab/src/main lab/src/main
 COPY lab-sample/src/main lab-sample/src/main
 COPY control-plane/src control-plane/src
 COPY --from=console /console/dist /console/dist
-RUN gradle :control-plane:bootJar -PconsoleDist=/console/dist --no-daemon
+RUN gradle :control-plane:bootJar -PconsoleDist=/console/dist --offline --no-daemon
 
 FROM eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70
 RUN adduser -D -u 10001 streamcore
