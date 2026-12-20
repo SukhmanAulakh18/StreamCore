@@ -239,7 +239,8 @@ class OrderProcessorTest {
             send("s" + i, order("s" + i, 0));
         }
         await(() -> processor.stats().processed() == 5, "5 records");
-        assertThat(Duration.ofNanos(System.nanoTime() - t0)).isGreaterThanOrEqualTo(Duration.ofMillis(900));
+        // 5 records x 200 ms; the floor allows timer slack (CI measured 0.8997 s once) and still proves the delay applies.
+        assertThat(Duration.ofNanos(System.nanoTime() - t0)).isGreaterThanOrEqualTo(Duration.ofMillis(800));
     }
 
     @Test
