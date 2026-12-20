@@ -15,6 +15,11 @@ COPY gradle/libs.versions.toml gradle/
 COPY engine/build.gradle.kts engine/
 COPY control-plane/build.gradle.kts control-plane/
 COPY demo-producer/build.gradle.kts demo-producer/
+COPY lab/build.gradle.kts lab/
+COPY lab-sample/build.gradle.kts lab-sample/
+# The control plane embeds the lab library (and its sample consumer) to run experiments.
+COPY lab/src/main lab/src/main
+COPY lab-sample/src/main lab-sample/src/main
 COPY control-plane/src control-plane/src
 COPY --from=console /console/dist /console/dist
 RUN gradle :control-plane:bootJar -PconsoleDist=/console/dist --no-daemon
