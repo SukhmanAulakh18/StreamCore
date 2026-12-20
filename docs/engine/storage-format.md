@@ -76,7 +76,7 @@ Platform caveats: on macOS `fsync` does not flush the drive cache, and on Window
 
 ## Known limitations (v1)
 - Segments are limited to 2 GiB (positions are `int32`).
-- Each record read costs two positional reads (length, then body). Batching reads is a Phase 6 optimisation, done only once measured.
+- Reads fetch a chunk (up to 64 KiB, or a whole record if it is larger) per positional read and parse records from it, instead of two reads per record (see docs/benchmarks/results/2026-12-20-read-path-optimisation.md).
 - An interrupted thread closes a `FileChannel` (`ClosedByInterruptException`). Callers must not interrupt threads that are inside `append` or `read`; Phase 2 adds a worker model that respects this.
 - No compaction, no time index, no compression.
 

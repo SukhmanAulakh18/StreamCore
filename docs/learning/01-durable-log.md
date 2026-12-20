@@ -27,7 +27,7 @@ Every streaming system (Kafka, Redpanda, Pulsar's BookKeeper, NATS JetStream) is
 | An LSM tree (RocksDB) | Built for key lookups and updates; a log only needs append and scan |
 
 ## 6. Trade-offs we chose
-- **Correct before fast:** one append lock, two reads per record. It is simple to reason about, and it will be measured before it is changed.
+- **Correct before fast:** one append lock, and at first two positional reads and a fresh buffer per record. That was simple to reason about, it was measured (Phase 6), and the read path now reads in chunks; see the 2026-12-20 read-path result.
 - **Durable by default:** `EVERY_APPEND` fsyncs every append; batching amortises the cost.
 - **Fail loudly on acknowledged-data damage, quietly repair torn tails** (ADR-0008).
 
@@ -35,7 +35,7 @@ Every streaming system (Kafka, Redpanda, Pulsar's BookKeeper, NATS JetStream) is
 1. `RecordFormat.write/read`: the 34-byte header layout, and the CRC computed over everything after the CRC field.
 2. `Segment.append`: computes index entries on record boundaries, does a positional write, then `force(false)` if the policy says so, and only then updates `size` and `nextOffset`.
 3. `Log.append`: validates the whole batch, fills the active segment, rolls when the next record does not fit, and publishes `endOffset` last.
-4. `Log.read`: bounds check → floor segment by binary search → segment index lookup → scan → stop at `maxBytes`, but always return at least one record.
+4. `Log.read`: bounds check → floor segment by binary search → segment index lookup → `Segment.read` fills a read-ahead chunk (about `maxBytes` plus one index interval, capped at 64 KiB, local to the call because readers run concurrently) with one positional read and parses whole records out of it, refilling for the remainder and growing only for a record bigger than the chunk → stop at `maxBytes`, but always return at least one record. Every record is still CRC32C-checked; keys and values are copied out because records escape to the caller.
 5. `Log.open` → `Segment.openActive` (full scan + truncate) / `openSealed` (spot-check the index, scan only the tail) → a gap check between segments.
 
 ## 8. Tests and failure cases

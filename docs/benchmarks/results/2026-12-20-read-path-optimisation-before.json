@@ -1,0 +1,1194 @@
+[
+  {
+    "jmhVersion": "1.37",
+    "benchmark": "io.github.sukhmanaulakh18.streamcore.bench.ReadPathVariantsBench.channelReusedBuffer",
+    "mode": "thrpt",
+    "threads": 1,
+    "forks": 2,
+    "jvm": "/usr/lib/jvm/java-21-openjdk-amd64/bin/java",
+    "jvmArgs": [
+      "-Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts",
+      "-Djavax.net.ssl.trustStoreType=JKS",
+      "-Dhttps.proxyHost=<set>",
+      "-Dhttps.proxyPort=<set>",
+      "-Dhttp.nonProxyHosts=<set>",
+      "-Djdk.http.auth.tunneling.disabledSchemes=",
+      "-Djdk.http.auth.proxying.disabledSchemes=",
+      "-Dfile.encoding=UTF-8",
+      "-Djava.io.tmpdir=/home/user/streamcore/bench/build/tmp/jmh",
+      "-Duser.country=US",
+      "-Duser.language=en",
+      "-Duser.variant",
+      "-XX:+UnlockDiagnosticVMOptions",
+      "-XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock"
+    ],
+    "jdkVersion": "21.0.13.1",
+    "vmName": "OpenJDK 64-Bit Server VM",
+    "vmVersion": "21.0.13.1+2-1-24.04.1-Ubuntu",
+    "warmupIterations": 3,
+    "warmupTime": "3 s",
+    "warmupBatchSize": 1,
+    "measurementIterations": 5,
+    "measurementTime": "3 s",
+    "measurementBatchSize": 1,
+    "params": {
+      "recordSize": "100"
+    },
+    "primaryMetric": {
+      "score": 32.57463204218874,
+      "scoreError": 2.3871193195362586,
+      "scoreConfidence": [
+        30.18751272265248,
+        34.961751361725
+      ],
+      "scorePercentiles": {
+        "0.0": 29.269256316404796,
+        "50.0": 32.46895805567951,
+        "90.0": 34.4714152917803,
+        "95.0": 34.49568211460474,
+        "99.0": 34.49568211460474,
+        "99.9": 34.49568211460474,
+        "99.99": 34.49568211460474,
+        "99.999": 34.49568211460474,
+        "99.9999": 34.49568211460474,
+        "100.0": 34.49568211460474
+      },
+      "scoreUnit": "ops/s",
+      "rawData": [
+        [
+          32.3986228486652,
+          33.92101888758647,
+          32.53929326269381,
+          29.269256316404796,
+          31.212489778195987
+        ],
+        [
+          31.86068153404903,
+          34.253013886360385,
+          32.35735709239766,
+          34.49568211460474,
+          33.43890470092929
+        ]
+      ]
+    },
+    "secondaryMetrics": {
+      "bytes": {
+        "score": 1662624724.9581652,
+        "scoreError": 121839706.33792672,
+        "scoreConfidence": [
+          1540785018.6202385,
+          1784464431.2960918
+        ],
+        "scorePercentiles": {
+          "0.0": 1493916774.5553074,
+          "50.0": 1657231074.3859162,
+          "90.0": 1759437444.8861456,
+          "95.0": 1760676035.0741124,
+          "99.0": 1760676035.0741124,
+          "99.9": 1760676035.0741124,
+          "99.99": 1760676035.0741124,
+          "99.999": 1760676035.0741124,
+          "99.9999": 1760676035.0741124,
+          "100.0": 1760676035.0741124
+        },
+        "scoreUnit": "ops/s",
+        "rawData": [
+          [
+            1653641131.9403477,
+            1731344950.427404,
+            1660821016.831485,
+            1493916774.5553074,
+            1593100335.4242578
+          ],
+          [
+            1626184351.1822727,
+            1748290133.1944442,
+            1651534908.0979526,
+            1760676035.0741124,
+            1706737612.8540685
+          ]
+        ]
+      },
+      "records": {
+        "score": 15394673.379242271,
+        "scoreError": 1128145.4290548773,
+        "scoreConfidence": [
+          14266527.950187394,
+          16522818.808297148
+        ],
+        "scorePercentiles": {
+          "0.0": 13832562.727363957,
+          "50.0": 15344732.170239966,
+          "90.0": 16291087.452649496,
+          "95.0": 16302555.880315855,
+          "99.0": 16302555.880315855,
+          "99.9": 16302555.880315855,
+          "99.99": 16302555.880315855,
+          "99.999": 16302555.880315855,
+          "99.9999": 16302555.880315855,
+          "100.0": 16302555.880315855
+        },
+        "scoreUnit": "ops/s",
+        "rawData": [
+          [
+            15311491.962410627,
+            16030971.763216704,
+            15377972.378069306,
+            13832562.727363957,
+            14750929.03170609
+          ],
+          [
+            15057262.510946969,
+            16187871.60365226,
+            15291989.889795857,
+            16302555.880315855,
+            15803126.04494508
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "jmhVersion": "1.37",
+    "benchmark": "io.github.sukhmanaulakh18.streamcore.bench.ReadPathVariantsBench.channelReusedBuffer",
+    "mode": "thrpt",
+    "threads": 1,
+    "forks": 2,
+    "jvm": "/usr/lib/jvm/java-21-openjdk-amd64/bin/java",
+    "jvmArgs": [
+      "-Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts",
+      "-Djavax.net.ssl.trustStoreType=JKS",
+      "-Dhttps.proxyHost=<set>",
+      "-Dhttps.proxyPort=<set>",
+      "-Dhttp.nonProxyHosts=<set>",
+      "-Djdk.http.auth.tunneling.disabledSchemes=",
+      "-Djdk.http.auth.proxying.disabledSchemes=",
+      "-Dfile.encoding=UTF-8",
+      "-Djava.io.tmpdir=/home/user/streamcore/bench/build/tmp/jmh",
+      "-Duser.country=US",
+      "-Duser.language=en",
+      "-Duser.variant",
+      "-XX:+UnlockDiagnosticVMOptions",
+      "-XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock"
+    ],
+    "jdkVersion": "21.0.13.1",
+    "vmName": "OpenJDK 64-Bit Server VM",
+    "vmVersion": "21.0.13.1+2-1-24.04.1-Ubuntu",
+    "warmupIterations": 3,
+    "warmupTime": "3 s",
+    "warmupBatchSize": 1,
+    "measurementIterations": 5,
+    "measurementTime": "3 s",
+    "measurementBatchSize": 1,
+    "params": {
+      "recordSize": "1024"
+    },
+    "primaryMetric": {
+      "score": 43.62209742054143,
+      "scoreError": 3.2257569196844296,
+      "scoreConfidence": [
+        40.396340500857,
+        46.84785434022586
+      ],
+      "scorePercentiles": {
+        "0.0": 41.20934631975827,
+        "50.0": 43.28059995836823,
+        "90.0": 48.29893934648613,
+        "95.0": 48.64099629043081,
+        "99.0": 48.64099629043081,
+        "99.9": 48.64099629043081,
+        "99.99": 48.64099629043081,
+        "99.999": 48.64099629043081,
+        "99.9999": 48.64099629043081,
+        "100.0": 48.64099629043081
+      },
+      "scoreUnit": "ops/s",
+      "rawData": [
+        [
+          42.83423472418501,
+          43.23998730995513,
+          45.22042685098399,
+          48.64099629043081,
+          44.17056776526988
+        ],
+        [
+          43.62532086345003,
+          43.321212606781316,
+          42.63197736773836,
+          41.32690410686143,
+          41.20934631975827
+        ]
+      ]
+    },
+    "secondaryMetrics": {
+      "bytes": {
+        "score": 2834018439.680635,
+        "scoreError": 209569349.77657065,
+        "scoreConfidence": [
+          2624449089.904064,
+          3043587789.457206
+        ],
+        "scorePercentiles": {
+          "0.0": 2677268042.1915097,
+          "50.0": 2811832204.672888,
+          "90.0": 3137861148.7970805,
+          "95.0": 3160083731.934579,
+          "99.0": 3160083731.934579,
+          "99.9": 3160083731.934579,
+          "99.99": 3160083731.934579,
+          "99.999": 3160083731.934579,
+          "99.9999": 3160083731.934579,
+          "100.0": 3160083731.934579
+        },
+        "scoreUnit": "ops/s",
+        "rawData": [
+          [
+            2782832973.1065507,
+            2809193702.5995607,
+            2937857900.559595,
+            3160083731.934579,
+            2869651184.6078997
+          ],
+          [
+            2834227858.694906,
+            2814470706.746215,
+            2769692819.1106324,
+            2684905477.2549033,
+            2677268042.1915097
+          ]
+        ]
+      },
+      "records": {
+        "score": 2746141.898915344,
+        "scoreError": 203071.07536489406,
+        "scoreConfidence": [
+          2543070.8235504497,
+          2949212.974280238
+        ],
+        "scorePercentiles": {
+          "0.0": 2594251.9788677422,
+          "50.0": 2724643.609179155,
+          "90.0": 3040563.1286793416,
+          "95.0": 3062096.6394714913,
+          "99.0": 3062096.6394714913,
+          "99.9": 3062096.6394714913,
+          "99.99": 3062096.6394714913,
+          "99.999": 3062096.6394714913,
+          "99.9999": 3062096.6394714913,
+          "100.0": 3062096.6394714913
+        },
+        "scoreUnit": "ops/s",
+        "rawData": [
+          [
+            2696543.5785916187,
+            2722086.9211236057,
+            2846761.5315499953,
+            3062096.6394714913,
+            2780669.7525270344
+          ],
+          [
+            2746344.8243167694,
+            2727200.2972347043,
+            2683810.871231233,
+            2601652.5942392475,
+            2594251.9788677422
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "jmhVersion": "1.37",
+    "benchmark": "io.github.sukhmanaulakh18.streamcore.bench.ReadPathVariantsBench.engineLogRead",
+    "mode": "thrpt",
+    "threads": 1,
+    "forks": 2,
+    "jvm": "/usr/lib/jvm/java-21-openjdk-amd64/bin/java",
+    "jvmArgs": [
+      "-Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts",
+      "-Djavax.net.ssl.trustStoreType=JKS",
+      "-Dhttps.proxyHost=<set>",
+      "-Dhttps.proxyPort=<set>",
+      "-Dhttp.nonProxyHosts=<set>",
+      "-Djdk.http.auth.tunneling.disabledSchemes=",
+      "-Djdk.http.auth.proxying.disabledSchemes=",
+      "-Dfile.encoding=UTF-8",
+      "-Djava.io.tmpdir=/home/user/streamcore/bench/build/tmp/jmh",
+      "-Duser.country=US",
+      "-Duser.language=en",
+      "-Duser.variant",
+      "-XX:+UnlockDiagnosticVMOptions",
+      "-XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock"
+    ],
+    "jdkVersion": "21.0.13.1",
+    "vmName": "OpenJDK 64-Bit Server VM",
+    "vmVersion": "21.0.13.1+2-1-24.04.1-Ubuntu",
+    "warmupIterations": 3,
+    "warmupTime": "3 s",
+    "warmupBatchSize": 1,
+    "measurementIterations": 5,
+    "measurementTime": "3 s",
+    "measurementBatchSize": 1,
+    "params": {
+      "recordSize": "100"
+    },
+    "primaryMetric": {
+      "score": 3.1962117731140736,
+      "scoreError": 0.37074091971259543,
+      "scoreConfidence": [
+        2.825470853401478,
+        3.566952692826669
+      ],
+      "scorePercentiles": {
+        "0.0": 2.7765964919397663,
+        "50.0": 3.260789774471102,
+        "90.0": 3.4799146936731318,
+        "95.0": 3.487393162961456,
+        "99.0": 3.487393162961456,
+        "99.9": 3.487393162961456,
+        "99.99": 3.487393162961456,
+        "99.999": 3.487393162961456,
+        "99.9999": 3.487393162961456,
+        "100.0": 3.487393162961456
+      },
+      "scoreUnit": "ops/s",
+      "rawData": [
+        [
+          3.395258040328699,
+          3.4126084700782147,
+          2.7765964919397663,
+          2.796690177583338,
+          3.228160584595193
+        ],
+        [
+          3.280073909511794,
+          3.247775343797863,
+          3.273804205144341,
+          3.063757345200069,
+          3.487393162961456
+        ]
+      ]
+    },
+    "secondaryMetrics": {
+      "bytes": {
+        "score": 163136170.2965463,
+        "scoreError": 18922793.01480865,
+        "scoreConfidence": [
+          144213377.28173766,
+          182058963.31135496
+        ],
+        "scorePercentiles": {
+          "0.0": 141718806.60853586,
+          "50.0": 166432262.22493768,
+          "90.0": 177616502.40447083,
+          "95.0": 177998207.03669828,
+          "99.0": 177998207.03669828,
+          "99.9": 177998207.03669828,
+          "99.99": 177998207.03669828,
+          "99.999": 177998207.03669828,
+          "99.9999": 177998207.03669828,
+          "100.0": 177998207.03669828
+        },
+        "scoreUnit": "ops/s",
+        "rawData": [
+          [
+            173295586.521204,
+            174181160.71442384,
+            141718806.60853586,
+            142744397.8883781,
+            164766852.8421769
+          ],
+          [
+            167416533.6566629,
+            165767999.48850656,
+            167096524.9613688,
+            156375633.2475078,
+            177998207.03669828
+          ]
+        ]
+      },
+      "records": {
+        "score": 1510520.0953383916,
+        "scoreError": 175211.0464334135,
+        "scoreConfidence": [
+          1335309.0489049782,
+          1685731.141771805
+        ],
+        "scorePercentiles": {
+          "0.0": 1312211.1723012577,
+          "50.0": 1541039.4650457194,
+          "90.0": 1644597.244485841,
+          "95.0": 1648131.546636095,
+          "99.0": 1648131.546636095,
+          "99.9": 1648131.546636095,
+          "99.99": 1648131.546636095,
+          "99.999": 1648131.546636095,
+          "99.9999": 1648131.546636095,
+          "100.0": 1648131.546636095
+        },
+        "scoreUnit": "ops/s",
+        "rawData": [
+          [
+            1604588.7640852223,
+            1612788.525133554,
+            1312211.1723012577,
+            1321707.3878553528,
+            1525619.0077979343
+          ],
+          [
+            1550153.0894135453,
+            1534888.8841528385,
+            1547190.0459386,
+            1447922.5300695167,
+            1648131.546636095
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "jmhVersion": "1.37",
+    "benchmark": "io.github.sukhmanaulakh18.streamcore.bench.ReadPathVariantsBench.engineLogRead",
+    "mode": "thrpt",
+    "threads": 1,
+    "forks": 2,
+    "jvm": "/usr/lib/jvm/java-21-openjdk-amd64/bin/java",
+    "jvmArgs": [
+      "-Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts",
+      "-Djavax.net.ssl.trustStoreType=JKS",
+      "-Dhttps.proxyHost=<set>",
+      "-Dhttps.proxyPort=<set>",
+      "-Dhttp.nonProxyHosts=<set>",
+      "-Djdk.http.auth.tunneling.disabledSchemes=",
+      "-Djdk.http.auth.proxying.disabledSchemes=",
+      "-Dfile.encoding=UTF-8",
+      "-Djava.io.tmpdir=/home/user/streamcore/bench/build/tmp/jmh",
+      "-Duser.country=US",
+      "-Duser.language=en",
+      "-Duser.variant",
+      "-XX:+UnlockDiagnosticVMOptions",
+      "-XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock"
+    ],
+    "jdkVersion": "21.0.13.1",
+    "vmName": "OpenJDK 64-Bit Server VM",
+    "vmVersion": "21.0.13.1+2-1-24.04.1-Ubuntu",
+    "warmupIterations": 3,
+    "warmupTime": "3 s",
+    "warmupBatchSize": 1,
+    "measurementIterations": 5,
+    "measurementTime": "3 s",
+    "measurementBatchSize": 1,
+    "params": {
+      "recordSize": "1024"
+    },
+    "primaryMetric": {
+      "score": 12.852997514845715,
+      "scoreError": 1.9469132515269627,
+      "scoreConfidence": [
+        10.906084263318752,
+        14.799910766372678
+      ],
+      "scorePercentiles": {
+        "0.0": 9.57026060814943,
+        "50.0": 13.041992832683091,
+        "90.0": 14.345778976218433,
+        "95.0": 14.383943308695,
+        "99.0": 14.383943308695,
+        "99.9": 14.383943308695,
+        "99.99": 14.383943308695,
+        "99.999": 14.383943308695,
+        "99.9999": 14.383943308695,
+        "100.0": 14.383943308695
+      },
+      "scoreUnit": "ops/s",
+      "rawData": [
+        [
+          13.094175738260333,
+          12.69015014939777,
+          13.273701142459494,
+          14.002299983929332,
+          12.595246459389296
+        ],
+        [
+          12.98980992710585,
+          12.728622459716995,
+          9.57026060814943,
+          13.201765371353641,
+          14.383943308695
+        ]
+      ]
+    },
+    "secondaryMetrics": {
+      "bytes": {
+        "score": 835027064.6337488,
+        "scoreError": 126486078.88092494,
+        "scoreConfidence": [
+          708540985.7528238,
+          961513143.5146737
+        ],
+        "scorePercentiles": {
+          "0.0": 621755867.7789057,
+          "50.0": 847305617.1893673,
+          "90.0": 932009338.2543552,
+          "95.0": 934488779.3718692,
+          "99.0": 934488779.3718692,
+          "99.9": 934488779.3718692,
+          "99.99": 934488779.3718692,
+          "99.999": 934488779.3718692,
+          "99.9999": 934488779.3718692,
+          "100.0": 934488779.3718692
+        },
+        "scoreUnit": "ops/s",
+        "rawData": [
+          [
+            850695809.8987252,
+            824447279.070399,
+            862359125.8779325,
+            909694368.196729,
+            818281623.9693882
+          ],
+          [
+            843915424.4800096,
+            826946728.737174,
+            621755867.7789057,
+            857685638.9563562,
+            934488779.3718692
+          ]
+        ]
+      },
+      "records": {
+        "score": 809134.7525520822,
+        "scoreError": 122564.02992337687,
+        "scoreConfidence": [
+          686570.7226287053,
+          931698.782475459
+        ],
+        "scorePercentiles": {
+          "0.0": 602476.6160648311,
+          "50.0": 821032.5747958986,
+          "90.0": 903109.823889879,
+          "95.0": 905512.3831122763,
+          "99.0": 905512.3831122763,
+          "99.9": 905512.3831122763,
+          "99.99": 905512.3831122763,
+          "99.999": 905512.3831122763,
+          "99.9999": 905512.3831122763,
+          "100.0": 905512.3831122763
+        },
+        "scoreUnit": "ops/s",
+        "rawData": [
+          [
+            824317.6452507027,
+            798883.0223550379,
+            835619.3080212525,
+            881486.7908883033,
+            792908.5503579344
+          ],
+          [
+            817747.5043410945,
+            801304.969706564,
+            602476.6160648311,
+            831090.7354228258,
+            905512.3831122763
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "jmhVersion": "1.37",
+    "benchmark": "io.github.sukhmanaulakh18.streamcore.bench.ReadPathVariantsBench.mmap",
+    "mode": "thrpt",
+    "threads": 1,
+    "forks": 2,
+    "jvm": "/usr/lib/jvm/java-21-openjdk-amd64/bin/java",
+    "jvmArgs": [
+      "-Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts",
+      "-Djavax.net.ssl.trustStoreType=JKS",
+      "-Dhttps.proxyHost=<set>",
+      "-Dhttps.proxyPort=<set>",
+      "-Dhttp.nonProxyHosts=<set>",
+      "-Djdk.http.auth.tunneling.disabledSchemes=",
+      "-Djdk.http.auth.proxying.disabledSchemes=",
+      "-Dfile.encoding=UTF-8",
+      "-Djava.io.tmpdir=/home/user/streamcore/bench/build/tmp/jmh",
+      "-Duser.country=US",
+      "-Duser.language=en",
+      "-Duser.variant",
+      "-XX:+UnlockDiagnosticVMOptions",
+      "-XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock"
+    ],
+    "jdkVersion": "21.0.13.1",
+    "vmName": "OpenJDK 64-Bit Server VM",
+    "vmVersion": "21.0.13.1+2-1-24.04.1-Ubuntu",
+    "warmupIterations": 3,
+    "warmupTime": "3 s",
+    "warmupBatchSize": 1,
+    "measurementIterations": 5,
+    "measurementTime": "3 s",
+    "measurementBatchSize": 1,
+    "params": {
+      "recordSize": "100"
+    },
+    "primaryMetric": {
+      "score": 46.076814809664235,
+      "scoreError": 2.619832283553009,
+      "scoreConfidence": [
+        43.456982526111226,
+        48.696647093217244
+      ],
+      "scorePercentiles": {
+        "0.0": 43.87749514511804,
+        "50.0": 46.02512928187402,
+        "90.0": 48.570790217237686,
+        "95.0": 48.618327717279264,
+        "99.0": 48.618327717279264,
+        "99.9": 48.618327717279264,
+        "99.99": 48.618327717279264,
+        "99.999": 48.618327717279264,
+        "99.9999": 48.618327717279264,
+        "100.0": 48.618327717279264
+      },
+      "scoreUnit": "ops/s",
+      "rawData": [
+        [
+          48.14295271686348,
+          46.647823791372204,
+          46.99164840928646,
+          48.618327717279264,
+          47.51443106306635
+        ],
+        [
+          43.87749514511804,
+          45.07265158134974,
+          44.46694551529809,
+          44.033437384632805,
+          45.40243477237584
+        ]
+      ]
+    },
+    "secondaryMetrics": {
+      "bytes": {
+        "score": 2351782560.449112,
+        "scoreError": 133717486.79271257,
+        "scoreConfidence": [
+          2218065073.6563993,
+          2485500047.2418246
+        ],
+        "scorePercentiles": {
+          "0.0": 2239528237.894514,
+          "50.0": 2349144506.5083885,
+          "90.0": 2479076252.383955,
+          "95.0": 2481502589.013927,
+          "99.0": 2481502589.013927,
+          "99.9": 2481502589.013927,
+          "99.99": 2481502589.013927,
+          "99.999": 2481502589.013927,
+          "99.9999": 2481502589.013927,
+          "100.0": 2481502589.013927
+        },
+        "scoreUnit": "ops/s",
+        "rawData": [
+          [
+            2457239222.7142057,
+            2380927130.675762,
+            2398476102.834624,
+            2481502589.013927,
+            2425159178.3280926
+          ],
+          [
+            2239528237.894514,
+            2300529591.2942433,
+            2269614065.36688,
+            2247487604.0278535,
+            2317361882.341015
+          ]
+        ]
+      },
+      "records": {
+        "score": 21775764.44860289,
+        "scoreError": 1238124.877710301,
+        "scoreConfidence": [
+          20537639.570892587,
+          23013889.32631319
+        ],
+        "scorePercentiles": {
+          "0.0": 20736372.573097352,
+          "50.0": 21751338.023225818,
+          "90.0": 22954409.74429588,
+          "95.0": 22976875.82420303,
+          "99.0": 22976875.82420303,
+          "99.9": 22976875.82420303,
+          "99.99": 22976875.82420303,
+          "99.999": 22976875.82420303,
+          "99.9999": 22976875.82420303,
+          "100.0": 22976875.82420303
+        },
+        "scoreUnit": "ops/s",
+        "rawData": [
+          [
+            22752215.02513153,
+            22045621.580331128,
+            22208112.06328355,
+            22976875.82420303,
+            22455177.577111967
+          ],
+          [
+            20736372.573097352,
+            21301199.91939114,
+            21014945.04969333,
+            20810070.407665312,
+            21457054.466120508
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "jmhVersion": "1.37",
+    "benchmark": "io.github.sukhmanaulakh18.streamcore.bench.ReadPathVariantsBench.mmap",
+    "mode": "thrpt",
+    "threads": 1,
+    "forks": 2,
+    "jvm": "/usr/lib/jvm/java-21-openjdk-amd64/bin/java",
+    "jvmArgs": [
+      "-Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts",
+      "-Djavax.net.ssl.trustStoreType=JKS",
+      "-Dhttps.proxyHost=<set>",
+      "-Dhttps.proxyPort=<set>",
+      "-Dhttp.nonProxyHosts=<set>",
+      "-Djdk.http.auth.tunneling.disabledSchemes=",
+      "-Djdk.http.auth.proxying.disabledSchemes=",
+      "-Dfile.encoding=UTF-8",
+      "-Djava.io.tmpdir=/home/user/streamcore/bench/build/tmp/jmh",
+      "-Duser.country=US",
+      "-Duser.language=en",
+      "-Duser.variant",
+      "-XX:+UnlockDiagnosticVMOptions",
+      "-XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock"
+    ],
+    "jdkVersion": "21.0.13.1",
+    "vmName": "OpenJDK 64-Bit Server VM",
+    "vmVersion": "21.0.13.1+2-1-24.04.1-Ubuntu",
+    "warmupIterations": 3,
+    "warmupTime": "3 s",
+    "warmupBatchSize": 1,
+    "measurementIterations": 5,
+    "measurementTime": "3 s",
+    "measurementBatchSize": 1,
+    "params": {
+      "recordSize": "1024"
+    },
+    "primaryMetric": {
+      "score": 63.831700483889776,
+      "scoreError": 5.714838545539823,
+      "scoreConfidence": [
+        58.116861938349956,
+        69.5465390294296
+      ],
+      "scorePercentiles": {
+        "0.0": 58.826354347532124,
+        "50.0": 63.48967788015826,
+        "90.0": 71.12368419374523,
+        "95.0": 71.49736766844526,
+        "99.0": 71.49736766844526,
+        "99.9": 71.49736766844526,
+        "99.99": 71.49736766844526,
+        "99.999": 71.49736766844526,
+        "99.9999": 71.49736766844526,
+        "100.0": 71.49736766844526
+      },
+      "scoreUnit": "ops/s",
+      "rawData": [
+        [
+          71.49736766844526,
+          59.15563021453973,
+          64.06388860449428,
+          64.59564470007165,
+          64.91124587983981
+        ],
+        [
+          62.05411830448814,
+          58.826354347532124,
+          67.76053292144495,
+          62.53675504221955,
+          62.91546715582224
+        ]
+      ]
+    },
+    "secondaryMetrics": {
+      "bytes": {
+        "score": 4146985745.860307,
+        "scoreError": 371278750.34800446,
+        "scoreConfidence": [
+          3775706995.512303,
+          4518264496.208312
+        ],
+        "scorePercentiles": {
+          "0.0": 3821800940.7678757,
+          "50.0": 4124765393.7204704,
+          "90.0": 4620727668.362407,
+          "95.0": 4645004948.010247,
+          "99.0": 4645004948.010247,
+          "99.9": 4645004948.010247,
+          "99.99": 4645004948.010247,
+          "99.999": 4645004948.010247,
+          "99.9999": 4645004948.010247,
+          "100.0": 4645004948.010247
+        },
+        "scoreUnit": "ops/s",
+        "rawData": [
+          [
+            4645004948.010247,
+            3843193169.3405886,
+            4162070426.6569276,
+            4196617288.669326,
+            4217121107.053509
+          ],
+          [
+            4031500682.7303605,
+            3821800940.7678757,
+            4402232151.531843,
+            4062856383.0583787,
+            4087460360.784013
+          ]
+        ]
+      },
+      "records": {
+        "score": 4018397.040562314,
+        "scoreError": 359766.2309573684,
+        "scoreConfidence": [
+          3658630.8096049456,
+          4378163.271519682
+        ],
+        "scorePercentiles": {
+          "0.0": 3703295.48524019,
+          "50.0": 3996865.6915896027,
+          "90.0": 4477449.291048843,
+          "95.0": 4500973.786831634,
+          "99.0": 4500973.786831634,
+          "99.9": 4500973.786831634,
+          "99.99": 4500973.786831634,
+          "99.999": 4500973.786831634,
+          "99.9999": 4500973.786831634,
+          "100.0": 4500973.786831634
+        },
+        "scoreUnit": "ops/s",
+        "rawData": [
+          [
+            4500973.786831634,
+            3724024.388895919,
+            4033013.979318728,
+            4066489.6208036104,
+            4086357.6618735553
+          ],
+          [
+            3906492.909622442,
+            3703295.48524019,
+            4265728.829003724,
+            3936876.3401728477,
+            3960717.4038604773
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "jmhVersion": "1.37",
+    "benchmark": "io.github.sukhmanaulakh18.streamcore.bench.ReadBench.randomRead",
+    "mode": "thrpt",
+    "threads": 1,
+    "forks": 2,
+    "jvm": "/usr/lib/jvm/java-21-openjdk-amd64/bin/java",
+    "jvmArgs": [
+      "-Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts",
+      "-Djavax.net.ssl.trustStoreType=JKS",
+      "-Dhttps.proxyHost=<set>",
+      "-Dhttps.proxyPort=<set>",
+      "-Dhttp.nonProxyHosts=<set>",
+      "-Djdk.http.auth.tunneling.disabledSchemes=",
+      "-Djdk.http.auth.proxying.disabledSchemes=",
+      "-Dfile.encoding=UTF-8",
+      "-Djava.io.tmpdir=/home/user/streamcore/bench/build/tmp/jmh",
+      "-Duser.country=US",
+      "-Duser.language=en",
+      "-Duser.variant",
+      "-XX:+UnlockDiagnosticVMOptions",
+      "-XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock"
+    ],
+    "jdkVersion": "21.0.13.1",
+    "vmName": "OpenJDK 64-Bit Server VM",
+    "vmVersion": "21.0.13.1+2-1-24.04.1-Ubuntu",
+    "warmupIterations": 3,
+    "warmupTime": "3 s",
+    "warmupBatchSize": 1,
+    "measurementIterations": 5,
+    "measurementTime": "3 s",
+    "measurementBatchSize": 1,
+    "params": {
+      "indexInterval": "4096"
+    },
+    "primaryMetric": {
+      "score": 92832.11299401251,
+      "scoreError": 6892.837401640308,
+      "scoreConfidence": [
+        85939.2755923722,
+        99724.95039565282
+      ],
+      "scorePercentiles": {
+        "0.0": 81468.65265718888,
+        "50.0": 93770.45254787321,
+        "90.0": 97845.08888884136,
+        "95.0": 97961.54344977795,
+        "99.0": 97961.54344977795,
+        "99.9": 97961.54344977795,
+        "99.99": 97961.54344977795,
+        "99.999": 97961.54344977795,
+        "99.9999": 97961.54344977795,
+        "100.0": 97961.54344977795
+      },
+      "scoreUnit": "ops/s",
+      "rawData": [
+        [
+          94855.69098927354,
+          91391.53350275732,
+          96796.99784041205,
+          97961.54344977795,
+          94062.08502909713
+        ],
+        [
+          94848.82256237364,
+          90918.66172672261,
+          81468.65265718888,
+          92538.32211587287,
+          93478.82006664929
+        ]
+      ]
+    },
+    "secondaryMetrics": {
+      "bytes": {
+        "score": 10025868.203353355,
+        "scoreError": 744426.4393771531,
+        "scoreConfidence": [
+          9281441.763976201,
+          10770294.642730508
+        ],
+        "scorePercentiles": {
+          "0.0": 8798614.4869764,
+          "50.0": 10127208.875170307,
+          "90.0": 10567269.599994868,
+          "95.0": 10579846.69257602,
+          "99.0": 10579846.69257602,
+          "99.9": 10579846.69257602,
+          "99.99": 10579846.69257602,
+          "99.999": 10579846.69257602,
+          "99.9999": 10579846.69257602,
+          "100.0": 10579846.69257602
+        },
+        "scoreUnit": "ops/s",
+        "rawData": [
+          [
+            10244414.626841543,
+            9870285.618297791,
+            10454075.766764501,
+            10579846.69257602,
+            10158705.18314249
+          ],
+          [
+            10243672.836736353,
+            9819215.46648604,
+            8798614.4869764,
+            9994138.78851427,
+            10095712.567198124
+          ]
+        ]
+      },
+      "records": {
+        "score": 92832.11299401251,
+        "scoreError": 6892.837401640308,
+        "scoreConfidence": [
+          85939.2755923722,
+          99724.95039565282
+        ],
+        "scorePercentiles": {
+          "0.0": 81468.65265718888,
+          "50.0": 93770.45254787321,
+          "90.0": 97845.08888884136,
+          "95.0": 97961.54344977795,
+          "99.0": 97961.54344977795,
+          "99.9": 97961.54344977795,
+          "99.99": 97961.54344977795,
+          "99.999": 97961.54344977795,
+          "99.9999": 97961.54344977795,
+          "100.0": 97961.54344977795
+        },
+        "scoreUnit": "ops/s",
+        "rawData": [
+          [
+            94855.69098927354,
+            91391.53350275732,
+            96796.99784041205,
+            97961.54344977795,
+            94062.08502909713
+          ],
+          [
+            94848.82256237364,
+            90918.66172672261,
+            81468.65265718888,
+            92538.32211587287,
+            93478.82006664929
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "jmhVersion": "1.37",
+    "benchmark": "io.github.sukhmanaulakh18.streamcore.bench.ReadBench.sequentialScan",
+    "mode": "thrpt",
+    "threads": 1,
+    "forks": 2,
+    "jvm": "/usr/lib/jvm/java-21-openjdk-amd64/bin/java",
+    "jvmArgs": [
+      "-Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts",
+      "-Djavax.net.ssl.trustStoreType=JKS",
+      "-Dhttps.proxyHost=<set>",
+      "-Dhttps.proxyPort=<set>",
+      "-Dhttp.nonProxyHosts=<set>",
+      "-Djdk.http.auth.tunneling.disabledSchemes=",
+      "-Djdk.http.auth.proxying.disabledSchemes=",
+      "-Dfile.encoding=UTF-8",
+      "-Djava.io.tmpdir=/home/user/streamcore/bench/build/tmp/jmh",
+      "-Duser.country=US",
+      "-Duser.language=en",
+      "-Duser.variant",
+      "-XX:+UnlockDiagnosticVMOptions",
+      "-XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock"
+    ],
+    "jdkVersion": "21.0.13.1",
+    "vmName": "OpenJDK 64-Bit Server VM",
+    "vmVersion": "21.0.13.1+2-1-24.04.1-Ubuntu",
+    "warmupIterations": 3,
+    "warmupTime": "3 s",
+    "warmupBatchSize": 1,
+    "measurementIterations": 5,
+    "measurementTime": "3 s",
+    "measurementBatchSize": 1,
+    "params": {
+      "indexInterval": "4096"
+    },
+    "primaryMetric": {
+      "score": 3.338492160358175,
+      "scoreError": 0.14927440686836874,
+      "scoreConfidence": [
+        3.1892177534898063,
+        3.487766567226544
+      ],
+      "scorePercentiles": {
+        "0.0": 3.0676050867779727,
+        "50.0": 3.361800187693035,
+        "90.0": 3.4139544110760447,
+        "95.0": 3.4152871527285065,
+        "99.0": 3.4152871527285065,
+        "99.9": 3.4152871527285065,
+        "99.99": 3.4152871527285065,
+        "99.999": 3.4152871527285065,
+        "99.9999": 3.4152871527285065,
+        "100.0": 3.4152871527285065
+      },
+      "scoreUnit": "ops/s",
+      "rawData": [
+        [
+          3.0676050867779727,
+          3.386861599165069,
+          3.335602497215912,
+          3.345330822004839,
+          3.369199544714552
+        ],
+        [
+          3.4152871527285065,
+          3.4019597362038896,
+          3.3597733568731516,
+          3.363827018512918,
+          3.3394747893849415
+        ]
+      ]
+    },
+    "secondaryMetrics": {
+      "bytes": {
+        "score": 170398228.9869496,
+        "scoreError": 7619036.781179213,
+        "scoreConfidence": [
+          162779192.20577037,
+          178017265.7681288
+        ],
+        "scorePercentiles": {
+          "0.0": 156572023.80916902,
+          "50.0": 171587881.79674184,
+          "90.0": 174249858.183621,
+          "95.0": 174317881.95194766,
+          "99.0": 174317881.95194766,
+          "99.9": 174317881.95194766,
+          "99.99": 174317881.95194766,
+          "99.999": 174317881.95194766,
+          "99.9999": 174317881.95194766,
+          "100.0": 174317881.95194766
+        },
+        "scoreUnit": "ops/s",
+        "rawData": [
+          [
+            156572023.80916902,
+            172867028.1675063,
+            170250739.20468882,
+            170747277.53259826,
+            171965548.50121403
+          ],
+          [
+            174317881.95194766,
+            173637644.26868096,
+            171484431.38692352,
+            171691332.20656013,
+            170448382.84020716
+          ]
+        ]
+      },
+      "records": {
+        "score": 1577761.3795087927,
+        "scoreError": 70546.63686277051,
+        "scoreConfidence": [
+          1507214.7426460222,
+          1648308.016371563
+        ],
+        "scorePercentiles": {
+          "0.0": 1449740.9611960095,
+          "50.0": 1588776.6833031652,
+          "90.0": 1613424.6128113056,
+          "95.0": 1614054.462518034,
+          "99.0": 1614054.462518034,
+          "99.9": 1614054.462518034,
+          "99.99": 1614054.462518034,
+          "99.999": 1614054.462518034,
+          "99.9999": 1614054.462518034,
+          "100.0": 1614054.462518034
+        },
+        "scoreUnit": "ops/s",
+        "rawData": [
+          [
+            1449740.9611960095,
+            1600620.631180614,
+            1576395.7333767484,
+            1580993.310487021,
+            1592273.5972334633
+          ],
+          [
+            1614054.462518034,
+            1607755.9654507497,
+            1587818.809138181,
+            1589734.5574681496,
+            1578225.7670389551
+          ]
+        ]
+      }
+    }
+  }
+]

@@ -17,6 +17,8 @@ import java.util.List;
  */
 final class Segment implements Closeable {
 
+    /** Largest read-ahead window; a record bigger than this gets a window of its own size. */
+    private static final int READ_CHUNK_CAP = 64 * 1024;
     private static final int INDEX_ENTRY_BYTES = 8; // int32 relative offset + int32 file position
 
     final long baseOffset;
@@ -159,22 +161,77 @@ final class Segment implements Closeable {
         int limit = size;
         int position = lookup(fromOffset);
         int added = 0;
-        ByteBuffer lengthBuf = ByteBuffer.allocate(RecordFormat.LENGTH_FIELD);
+        if (position >= limit) return 0;
+        // The chunk covers what the caller asked for plus the records skipped between the index entry and
+        // fromOffset (at most one index interval), so a single-record read is normally one pread of a few KiB.
+        long want = (long) maxBytes + config.indexIntervalBytes();
+        int capacity = (int) Math.min(Math.min(want, READ_CHUNK_CAP), limit - position);
+        Chunk chunk = new Chunk(Math.max(capacity, RecordFormat.MIN_RECORD_SIZE), limit);
+        chunk.filePos = position;
         while (position < limit) {
-            int recordSize = readRecordSize(lengthBuf, position, limit);
-            if (recordSize < 0) {
+            if (limit - position < RecordFormat.LENGTH_FIELD) {
                 throw new CorruptRecordException("unreadable record at position " + position + " in " + logPath);
             }
-            Record r = readRecordAt(position, recordSize);
+            chunk.ensure(RecordFormat.LENGTH_FIELD);
+            int bodyLength = chunk.buf.getInt(chunk.p);
+            long recordSize = (long) RecordFormat.LENGTH_FIELD + bodyLength;
+            if (bodyLength < RecordFormat.FIXED_BODY || recordSize > config.maxRecordBytes()
+                    || position + recordSize > limit) {
+                throw new CorruptRecordException("unreadable record at position " + position + " in " + logPath);
+            }
+            chunk.ensure((int) recordSize);
+            Record r = RecordFormat.read(chunk.buf, chunk.p, (int) recordSize);
             if (r.offset() >= endOffset) break;
             if (r.offset() >= fromOffset) {
                 if (!out.isEmpty() && added + recordSize > maxBytes) break;
                 out.add(r);
-                added += recordSize;
+                added += (int) recordSize;
             }
-            position += recordSize;
+            position += (int) recordSize;
+            chunk.p += (int) recordSize;
+            chunk.filePos = position;
         }
         return added;
+    }
+
+    /**
+     * Read-ahead window over the log file, local to one {@link #read} call (reads run concurrently, so it
+     * must not be shared). {@code buf[p..end)} are the unread bytes and {@code filePos} is the file position of
+     * {@code buf[p]}. It grows only for a record bigger than it.
+     */
+    private final class Chunk {
+        ByteBuffer buf;
+        int p;
+        int end;
+        int filePos;
+        private final int limit;
+
+        Chunk(int capacity, int limit) {
+            this.buf = ByteBuffer.allocate(capacity);
+            this.limit = limit;
+        }
+
+        /** Makes at least {@code need} bytes available at {@code p}; {@code need} must fit before the file limit. */
+        void ensure(int need) throws IOException {
+            int have = end - p;
+            if (have >= need) return;
+            if (buf.capacity() < need) {
+                ByteBuffer bigger = ByteBuffer.allocate(need);
+                System.arraycopy(buf.array(), p, bigger.array(), 0, have);
+                buf = bigger;
+            } else if (p > 0) {
+                System.arraycopy(buf.array(), p, buf.array(), 0, have);
+            }
+            p = 0;
+            int target = (int) Math.min(buf.capacity(), (long) limit - filePos);
+            buf.clear().limit(target).position(have);
+            while (buf.position() < target) {
+                if (log.read(buf, (long) filePos + buf.position()) < 0) {
+                    throw new CorruptRecordException("unexpected end of file in " + logPath);
+                }
+            }
+            end = target;
+        }
     }
 
     /** Fully re-validates every record; used by {@link Log#verify()}. */
@@ -255,7 +312,6 @@ final class Segment implements Closeable {
         return (int) recordSize;
     }
 
-    // shortcut: two positional reads per record, no read-ahead buffer; batch reads once JMH shows it matters.
     private Record readRecordAt(int position, int recordSize) throws IOException {
         ByteBuffer buf = ByteBuffer.allocate(recordSize);
         while (buf.hasRemaining()) {

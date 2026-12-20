@@ -34,6 +34,7 @@ The benchmark-only readers (`bench/src/main/java/.../SegmentScanner.java`) parse
 # Full run (about 15-20 minutes on the machine in results/): all suites, JSON output
 ./gradlew :bench:jmh --no-daemon -Pbench.result=$PWD/bench/build-out/full.json
 
+# More forks than the annotation (tighter fork-to-fork error): -Pbench.forks=2
 # One suite or benchmark (regex), e.g. only the read-path variants
 ./gradlew :bench:jmh --no-daemon -Pbench.include='ReadPathVariantsBench'
 

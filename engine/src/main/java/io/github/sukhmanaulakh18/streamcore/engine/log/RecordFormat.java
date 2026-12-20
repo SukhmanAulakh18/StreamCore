@@ -94,6 +94,20 @@ public final class RecordFormat {
         return new Record(offset, timestamp, key, value);
     }
 
+    /**
+     * Decodes the record in {@code buf[start, start + size)}. The buffer's limit is restored; its position is not
+     * meaningful afterwards.
+     */
+    public static Record read(ByteBuffer buf, int start, int size) {
+        int savedLimit = buf.limit();
+        buf.limit(start + size).position(start);
+        try {
+            return read(buf);
+        } finally {
+            buf.limit(savedLimit);
+        }
+    }
+
     private static int crc(ByteBuffer buf, int from, int to) {
         CRC32C crc = new CRC32C();
         crc.update(buf.duplicate().position(from).limit(to));

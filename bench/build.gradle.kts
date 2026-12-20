@@ -44,6 +44,8 @@ jmh {
         warmup = "100ms"
         timeOnIteration = "100ms"
     }
+    // -Pbench.forks=N overrides the @Fork count of every benchmark (more forks tighten fork-to-fork error).
+    providers.gradleProperty("bench.forks").orNull?.let { fork = it.toInt() }
     providers.gradleProperty("bench.include").orNull?.let { includes = listOf(it) }
     providers.gradleProperty("bench.profilers").orNull?.let { profilers = it.split(",") }
     providers.gradleProperty("bench.result").orNull?.let {
