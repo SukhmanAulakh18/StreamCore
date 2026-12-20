@@ -9,7 +9,7 @@ StreamCore is an experimental Java streaming engine for learning how brokers wor
 ![Java](https://img.shields.io/badge/Java-21-orange.svg)
 ![Status](https://img.shields.io/badge/status-experimental-yellow.svg)
 
-> **Status.** Phases 0 to 5 are complete: design, the single-node durable log, partitions with consumer offsets, group commit with backpressure, a TCP server with a wire protocol, and a local console with read-only Kafka inspection that runs with `docker compose up`, plus accounts, workspaces, roles, API keys, encrypted cluster credentials and a hash-chained audit log, and a reliability lab with replay and dead letter queues: nine experiments against a sample consumer with seeded bugs, and approved, audited replay jobs that target sandbox clusters by default. The engine is experimental. Everything after Phase 5 is planned.
+> **Status.** Phases 0 to 6 are complete: design, the single-node durable log, partitions with consumer offsets, group commit with backpressure, a TCP server with a wire protocol, and a local console with read-only Kafka inspection that runs with `docker compose up`, plus accounts, workspaces, roles, API keys, encrypted cluster credentials and a hash-chained audit log, and a reliability lab with replay and dead letter queues: nine experiments against a sample consumer with seeded bugs, and approved, audited replay jobs that target sandbox clusters by default. The engine is experimental. Phase 6 added JMH benchmarks, an open-loop load generator and a first profile-backed optimisation, with every result published alongside its environment. Everything after Phase 6 is planned.
 > The engine is experimental. It is not production-ready and it is not Kafka-compatible.
 
 ## Why StreamCore
@@ -200,7 +200,7 @@ A phase is done only when its software works end to end, its tests pass in CI an
 | 3 | Local console and read-only Kafka inspection | ✅ |
 | 4 | Accounts, workspaces, security baseline | ✅ |
 | 5 | Reliability lab, replay, dead letter queue | ✅ |
-| 6 | Benchmarks, profiling, measured optimisation | 🟡 |
+| 6 | Benchmarks, profiling, measured optimisation | ✅ |
 | 7 | Experimental replication | ⬜ |
 | 8 | Diagnostics (rules first, optional LLM later) | ⬜ |
 | 9 | Deploy, observe, harden | ⬜ |
