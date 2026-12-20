@@ -8,6 +8,8 @@ flyway = "13.15.0"
 postgresql = "42.7.15"
 testcontainers = "2.0.5"
 bouncycastle = "1.87"
+jmh = "1.37"
+jmh-plugin = "0.7.4"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
@@ -37,8 +39,11 @@ testcontainers-bom = { module = "org.testcontainers:testcontainers-bom", version
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql" }
 testcontainers-kafka = { module = "org.testcontainers:testcontainers-kafka" }
 testcontainers-junit = { module = "org.testcontainers:testcontainers-junit-jupiter" }
+jmh-core = { module = "org.openjdk.jmh:jmh-core", version.ref = "jmh" }
+jmh-annprocess = { module = "org.openjdk.jmh:jmh-generator-annprocess", version.ref = "jmh" }
 # Version managed by the Spring Boot BOM (3.1.9 for Boot 4.2.1), as for the control plane.
 jackson-databind = { module = "tools.jackson.core:jackson-databind" }
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
+jmh = { id = "me.champeau.jmh", version.ref = "jmh-plugin" }

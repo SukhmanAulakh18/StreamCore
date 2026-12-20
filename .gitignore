@@ -11,3 +11,7 @@ data/
 # Local agent tooling (not part of the project)
 .claude/
 CLAUDE.md
+
+# Raw JFR recordings and JMH scratch output (summaries are committed, recordings are not)
+*.jfr
+bench/build-out/
