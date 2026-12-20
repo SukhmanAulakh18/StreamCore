@@ -37,6 +37,8 @@ testcontainers-bom = { module = "org.testcontainers:testcontainers-bom", version
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql" }
 testcontainers-kafka = { module = "org.testcontainers:testcontainers-kafka" }
 testcontainers-junit = { module = "org.testcontainers:testcontainers-junit-jupiter" }
+# Version managed by the Spring Boot BOM (3.1.9 for Boot 4.2.1), as for the control plane.
+jackson-databind = { module = "tools.jackson.core:jackson-databind" }
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
