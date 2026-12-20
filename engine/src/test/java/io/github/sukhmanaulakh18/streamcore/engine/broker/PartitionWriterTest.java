@@ -159,6 +159,22 @@ class PartitionWriterTest {
     }
 
     @Test
+    void capacityIsReleasedBeforeTheFutureCompletes() throws Exception {
+        // Dependent stages run on the writer thread at completion, so they see the permits at the moment of completion.
+        for (boolean fail : new boolean[] {false, true}) {
+            PartitionWriter.Appender app = es -> {
+                if (fail) throw new IOException("fsync failed");
+                return 0;
+            };
+            try (PartitionWriter w = new PartitionWriter("t-0", app, 1000, 1000)) {
+                CompletableFuture<Long> observed = new CompletableFuture<>();
+                w.submit(entries(1), 100).whenComplete((r, e) -> observed.complete(w.availableBytes()));
+                assertThat(observed.get(5, TimeUnit.SECONDS)).as("fail=%s", fail).isEqualTo(1000);
+            }
+        }
+    }
+
+    @Test
     void closeDrainsAcceptedRequests() throws Exception {
         BlockingAppender app = new BlockingAppender();
         PartitionWriter w = new PartitionWriter("t-0", app, 1 << 20, 1 << 20);

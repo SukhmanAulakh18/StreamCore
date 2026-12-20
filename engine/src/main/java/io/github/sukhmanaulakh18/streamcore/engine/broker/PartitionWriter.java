@@ -126,9 +126,10 @@ final class PartitionWriter implements AutoCloseable {
         }
         long next = first;
         for (Pending p : batch) {
+            // Release before completing: a caller woken by the future must see the capacity it just freed.
+            permits.release(p.encodedBytes);
             p.future.complete(next);
             next += p.entries.size();
-            permits.release(p.encodedBytes);
         }
         batches.incrementAndGet();
         records.addAndGet(all.size());
@@ -148,13 +149,13 @@ final class PartitionWriter implements AutoCloseable {
         }
         PartitionUnavailableException ex = new PartitionUnavailableException(name, cause);
         for (Pending p : batch) {
-            p.future.completeExceptionally(ex);
             permits.release(p.encodedBytes);
+            p.future.completeExceptionally(ex);
         }
         for (Pending p : rest) {
             if (p == POISON) continue;
-            p.future.completeExceptionally(ex);
             permits.release(p.encodedBytes);
+            p.future.completeExceptionally(ex);
         }
     }
 
