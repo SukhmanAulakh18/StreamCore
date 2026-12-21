@@ -43,6 +43,8 @@ public final class Log implements Closeable {
     private volatile boolean closed;
     /** Set when a truncate failed part-way: memory and disk may disagree, so the log refuses further use. */
     private volatile Throwable failure;
+    /** Test seam: extra time every append takes while holding the append lock (a slow disk). Zero in production. */
+    private volatile long appendDelayNanos;
 
     private Log(Path dir, LogConfig config, List<Segment> segments) {
         this.dir = dir;
@@ -98,6 +100,23 @@ public final class Log implements Closeable {
         return new Log(dir, config, segments);
     }
 
+    /**
+     * Test seam that models a slow disk: every append sleeps this long (inside the append lock, before writing).
+     * Not used by the engine itself; fault tests turn it on and off at run time.
+     */
+    public void setAppendDelayForTesting(java.time.Duration delay) {
+        this.appendDelayNanos = delay.isNegative() ? 0 : delay.toNanos();
+    }
+
+    private static void sleepForSlowDisk(long nanos) throws IOException {
+        try {
+            Thread.sleep(nanos / 1_000_000L, (int) (nanos % 1_000_000L));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new java.io.InterruptedIOException("interrupted during injected disk delay");
+        }
+    }
+
     /** Appends one record and returns its offset. Durable per {@link LogConfig#flushPolicy()} once this returns. */
     public long append(byte[] key, byte[] value) throws IOException {
         return append(List.of(Entry.of(key, value)));
@@ -124,6 +143,8 @@ public final class Log implements Closeable {
         appendLock.lock();
         try {
             ensureOpen();
+            long delay = appendDelayNanos;
+            if (delay > 0) sleepForSlowDisk(delay);
             long first = endOffset;
             long offset = first;
             boolean rolled = false;

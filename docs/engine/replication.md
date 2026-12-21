@@ -1,8 +1,8 @@
-# Experimental replication (work in progress)
+# Experimental replication
 
-Status: **milestone 7.3 of Phase 7** (controller, election, and the replication data path). The nemesis (seeded fault schedule), the history checker and the final faults table are milestone 7.4. The design is ADR-0022. This engine is experimental: it is not production-ready and not Kafka-compatible.
+Status: **Phase 7 complete** (controller, election, replication data path, randomized fault tests). The faults tolerated and not tolerated, with the evidence and the soak environment, are in [faults.md](faults.md). The design is ADR-0022. This engine is experimental: it is not production-ready and not Kafka-compatible.
 
-## What exists after 7.3
+## What exists
 
 - A cluster of nodes with static membership. All nodes form one Apache Ratis (3.3.1, Netty transport) Raft group. The Raft leader is the **controller**.
 - A replicated state machine holds the metadata: registered nodes, topics (partition count, replication factor) and for each partition its **replicas** (ordered), **leader** (-1 = none), **leader epoch** and **ISR**.
@@ -10,7 +10,7 @@ Status: **milestone 7.3 of Phase 7** (controller, election, and the replication 
 - A `MetadataCache` on every node, filled from the node's own applied Raft log.
 - **Pull replication** (this milestone): followers fetch from the leader with `REPLICA_FETCH`, leaders track follower progress, compute the **high watermark (HW)** and keep the **ISR** through the controller. `acks=all` completes when the HW passes the record. A deposed leader is fenced and its divergent suffix is truncated (KIP-101 style, with `OFFSET_FOR_LEADER_EPOCH`).
 
-## The data path (7.3)
+## The data path
 
 Code: `cluster/ReplicaManager` (per node), `cluster/PartitionReplica` (state of one partition), `cluster/ReplicaFetcher` (one platform thread per followed partition). They react to `MetadataCache.onPartitionChange`.
 
@@ -54,10 +54,9 @@ Both are one `ChangeIsr(tp, newIsr, leaderEpoch, self)` command through the cont
 
 On start the node loads `replication-offset-checkpoint` and, per partition, `leader-epoch-checkpoint`. A replica's HW starts as the checkpointed value capped at the log end (the log may be shorter after a crash), and epoch entries that start at or beyond the log end are dropped. It then waits for the metadata: as a follower it reconciles with the leader before fetching, as in step 1 above; as the leader of an unchanged epoch it continues at its log end with its HW. There is no separate "truncate to HW" step: the HW only bounds how far reconcile may cut.
 
-## What is not in 7.3
+## Not built, and known gaps
 
-- Nemesis (seeded random faults while clients produce and consume) and the history checker: 7.4. The tests below are deterministic scenarios.
-- The final faults table: the draft below stays marked as such until 7.4.
+- Fault coverage is in [faults.md](faults.md): the seeded nemesis and history checker (`FaultTest`, `HistoryChecker`) and the list of what is not tolerated. The scenario tests listed below are deterministic.
 - Leader-side long polling, replication quotas, and fetch from followers.
 - Interaction of retention with replication: a follower whose fetch offset is below the leader's log start offset keeps retrying (`OFFSET_OUT_OF_RANGE`) and does not recover on its own.
 - Committed consumer offsets are still local files (ADR-0011), not replicated.
@@ -133,21 +132,10 @@ The controller (only while it is a ready Raft leader) ticks every few hundred mi
 `ClusterHarness` starts N nodes in one JVM on ephemeral ports with temp dirs, with `kill(id)`, `restart(id)`, `awaitLeader(tp)`, `awaitPartition(tp, predicate)` and `controllerId()`.
 
 - **Kill** closes the node's Ratis server, client sockets, listener and broker without a graceful leave or connection draining. It is in-process: threads and file descriptors go away, but there is no lost page cache and no half-finished fsync, so it is weaker than a process crash.
-- **Partitions.** Every Raft port is fronted by a `LinkProxy`. Nodes have one address in the Raft group, so a proxy cannot be per link; it finds the sender of each connection from the requestor id in the first Ratis frame and consults a `LinkFilter` of blocked directed links. A blocked link stalls bytes in the proxy until it heals (a stalled TCP connection, not a reset). `links().partition(a, b)` blocks both directions. The data (client) ports are not proxied. For data-path faults the harness has `pauseFetch(id, paused)`: while paused a node's follower fetchers send nothing, so it behaves as a slow or cut-off follower for every partition it follows (leader-side serving is unchanged). A fully cut-off leader is built from `links()` on the Raft links plus `pauseFetch` on the other nodes. There is no delay or reordering injection and no per-link data-port fault; 7.4 may add them. `ClusterHarness(..., replicaLag)` sets the replica lag time (tests use 1.5 s).
+- **Partitions.** Every Raft port is fronted by a `LinkProxy`. Nodes have one address in the Raft group, so a proxy cannot be per link; it finds the sender of each connection from the requestor id in the first Ratis frame and consults a `LinkFilter` of blocked directed links. A blocked link stalls bytes in the proxy until it heals (a stalled TCP connection, not a reset). `links().partition(a, b)` blocks both directions. The data (client) ports are not proxied. For data-path faults the harness has `pauseFetch(id, paused)`: while paused a node's follower fetchers send nothing, so it behaves as a slow or cut-off follower for every partition it follows (leader-side serving is unchanged). A fully cut-off leader is built from `links()` on the Raft links plus `pauseFetch` on the other nodes. There is no delay or reordering injection and no per-link data-port fault. A slow disk is `Log.setAppendDelayForTesting` (a sleep inside the append lock; zero and unused outside tests). `Nemesis` schedules all of these from a seed; `FaultRun` runs one seed; `HistoryChecker` checks the recorded history offline. `ClusterHarness(..., replicaLag)` sets the replica lag time (tests use 1.5 s).
 
 `ReplicationTest` (no Docker) covers: identical offsets, timestamps and CRC32C on all replicas and the epoch cache; HW gating of consumer fetch; `acks=all` with `NOT_ENOUGH_REPLICAS` and ISR below min; a pending `acks=all` not acknowledged with one copy; ISR shrink for a paused follower and expansion after it resumes; leader kill with a concurrent `acks=all` producer (no acknowledged record lost on the new leader); a divergent old leader truncating its unreplicated suffix and rejoining the ISR; stale-epoch produce to a deposed leader and failure of its pending `acks=all`; a follower restart reloading HW and epochs; unit checks of HW clamping and of the never-truncate-below-HW rule.
 
-## Faults (draft; filled in by 7.4)
+## Faults
 
-| Fault | Tolerated? | Evidence | Notes |
-|---|---|---|---|
-| One node killed, minority of the cluster | scenario tests pass; nemesis in 7.4 | `ClusterTest`, `ReplicationTest` (leader kill, follower kill and restart) | |
-| Node partitioned from the controller | to be shown in 7.4 | `ClusterTest` | treated as dead after `sessionTimeout` |
-| Controller killed | to be shown in 7.4 | `ClusterTest` | new controller waits one `sessionTimeout` |
-| All ISR members of a partition killed | partition unavailable, by design | `ClusterTest` | no unclean election |
-| Majority of nodes lost | not tolerated | | no controller, metadata frozen |
-| Acknowledged `acks=all` record survives leader failure | one scenario passes; random schedules and checker in 7.4 | `ReplicationTest` | |
-| Deposed leader with an unreplicated suffix | truncated on rejoin, scenario passes | `ReplicationTest` | KIP-101 style |
-| Follower cut off or slow | leaves the ISR after `replicaLagTime`, rejoins when caught up | `ReplicationTest` (fetch pause) | data ports are not proxied |
-| Committed offsets after failover | not tolerated | | local files, not replicated |
-| Slow disk, clock jumps, Byzantine faults, silent disk corruption | not tested / out of scope | | |
+The table of faults tolerated and not tolerated, the soak results and their environment are in [faults.md](faults.md). Summary: a minority of nodes can be killed, partitioned or slowed with no acknowledged `acks=all` record lost and all replicas identical after healing, in the runs documented there; majority loss, unclean election, real crashes with lost page cache, data-port network faults, clock faults and disk corruption beyond CRC detection are not tolerated or not tested.

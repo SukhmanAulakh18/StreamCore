@@ -30,6 +30,7 @@ final class ClusterHarness implements AutoCloseable {
     private final Duration heartbeat;
     private final int snapshotThreshold;
     private final Duration replicaLag;
+    private final java.util.Set<Integer> handedOut = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final LinkFilter filter = new LinkFilter();
     private final List<LinkProxy> proxies = new ArrayList<>();
     private final List<ClusterConfig.Peer> peers = new ArrayList<>();
@@ -56,7 +57,23 @@ final class ClusterHarness implements AutoCloseable {
         for (int i = 0; i < n; i++) start(i);
     }
 
-    private static int freePort() throws IOException {
+    /**
+     * A free port for a node's listener. Picked in 20000-29999, below Linux's ephemeral range, so the outgoing
+     * client sockets of a busy test cannot take it between the probe and the real bind (a Raft server whose bind
+     * failed keeps its storage lock for the rest of the JVM's life, so such a collision cannot be retried).
+     */
+    private int freePort() throws IOException {
+        java.util.concurrent.ThreadLocalRandom rnd = java.util.concurrent.ThreadLocalRandom.current();
+        for (int i = 0; i < 200; i++) {
+            int port = 20000 + rnd.nextInt(10000);
+            if (!handedOut.add(port)) continue; // a released probe port must not be handed to a second listener
+            try (ServerSocket s = new ServerSocket(port)) {
+                s.setReuseAddress(true);
+                return s.getLocalPort();
+            } catch (IOException busy) {
+                // try another
+            }
+        }
         try (ServerSocket s = new ServerSocket(0)) {
             s.setReuseAddress(true);
             return s.getLocalPort();
@@ -100,12 +117,24 @@ final class ClusterHarness implements AutoCloseable {
     synchronized void start(int id) throws IOException {
         if (nodes.containsKey(id)) throw new IllegalStateException("node " + id + " is running");
         Files.createDirectories(root.resolve("data-" + id));
+        int lockWaits = 0;
         for (int attempt = 1; ; attempt++) {
             try {
                 nodes.put(id, ClusterNode.start(configOf(id), root.resolve("data-" + id), BrokerConfig.defaults(),
                         ServerConfig.defaults()));
                 return;
             } catch (IOException | RuntimeException e) {
+                if (isStorageLockFailure(e) && lockWaits++ < 15) {
+                    // The killed instance's Raft storage lock is still in this JVM's lock table; wait for it to go.
+                    attempt--;
+                    try {
+                        Thread.sleep(300);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        throw e;
+                    }
+                    continue;
+                }
                 if (attempt >= 4 || !isBindFailure(e)) throw e;
                 ClusterConfig.Peer old = peers.get(id);
                 int realRaft = freePort();
@@ -113,6 +142,15 @@ final class ClusterHarness implements AutoCloseable {
                 peers.set(id, new ClusterConfig.Peer(id, old.host(), old.raftPort(), freePort(), realRaft));
             }
         }
+    }
+
+    private static boolean isStorageLockFailure(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof java.nio.channels.OverlappingFileLockException) return true;
+            String m = t.getMessage();
+            if (m != null && m.contains("Failed to lock storage")) return true;
+        }
+        return false;
     }
 
     private static boolean isBindFailure(Throwable e) {

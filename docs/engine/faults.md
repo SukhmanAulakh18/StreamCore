@@ -1,0 +1,129 @@
+# Faults tolerated and not tolerated (experimental replication)
+
+This is the Phase 7 deliverable: what the replicated engine was tested against, what it guarantees under those faults, and what it does not. It describes the design of [replication.md](replication.md) (ADR-0022). The engine is experimental. It is not production-ready and not Kafka-compatible, and nothing here changes that. A guarantee in this document means "this invariant held in every run listed here"; it is evidence from tests, not a proof.
+
+## How the faults are tested
+
+`FaultTest` (engine test sources, package `cluster`) runs, for each seed:
+
+1. A fresh in-process cluster of 3 nodes with a replicated topic (1 partition, replication factor 3, `min.insync.replicas` 2). Session timeout 1.5 s, replica lag time 1.5 s.
+2. A workload: 3 producers with `acks=all` and 1 with `acks=1`, writing values `p<producer>-<seq>`, each batch of 1 to 3 records. A failed or timed out produce is retried with the same values (so retries can duplicate records). Producers find the leader from the cluster's own metadata. Two consumers read from the leader the whole time: one incrementally, one from offset 0 on every pass. A sampler records the high watermark (HW) of every node that is the leader in its own view, every 25 ms.
+3. `Nemesis`, a scheduler driven by `java.util.Random(seed)`, over a 5 s fault phase (about 0.15 to 0.8 s between faults, durations 0.7 to 4 s). Faults:
+   - **Kill and restart** of a follower, of the current leader, or of the controller (in-process stop of Ratis, sockets and broker, then a restart on the same data). At most one node is down at a time.
+   - **Raft link partitions** with `LinkFilter`: one node cut off from both others (the leader, or a random node), or one pair of nodes cut. In the "full" variant of the isolation the other two nodes also stop fetching, so the isolated node cannot replicate either way (the data ports are not proxied).
+   - **Data-path stalls**: `pauseFetch` on a node, so it falls behind as a follower.
+   - **Slow disk**: `Log.setAppendDelayForTesting`, 40 to 300 ms added to every append of one node's log (leader appends and follower appends alike).
+   Faults can overlap (a kill during an isolation, for example), so the cluster sometimes has no majority for a while. Safety must hold then; availability need not.
+4. All faults healed and every node restarted, then a settle period until all three nodes are running, the ISR has all three, and every log end and HW is equal (deadline 25 s; failing to converge is a failure).
+5. `HistoryChecker` on the recorded history.
+
+Everything is a function of the seed except thread timing: a seed reproduces the schedule (which faults, targets, gaps and durations) and usually, not always, the outcome. A failing run prints the seed, the violations, the offending records and the timeline of injected faults, and writes them to `engine/build/faults/failure-<seed>.txt`.
+
+### What the checker asserts
+
+| Check | Meaning |
+|---|---|
+| No acknowledged loss | Every `acks=all` record the client saw acknowledged is in the final committed log, at the offset it was acknowledged at. |
+| Offsets | Unique, contiguous and monotonic in the final log. |
+| Replica agreement | After settle, all replicas hold byte-identical records (offset, timestamp, key, value) up to the final HW, and pass CRC verification. |
+| Consumers | No consumer record at or above the HW its own fetch reported, and no record a consumer read that is missing or different in the final committed log. |
+| Per-producer order | For acknowledged `acks=all` records of one producer, a higher sequence has a higher offset. |
+| HW monotonic | The HW of one node in one leader epoch (and one run of that node) never decreases. No HW ever sampled is above the final HW (committed data does not vanish). |
+| No fail-stop | No replica stopped itself because of a violated invariant (for example a truncate below the HW). |
+
+Counted, never asserted: `acks=1` records that are not in the final log, duplicates in the final log (the engine has no idempotent producer), duplicates that landed out of order, and HW decreases of a node in one epoch across a restart of that node. `HistoryCheckerTest` feeds the checker synthetic histories to show it catches each violation above.
+
+## Tolerated
+
+"Minority" means one of three nodes. All evidence is in-process, on loopback (see the not-tolerated list for what that leaves out).
+
+| Fault | Guarantee observed | Evidence |
+|---|---|---|
+| One node killed and restarted: follower, leader or controller | No acknowledged `acks=all` record lost; replicas identical after healing; the partition elects a new leader from the ISR and the killed node truncates its divergent suffix and rejoins. | `FaultTest` (kills in every seed run: see the soak table), `ReplicationTest` (leader kill with a concurrent `acks=all` producer, divergent old leader), `ClusterTest` |
+| Leader or any node cut off from the other two on the Raft links (with or without the data path also cut) | The cut-off leader cannot change the ISR or acknowledge `acks=all`; after healing it truncates and rejoins. No acknowledged loss. | `FaultTest`, `ReplicationTest` (stale-epoch produce to a deposed leader) |
+| One pair of nodes partitioned | Cluster stays consistent; same checks. | `FaultTest` |
+| Follower stalled or slow (fetch pause, slow disk) | Leaves the ISR after the replica lag time and rejoins when caught up; `acks=all` fails with `NOT_ENOUGH_REPLICAS` while the ISR is below 2. No acknowledged loss. | `FaultTest`, `ReplicationTest` |
+| Slow disk on the leader | Appends slow down; `acks=all` still only completes at the HW. No acknowledged loss. | `FaultTest` |
+| Consumers during all of the above | Never read at or above the HW, and everything they read is in the final committed log. | `FaultTest` |
+| `acks=1` | Not tolerated by design: acknowledged records can be lost on failover. They are counted, not asserted (see the results). | `FaultTest` (counted) |
+| Producer retries | Can duplicate records. Counted. | `FaultTest` (counted) |
+
+## Not tolerated, or not tested
+
+| Fault | Status |
+|---|---|
+| More than one of three nodes lost at once (more than `RF - min.insync.replicas` for data, or a lost Raft majority) | Not tolerated for availability: no controller, metadata frozen, no `acks=all`. Safety under overlapping faults is exercised (the nemesis overlaps a kill and an isolation), but no availability claim is made. |
+| All ISR members of a partition lost | The partition stays unavailable. Unclean election is not supported by design. If the last replica to leave the ISR is lost for good, the data is lost. |
+| Real process crash, power loss, lost page cache | Not tested. Kills are in-process: file descriptors and threads go away but nothing is half-written and the page cache survives. The flush policy during the soak was `EVERY_APPEND`; other policies (ADR-0006) are not tested with replication. |
+| Network faults on the data ports (client and replica fetch traffic) | Not injected. Only the Raft links go through the proxy; replica fetch traffic is cut with `pauseFetch`, which is a clean stop, not a stall mid-frame, a reset, a delay or a reorder. |
+| Delay, reordering, duplication or asymmetric loss on any link | Not tested (partitions are symmetric stalls, plus `blockOneWay` which the nemesis does not use). |
+| Clock skew and jumps | Not tested. Timeouts use the monotonic clock; record timestamps come from clients. |
+| Disk corruption, or a disk that loses fsynced data | Detected only as far as CRC32C and log recovery go (see storage-format.md). Not tested under replication. Silent loss is out of scope (ADR-0022). |
+| Retention with lagging followers | A follower whose fetch offset is below the leader's log start never recovers on its own. Not tested. |
+| Consumer offsets | Not replicated (local files, ADR-0011): after a failover a consumer group's committed offset is not available on the new leader's node. |
+| Idempotent producer | Not implemented: a retry can duplicate records, and duplicates can land out of order. |
+| Dynamic membership, replica reassignment, rack awareness | Out of scope. |
+| Byzantine faults | Out of scope. |
+| More than one partition, more than one topic, more than three nodes | The nemesis runs one partition on three nodes. Other shapes are exercised only by the deterministic tests. |
+| Load | The workload is small (hundreds of acknowledged `acks=all` records per second at best). Large batches, large records and long runs are not covered. |
+| HW across a restart of a node in the same epoch | Observed, not fixed. The soak counts cases where a node that was the leader in some epoch shows a lower HW in that epoch after a restart of itself. The likely cause is that a restarted node reloads its checkpointed HW (written about every 500 ms) before it recomputes the real one; this was not investigated further. No acknowledged record was lost in the runs below. |
+
+## Soak results
+
+Command: `./gradlew :engine:faultSoak -Pfaults.seeds=200 -Pfaults.firstSeed=2000` (the task runs only `FaultTest`; default 100 seeds). Reproduce one seed: `./gradlew :engine:test --tests '*FaultTest*' -Pfaults.seed=<seed>`. Output: `engine/build/faults/summary.txt` and `seeds.tsv`. The normal `:engine:test` runs 5 seeds (1 to 5) of the same test, about 35 s.
+
+### Environment
+
+| | |
+|---|---|
+| Hardware | 4 vCPUs (`nproc` 4), Intel Xeon Processor @ 2.30 GHz (virtual machine), 16 GB RAM |
+| OS | Ubuntu 24.04.5 LTS, Linux 6.18.44 x86_64 |
+| Storage | ext4 on a virtual disk (`/dev/vda`); data directories under `/tmp` |
+| JVM | OpenJDK 64-Bit Server VM 21.0.13.1 (Ubuntu build 21.0.13.1+2-1-24.04.1), mixed mode, default GC (G1) and heap. The only JVM options were the environment's: `JAVA_TOOL_OPTIONS` (trust store and proxy settings) and `_JAVA_OPTIONS=-XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock` |
+| Build | Gradle test JVM, JUnit 6, Ratis 3.3.1 (Netty transport) |
+| Flush policy | `EVERY_APPEND` (fsync per append batch; the `LogConfig` default) |
+| Cluster | 3 nodes in one JVM, loopback, session timeout 1.5 s, replica lag time 1.5 s, 1 partition, RF 3, `min.insync.replicas` 2 |
+| Per seed | 5 s of faults, then heal and settle; about 7 s per seed on average |
+
+### Results
+
+Two runs on the final code, 320 seeds in total, **0 violations**:
+
+| | Run A | Run B | Total |
+|---|---|---|---|
+| Seeds | 200 (2000 to 2199) | 120 (1000 to 1119) | 320 |
+| Wall time | 1368 s | 824 s | 2192 s |
+| Seeds with a violation | 0 | 0 | 0 |
+| Slowest seed / slowest settle | 8.9 s / 1.6 s | 8.7 s / 1.5 s | |
+| Kill follower | 100 | 67 | 167 |
+| Kill leader | 120 | 58 | 178 |
+| Kill controller | 42 | 37 | 79 |
+| Isolate leader (Raft links) | 137 | 82 | 219 |
+| Isolate a node, data path also stopped | 84 | 60 | 144 |
+| Partition of one pair | 105 | 52 | 157 |
+| Fetch stall | 206 | 129 | 335 |
+| Slow disk | 168 | 118 | 286 |
+| **Faults injected** | 962 | 603 | **1565** |
+| Acknowledged `acks=all` records (all in the final log) | 75,393 | 38,011 | 113,404 |
+| Acknowledged `acks=1` records | 139,959 | 80,354 | 220,313 |
+| `acks=1` records missing from the final log (allowed, counted) | 8,935 | 2,698 | 11,633 (5.3%) |
+| Duplicates in the final logs (retries, allowed, counted) | 314 | 143 | 457 |
+| Duplicates that landed out of order (allowed, counted) | 166 | 70 | 236 |
+| HW decreases of a node in one epoch across its own restart (counted) | 28 | 8 | 36 |
+| Records in the final committed logs | 206,900 | 115,985 | 322,885 |
+| Consumer observations checked | 965,559 | 525,038 | 1,490,597 |
+
+Producer errors seen (retried): `NOT_ENOUGH_REPLICAS`, `NOT_LEADER`, `FENCED_LEADER_EPOCH`, `LEADER_NOT_AVAILABLE`, I/O errors and socket timeouts; no batch was abandoned. The `acks=all` rate was about 70 acknowledged records per second averaged over the fault phases; it says nothing about throughput (the workload is not a benchmark).
+
+### Runs before the final code
+
+These are kept because they found problems, not hidden because they were not clean:
+
+- **Seeds 1000 to 1119, before the test harness picked ports from a fixed range**: one aborted seed (1079): a node's Ratis server could not lock its storage directory when the harness started it. This is a test-harness limitation: a Raft server whose start fails (for example on a port clash) keeps its storage lock for the life of the JVM. The harness now picks ports from 20000 to 29999 (below the ephemeral range) and never hands one port out twice. The other 119 seeds had no violation.
+- **Seeds 1000 to 1119, with the port range but not yet the "never twice" rule**: one failure, seed 1020: after the fault phase one follower (node 2, restarted at the end of the phase) stayed at log end 746 and HW 676 while the leader was at 1053, outside the ISR, for the full 25 s settle deadline. Nothing was lost; the cluster did not converge. It did **not** reproduce in 3 reruns of the seed, nor in the 320 seeds of the final runs above, which include seeds 1000 to 1119 again. The cause is not known and it is not fixed. This run still had the harness bug described in the next item (a port could be handed to two listeners), which cannot be ruled out as the cause, but nothing shows that it was; the settle failure message now prints each node's fetch state and the stacks of the follower fetcher threads, so the next occurrence will be diagnosable. Treat it as an open liveness question: a restarted follower may, rarely, fail to catch up for a long time.
+- A seed (2032) in an interrupted run aborted at cluster start; that was a bug in the new port allocation of the harness (the same random port handed out twice, so the node could not bind), fixed before the final runs.
+
+### Bugs found in the engine
+
+None that was confirmed. The one unexplained event is seed 1020 above. The HW observation in the not-tolerated list is a behaviour, not a violation of the checked properties.
+
