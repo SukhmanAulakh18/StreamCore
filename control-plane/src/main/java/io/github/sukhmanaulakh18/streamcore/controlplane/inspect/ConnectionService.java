@@ -11,11 +11,14 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.Connection
 import io.github.sukhmanaulakh18.streamcore.controlplane.kafka.KafkaGateway;
 import io.github.sukhmanaulakh18.streamcore.controlplane.kafka.KafkaModels.ClusterInfo;
 import io.github.sukhmanaulakh18.streamcore.controlplane.kafka.KafkaSession;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 @Service
 public class ConnectionService {
 
+    private static final Logger log = LoggerFactory.getLogger(ConnectionService.class);
     private static final int MAX_ERROR = 300;
 
     private final ClusterService clusters;
@@ -41,11 +44,29 @@ public class ConnectionService {
             ClusterInfo info = session.describeCluster(properties.kafka().connectionTestTimeoutMs());
             result = new ConnectionTest(true, elapsedMs(start), info.clusterId(), info.brokerCount(), info.controllerId(), null);
         } catch (RuntimeException e) {
-            result = new ConnectionTest(false, elapsedMs(start), null, null, null, shortError(e));
+            // The client's own message can name hosts and internals; the caller gets a fixed text, the log the detail.
+            log.warn("Connection test of cluster {} failed: {}", clusterId, shortError(e));
+            result = new ConnectionTest(false, elapsedMs(start), null, null, null, publicMessage(e));
         }
         boolean ok = result.ok();
         tx.inWorkspace(ws, () -> audit.append(ws, "cluster.connection_tested", cluster.id().toString(), Map.of("ok", ok)));
         return result;
+    }
+
+    /** A fixed message for the caller: authentication failed, timed out, or could not connect. */
+    static String publicMessage(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof org.apache.kafka.common.errors.AuthenticationException
+                    || t instanceof org.apache.kafka.common.errors.AuthorizationException) {
+                return "Authentication failed.";
+            }
+        }
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof org.apache.kafka.common.errors.TimeoutException || t instanceof java.util.concurrent.TimeoutException) {
+                return "The connection timed out.";
+            }
+        }
+        return "Could not connect to the cluster.";
     }
 
     static String shortError(Throwable e) {

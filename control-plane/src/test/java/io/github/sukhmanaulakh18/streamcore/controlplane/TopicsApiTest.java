@@ -38,6 +38,8 @@ class TopicsApiTest extends IntegrationTestBase {
         assertThat(j.get("clusterId").isNull()).isTrue();
         String error = j.get("error").asString();
         assertThat(error).isNotBlank().hasSizeLessThanOrEqualTo(300).doesNotContain("\n").doesNotContain("\tat ");
+        assertThat(error).isIn("Could not connect to the cluster.", "The connection timed out.", "Authentication failed.");
+        assertThat(error).doesNotContain("Exception").doesNotContain("localhost").doesNotContain("kafka").doesNotContain("Kafka");
         assertThat(get(clusterPath(id) + "/topics").status()).isEqualTo(502);
     }
 

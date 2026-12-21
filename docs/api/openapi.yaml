@@ -1398,7 +1398,7 @@ components:
         clusterId: { type: [string, "null"], description: 'Kafka''s own cluster id.' }
         brokerCount: { type: [integer, "null"] }
         controllerId: { type: [integer, "null"] }
-        error: { type: [string, "null"], description: 'Short reason when `ok` is false. No stack trace.' }
+        error: { type: [string, "null"], description: 'Fixed reason when `ok` is false: could not connect, timed out or authentication failed. No client exception text; the detail is in the server log.' }
 
     TopicSummary:
       type: object
