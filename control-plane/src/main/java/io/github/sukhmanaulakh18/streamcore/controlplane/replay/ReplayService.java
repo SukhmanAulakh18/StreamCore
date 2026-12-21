@@ -273,7 +273,7 @@ public class ReplayService {
         UUID approver = requester(ws, ctx.caller());
         Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
         Job approved = tx.inWorkspace(ws, () -> {
-            if (!repository.approve(ws, job.id(), approver, now)) {
+            if (!repository.approve(ws, job.id(), approver, now, target.isSandbox(), target.bootstrapServers())) {
                 throw ApiException.conflict("The replay is no longer planned.");
             }
             Job updated = repository.find(ws, job.id()).orElseThrow().job();

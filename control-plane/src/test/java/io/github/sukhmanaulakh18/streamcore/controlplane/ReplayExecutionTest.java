@@ -281,6 +281,38 @@ class ReplayExecutionTest extends ReplayTestBase {
         assertThat(actions(id)).containsExactly("replay.planned", "replay.approved", "replay.started", "replay.failed");
     }
 
+    @Test
+    void aTargetThatStoppedBeingASandboxAfterApprovalFailsTheJobWithoutWriting() throws Exception {
+        assertTargetChangeFailsTheJob("update clusters set is_sandbox = false where id = :c");
+    }
+
+    @Test
+    void aTargetWhoseBootstrapServersChangedAfterApprovalFailsTheJobWithoutWriting() throws Exception {
+        assertTargetChangeFailsTheJob("update clusters set bootstrap_servers = 'elsewhere.invalid:9092' where id = :c");
+    }
+
+    private void assertTargetChangeFailsTheJob(String changeSql) throws Exception {
+        String src = newTopic("ex-chg", 1);
+        String dst = newTopic("ex-chg-dst", 1);
+        KafkaFixture.produceNumbered(src, 10);
+        String cluster = registerSandboxKafka();
+        String id = planned(localOwner(), body(cluster, src, 0, 9, null, cluster, dst, null));
+        worker.halt();
+        try {
+            approve(id);
+            ownerTx(workspaceId("local"), j -> j.sql(changeSql).param("c", UUID.fromString(cluster)).update());
+        } finally {
+            worker.start();
+        }
+
+        JsonNode done = awaitStatus(id, WAIT, "succeeded", "failed");
+
+        assertThat(done.get("status").asString()).as(done.toString()).isEqualTo("failed");
+        assertThat(done.get("error").asString()).contains("changed after approval");
+        assertThat(done.get("recordsDone").asLong()).isZero();
+        assertThat(KafkaFixture.readAll(dst)).isEmpty();
+    }
+
     private static long recordsDone(UUID id) {
         return ownerTx(workspaceId("local"), j -> j.sql("select records_done from replay_jobs where id = :id")
                 .param("id", id).query(Long.class).single());

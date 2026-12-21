@@ -74,6 +74,8 @@ final class ReplayRunner {
     private final UUID ws;
     private final UUID id;
     private final Job job;
+    private final Boolean approvedTargetSandbox;
+    private final String approvedTargetBootstrap;
     private final String needle;
     private final double leaseSeconds;
     private final AuditActor actor = AuditActor.system("replay-worker");
@@ -96,6 +98,8 @@ final class ReplayRunner {
         this.ws = claimed.workspaceId();
         this.job = claimed.job();
         this.id = job.id();
+        this.approvedTargetSandbox = claimed.approvedTargetSandbox();
+        this.approvedTargetBootstrap = claimed.approvedTargetBootstrap();
         this.cancel = claimed.cancelRequested();
         this.written = job.recordsDone();
         this.checkpointedWritten = job.recordsDone();
@@ -129,6 +133,7 @@ final class ReplayRunner {
     }
 
     private void execute() {
+        requireTargetUnchanged();
         ClusterConnection source = env.clusters().connection(ws, job.source().clusterId().toString());
         ClusterConnection target = env.clusters().connection(ws, job.target().clusterId().toString());
         // A producer asks the broker for the topic's metadata, and a broker may create an unknown topic on that request;
@@ -180,6 +185,18 @@ final class ReplayRunner {
                 }
             }
             case LOST -> { }
+        }
+    }
+
+    /** The approval covered the target cluster as it was then; a changed sandbox flag or bootstrap list voids it. */
+    private void requireTargetUnchanged() {
+        if (approvedTargetSandbox == null || approvedTargetBootstrap == null) {
+            return; // approved before the target was recorded
+        }
+        var target = env.clusters().get(ws, job.target().clusterId().toString());
+        if (target.isSandbox() != approvedTargetSandbox || !target.bootstrapServers().equals(approvedTargetBootstrap)) {
+            throw new IllegalStateException("The target cluster's sandbox flag or bootstrap servers changed after approval; "
+                    + "nothing was written. Plan and approve the replay again.");
         }
     }
 

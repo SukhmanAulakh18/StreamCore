@@ -30,7 +30,7 @@ public class ReplayRepository {
     /** A job as stored, with the columns the API does not show. */
     public record Stored(
             Job job, UUID workspaceId, UUID sourceClusterId, UUID targetClusterId, boolean cancelRequested,
-            String leaseOwner, Instant leaseUntil) {}
+            String leaseOwner, Instant leaseUntil, Boolean approvedTargetSandbox, String approvedTargetBootstrap) {}
 
     /** Where to look for work: a job and the workspace to open to claim it. */
     public record Candidate(UUID id, UUID workspaceId) {}
@@ -39,7 +39,7 @@ public class ReplayRepository {
             select j.id, j.workspace_id, j.status, j.source::text as source, j.target::text as target,
                    j.options::text as options, j.plan::text as plan, j.source_cluster_id, j.target_cluster_id,
                    j.records_done, j.last_source_offset, j.cancel_requested, j.lease_owner, j.lease_until,
-                   j.created_at, j.updated_at, j.expires_at, j.error,
+                   j.approved_target_sandbox, j.approved_target_bootstrap, j.created_at, j.updated_at, j.expires_at, j.error,
                    ru.id as req_id, ru.email as req_email, ru.display_name as req_name,
                    au.id as app_id, au.email as app_email, au.display_name as app_name
             from replay_jobs j
@@ -69,7 +69,8 @@ public class ReplayRepository {
                 rs.getString("error"));
         return new Stored(job, rs.getObject("workspace_id", UUID.class), rs.getObject("source_cluster_id", UUID.class),
                 rs.getObject("target_cluster_id", UUID.class), rs.getBoolean("cancel_requested"),
-                rs.getString("lease_owner"), instant(rs, "lease_until"));
+                rs.getString("lease_owner"), instant(rs, "lease_until"),
+                rs.getObject("approved_target_sandbox", Boolean.class), rs.getString("approved_target_bootstrap"));
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {
@@ -123,12 +124,15 @@ public class ReplayRepository {
     }
 
     /** planned to approved; false when the job is no longer planned or has expired. */
-    public boolean approve(UUID workspaceId, UUID id, UUID approvedBy, Instant now) {
+    public boolean approve(UUID workspaceId, UUID id, UUID approvedBy, Instant now, boolean targetSandbox,
+            String targetBootstrap) {
         return jdbc.sql("""
-                update replay_jobs set status = 'approved', approved_by = :by, updated_at = :now
+                update replay_jobs set status = 'approved', approved_by = :by, updated_at = :now,
+                    approved_target_sandbox = :sandbox, approved_target_bootstrap = :bootstrap
                 where workspace_id = :ws and id = :id and status = 'planned' and expires_at > :now
                 """)
                 .param("by", approvedBy).param("now", Timestamp.from(now)).param("ws", workspaceId).param("id", id)
+                .param("sandbox", targetSandbox).param("bootstrap", targetBootstrap)
                 .update() > 0;
     }
 
