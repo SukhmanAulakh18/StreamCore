@@ -83,6 +83,20 @@ class InvitesAndMembersTest extends IntegrationTestBase {
     }
 
     @Test
+    void loweringACreatorsRoleRevokesTheirApiKeys() {
+        Tenant t = newTenant();
+        String ws = "/api/v1/workspaces/" + t.slug();
+        Client admin = userIn(t.slug(), "admin");
+        String key = apiKey(admin, t.slug(), "admin");
+        assertThat(newClient().bearer(key).get(ws + "/clusters").status()).isEqualTo(200);
+
+        String adminId = userId(admin.email).toString();
+        assertThat(t.owner().patch(ws + "/members/" + adminId, "{\"role\":\"viewer\"}").status()).isEqualTo(200);
+
+        assertThat(newClient().bearer(key).get(ws + "/clusters").status()).isEqualTo(401);
+    }
+
+    @Test
     void ownerRulesAndLastOwner() {
         Tenant t = newTenant();
         String ws = "/api/v1/workspaces/" + t.slug();

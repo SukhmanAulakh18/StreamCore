@@ -27,7 +27,7 @@ register, login and the invite preview needs a caller.
 - **Passwords.** Argon2id; 12 to 128 characters; rejected if on the bundled list of the 10,000 most common passwords
   (compared case-insensitively). An unknown email costs the same time as a wrong password. Changing the password with a
   wrong current password is a 400 on field `currentPassword` (not 401) and counts toward the rate limit.
-- **Rate limit.** Per lower-cased email and per client IP: 5 failures, then a backoff of 2^(n-5) seconds up to 15 minutes
+- **Rate limit.** Per lower-cased email and per client IP. A password check first reserves an attempt slot, so failures plus checks still running never exceed 5 (parallel guesses get 429 instead of all being verified). Registration shares the limiter under its own per-IP key: refused registrations (closed, bad invite, taken email) count as failures, and closed registration is refused before the password is hashed. 5 failures, then a backoff of 2^(n-5) seconds up to 15 minutes
   (429 with `Retry-After`). The window lapses 15 minutes after the last failure; a success clears the email counter. State
   is in memory, so it is per instance and lost on restart. The client IP is the socket address; behind a reverse proxy
   set `server.forward-headers-strategy` deliberately, and do not trust `X-Forwarded-For` otherwise. An attacker can lock

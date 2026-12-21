@@ -71,4 +71,33 @@ class LoginRateLimiterTest {
         }
         assertThat(limiter.size()).isLessThanOrEqualTo(50);
     }
+
+    @Test
+    void reservingSlotsIsAtomicAndBoundedByTheFailureLimit() throws Exception {
+        LoginRateLimiter limiter = new LoginRateLimiter(new MutableClock(), props(100));
+        int n = 50;
+        java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(n);
+        try {
+            java.util.List<java.util.concurrent.Future<Boolean>> granted = new java.util.ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                granted.add(pool.submit(() -> {
+                    go.await();
+                    return limiter.reserve("a@x", "1.1.1.1").isEmpty();
+                }));
+            }
+            go.countDown();
+            int reserved = 0;
+            for (java.util.concurrent.Future<Boolean> f : granted) {
+                if (f.get()) {
+                    reserved++;
+                }
+            }
+            assertThat(reserved).isEqualTo(5);
+        } finally {
+            pool.shutdownNow();
+        }
+        limiter.release("a@x", "1.1.1.1");
+        assertThat(limiter.reserve("a@x", "1.1.1.1")).isEmpty();
+    }
 }

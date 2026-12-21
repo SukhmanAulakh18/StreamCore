@@ -58,7 +58,8 @@ public class AuthService {
         return email == null ? null : email.strip().toLowerCase(Locale.ROOT);
     }
 
-    public UserRepository.Account register(String emailInput, String password, String displayName, String inviteToken) {
+    public UserRepository.Account register(String emailInput, String password, String displayName, String inviteToken,
+            String address) {
         List<ApiException.FieldError> errors = new ArrayList<>();
         String email = normalizeEmail(emailInput);
         if (email == null || email.length() > 254 || !EMAIL.matcher(email).matches()) {
@@ -79,7 +80,37 @@ public class AuthService {
         if (!errors.isEmpty()) {
             throw ApiException.validation(errors);
         }
-        String hash = passwords.hash(password);
+        reserveOrThrow(limiter.reserveRegistration(address));
+        try {
+            // Refuse closed registration and unknown invites before spending an Argon2 hash on the request.
+            tx.inTransaction(() -> {
+                requireMayRegister(inviteToken);
+                return null;
+            });
+            String hash = passwords.hash(password);
+            return registerInTransaction(email, name, hash, inviteToken);
+        } catch (ApiException e) {
+            limiter.recordRegistrationFailure(address);
+            throw e;
+        } finally {
+            limiter.releaseRegistration(address);
+        }
+    }
+
+    private InviteRepository.Open requireMayRegister(String inviteToken) {
+        InviteRepository.Open invite = null;
+        if (inviteToken != null && !inviteToken.isBlank()) {
+            invite = invites.findOpenByHash(InviteService.hashToken(inviteToken), clock.instant())
+                    .orElseThrow(() -> ApiException.notFound("Invite"));
+        }
+        boolean open = properties.auth().registration() == StreamcoreProperties.Auth.Registration.OPEN;
+        if (invite == null && !open && users.anyExist()) {
+            throw ApiException.forbidden("Registration is closed. Ask a workspace admin for an invite.");
+        }
+        return invite;
+    }
+
+    private UserRepository.Account registerInTransaction(String email, String name, String hash, String inviteToken) {
         return tx.inTransaction(() -> {
             // One registration at a time, so two simultaneous "first" accounts cannot both become owners.
             jdbc.sql("select pg_advisory_xact_lock(hashtextextended('register', 0))").query((rs, i) -> 1).single();
@@ -117,17 +148,24 @@ public class AuthService {
         if (email == null || email.isEmpty() || email.length() > 254 || password == null || password.length() > 128) {
             throw ApiException.validation("body", "email and password are required.");
         }
-        requireNotBlocked(email, address);
-        UserRepository.Account account = users.findByEmail(email).orElse(null);
+        reserveOrThrow(limiter.reserve(email, address));
+        UserRepository.Account account;
         boolean ok;
-        if (account == null) {
-            passwords.matchAgainstDummy(password);
-            ok = false;
-        } else {
-            ok = passwords.matches(password, account.passwordHash());
+        try {
+            account = users.findByEmail(email).orElse(null);
+            if (account == null) {
+                passwords.matchAgainstDummy(password);
+                ok = false;
+            } else {
+                ok = passwords.matches(password, account.passwordHash());
+            }
+            if (!ok) {
+                limiter.recordFailure(email, address);
+            }
+        } finally {
+            limiter.release(email, address);
         }
         if (!ok) {
-            limiter.recordFailure(email, address);
             tx.inTransaction(() -> {
                 audit.append(null, new AuditActor("user", null, email), "auth.login_failed", null, Map.of("ip", address));
                 return null;
@@ -155,13 +193,22 @@ public class AuthService {
      * invalid) and counts as a failed login for the user's email.
      */
     public void changePassword(Caller.User user, String current, String next, String address) {
-        requireNotBlocked(user.email(), address);
         if (current == null || current.length() > 128) {
             throw ApiException.validation("currentPassword", "Is required.");
         }
-        UserRepository.Account account = users.findById(user.id()).orElseThrow(ApiException::unauthorized);
-        if (!passwords.matches(current, account.passwordHash())) {
-            limiter.recordFailure(user.email(), address);
+        reserveOrThrow(limiter.reserve(user.email(), address));
+        boolean matches;
+        UserRepository.Account account;
+        try {
+            account = users.findById(user.id()).orElseThrow(ApiException::unauthorized);
+            matches = passwords.matches(current, account.passwordHash());
+            if (!matches) {
+                limiter.recordFailure(user.email(), address);
+            }
+        } finally {
+            limiter.release(user.email(), address);
+        }
+        if (!matches) {
             tx.inTransaction(() -> {
                 audit.append(null, "auth.password_change_failed", null, Map.of("ip", address));
                 return null;
@@ -178,8 +225,8 @@ public class AuthService {
         limiter.clearEmail(user.email());
     }
 
-    private void requireNotBlocked(String email, String address) {
-        limiter.blockedFor(email, address).ifPresent(wait -> {
+    private static void reserveOrThrow(java.util.Optional<java.time.Duration> refused) {
+        refused.ifPresent(wait -> {
             throw ApiException.tooManyRequests(Math.max(1, (wait.toMillis() + 999) / 1000));
         });
     }

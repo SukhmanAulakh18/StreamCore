@@ -105,6 +105,35 @@ class AuthTest extends IntegrationTestBase {
     }
 
     @Test
+    void parallelWrongPasswordLoginsNeverExceedTheFailureLimit() throws Exception {
+        String email = uniqueEmail();
+        signedUp(email);
+        int n = 50;
+        java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(n);
+        try {
+            List<java.util.concurrent.Future<Integer>> results = new java.util.ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                results.add(pool.submit(() -> {
+                    Client c = newClient();
+                    go.await();
+                    return c.login(email, "wrong-password-123").status();
+                }));
+            }
+            go.countDown();
+            int verified = 0;
+            for (java.util.concurrent.Future<Integer> f : results) {
+                if (f.get() == 401) {
+                    verified++;
+                }
+            }
+            assertThat(verified).isLessThanOrEqualTo(5);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     void wrongCurrentPasswordCountsTowardTheLoginRateLimit() {
         String email = uniqueEmail();
         Client c = loggedIn(email);

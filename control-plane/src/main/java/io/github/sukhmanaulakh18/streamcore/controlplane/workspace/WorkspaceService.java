@@ -118,6 +118,9 @@ public class WorkspaceService {
                 throw ApiException.conflict("The workspace must keep at least one owner.");
             }
             repository.setRole(ctx.id(), userId, role.value());
+            if (role.compareTo(current) < 0) {
+                apiKeys.revokeCreatedBy(ctx.id(), userId, "creator role lowered");
+            }
             Map<String, Object> details = new LinkedHashMap<>();
             details.put("email", target.user().email());
             details.put("from", current.value());

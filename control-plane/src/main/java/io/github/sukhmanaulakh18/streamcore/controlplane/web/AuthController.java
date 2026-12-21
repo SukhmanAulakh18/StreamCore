@@ -52,7 +52,8 @@ public class AuthController {
 
     @PostMapping("/auth/register")
     public ResponseEntity<Me> register(@RequestBody RegisterRequest body, HttpServletRequest request, HttpServletResponse response) {
-        UserRepository.Account account = auth.register(body.email(), body.password(), body.displayName(), body.inviteToken());
+        UserRepository.Account account = auth.register(body.email(), body.password(), body.displayName(), body.inviteToken(),
+                request.getRemoteAddr());
         return ResponseEntity.status(HttpStatus.CREATED).body(signIn(account, request, response));
     }
 

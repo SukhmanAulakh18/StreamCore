@@ -2,14 +2,25 @@ package io.github.sukhmanaulakh18.streamcore.controlplane;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.sukhmanaulakh18.streamcore.controlplane.auth.LoginRateLimiter;
+import io.github.sukhmanaulakh18.streamcore.controlplane.auth.PasswordService;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.TestPropertySource;
 
 /** The default registration mode (ADR-0016). Runs in its own application context against an emptied users table. */
 @TestPropertySource(properties = "streamcore.auth.registration=first-user-only")
 class FirstUserOnlyTest extends IntegrationTestBase {
+
+    @MockitoSpyBean
+    PasswordService passwords;
+
+    @Autowired
+    LoginRateLimiter registrationLimiter;
 
     @BeforeEach
     void noUsers() {
@@ -58,5 +69,22 @@ class FirstUserOnlyTest extends IntegrationTestBase {
         // 409 for an existing email only with a valid invite
         String token2 = first.post("/api/v1/workspaces/local/invites", "{\"role\":\"viewer\"}").json().get("token").asString();
         assertThat(newClient().post("/api/v1/auth/register", registration("second@example.test", token2)).status()).isEqualTo(409);
+    }
+
+    @Test
+    void closedRegistrationIsRefusedBeforeHashingAndRepeatedRefusalsAreRateLimited() {
+        assertThat(newClient().post("/api/v1/auth/register", registration("first@example.test", null)).status()).isEqualTo(201);
+        Mockito.clearInvocations(passwords);
+        registrationLimiter.reset();
+
+        assertThat(newClient().post("/api/v1/auth/register", registration("second@example.test", null)).status()).isEqualTo(403);
+        assertThat(newClient().post("/api/v1/auth/register", registration("third@example.test", "y".repeat(43))).status()).isEqualTo(404);
+        Mockito.verify(passwords, Mockito.never()).hash(Mockito.anyString());
+
+        for (int i = 0; i < 3; i++) {
+            assertThat(newClient().post("/api/v1/auth/register", registration("second@example.test", null)).status()).isEqualTo(403);
+        }
+        assertThat(newClient().post("/api/v1/auth/register", registration("second@example.test", null)).status()).isEqualTo(429);
+        Mockito.verify(passwords, Mockito.never()).hash(Mockito.anyString());
     }
 }
