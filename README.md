@@ -353,6 +353,6 @@ Report vulnerabilities as described in [SECURITY.md](SECURITY.md). The design-le
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Copyright 2026 Sukhmanpreet Singh Aulakh. Licensed under the [Apache License 2.0](LICENSE); see also [NOTICE](NOTICE).
 
 Apache Kafka, Kafka and the Kafka logo are trademarks of the Apache Software Foundation. StreamCore is an independent project, not affiliated with or endorsed by the ASF.
