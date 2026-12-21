@@ -198,6 +198,62 @@ class LabApiTest extends IntegrationTestBase {
         assertThat(labs.recoverInterruptedRuns()).isZero();
     }
 
+    private void insertRunning(UUID id, UUID cluster, String startedAt, String owner, String heartbeat) {
+        UUID ws = workspaceId("local");
+        ownerTx(ws, j -> j.sql("""
+                insert into lab_runs (id, workspace_id, experiment, cluster_id, request, status, requested_by, started_at,
+                                      owner, heartbeat_at)
+                values (:id, :ws, 'duplicate', :cluster, cast(:req as jsonb), 'running',
+                        (select id from users where email = :email), now() - cast(:started as interval),
+                        :owner, case when cast(:hb as text) is null then null else now() - cast(:hb as interval) end)
+                """)
+                .param("id", id).param("ws", ws).param("cluster", cluster)
+                .param("req", "{\"experiment\":\"duplicate\",\"clusterId\":\"" + cluster + "\",\"config\":{},\"sampleBugs\":[]}")
+                .param("email", localOwner().email).param("started", startedAt).param("owner", owner)
+                .param("hb", heartbeat, java.sql.Types.VARCHAR).update());
+    }
+
+    @Test
+    void aRunPastItsDeadlineDoesNotBlockANewRun() {
+        idle();
+        UUID cluster = UUID.fromString(registerSandboxKafka());
+        UUID old = UUID.randomUUID();
+        // started an hour ago (default maximum 120 s plus grace is long past), its owner even claims to be alive
+        insertRunning(old, cluster, "1 hour", "some-other-instance", "0 seconds");
+
+        Response started = post(LAB + "/runs", start("duplicate", cluster.toString(), SMALL, List.of()));
+
+        assertThat(started.status()).as(started.body()).isEqualTo(202);
+        JsonNode closed = get(LAB + "/runs/" + old).json();
+        assertThat(closed.get("status").asString()).isEqualTo("error");
+        assertThat(closed.get("error").asString()).contains("maximum duration");
+        await(started.json().get("id").asString());
+    }
+
+    @Test
+    void recoveryAndCancelLeaveRunsOfLiveInstancesAlone() {
+        idle();
+        UUID cluster = UUID.fromString(registerSandboxKafka());
+        UUID id = UUID.randomUUID();
+        insertRunning(id, cluster, "10 seconds", "some-other-instance", "5 seconds");
+
+        assertThat(labs.recoverInterruptedRuns()).isZero();
+        assertThat(get(LAB + "/runs/" + id).json().get("status").asString()).isEqualTo("running");
+
+        // cancel only records the request; the owner stops the run at its next heartbeat
+        assertThat(post(LAB + "/runs/" + id + "/cancel", "{}").status()).isEqualTo(200);
+        assertThat(get(LAB + "/runs/" + id).json().get("status").asString()).isEqualTo("running");
+        Boolean cancelRequested = ownerTx(workspaceId("local"), j -> j.sql("select cancel_requested from lab_runs where id = :id")
+                .param("id", id).query(Boolean.class).single());
+        assertThat(cancelRequested).isTrue();
+
+        // once its heartbeat is stale the owner is gone and recovery closes it
+        ownerTx(workspaceId("local"), j -> j.sql("update lab_runs set heartbeat_at = now() - interval '5 minutes' where id = :id")
+                .param("id", id).update());
+        assertThat(labs.recoverInterruptedRuns()).isEqualTo(1);
+        assertThat(get(LAB + "/runs/" + id).json().get("status").asString()).isEqualTo("error");
+    }
+
     @Test
     void runsAreInvisibleToOtherWorkspacesAndRolesAreEnforced() {
         idle();

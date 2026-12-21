@@ -18,7 +18,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * All SQL for lab runs. {@code lab_runs} is under row-level security (ADR-0018): everything runs inside
- * {@code WorkspaceTx.inWorkspace}, except {@link #findRunning()}, which runs in the recovery scope (select only, V5).
+ * {@code WorkspaceTx.inWorkspace}, except {@link #findStale}, which runs in the recovery scope (select only, V5).
  */
 @Repository
 public class LabRepository {
@@ -27,6 +27,9 @@ public class LabRepository {
 
     /** A run a previous process left running. */
     public record Interrupted(UUID id, UUID workspaceId, UUID clusterId) {}
+
+    /** Who runs a run and when it last said so; both null for runs written before V7. */
+    public record Owner(String owner, Instant heartbeatAt) {}
 
     private static final String SELECT = """
             select r.id, r.workspace_id, r.experiment, r.cluster_id, r.request::text as request, r.status,
@@ -59,11 +62,14 @@ public class LabRepository {
 
     /** @throws org.springframework.dao.DuplicateKeyException when the workspace already has a running run */
     public void insert(UUID workspaceId, UUID id, String experiment, UUID clusterId, Create request, UUID requestedBy,
-            Instant startedAt) {
+            Instant startedAt, String owner) {
         jdbc.sql("""
-                insert into lab_runs (id, workspace_id, experiment, cluster_id, request, status, requested_by, started_at)
-                values (:id, :ws, :experiment, :cluster, cast(:request as jsonb), 'running', :by, :startedAt)
+                insert into lab_runs (id, workspace_id, experiment, cluster_id, request, status, requested_by, started_at,
+                                      owner, heartbeat_at)
+                values (:id, :ws, :experiment, :cluster, cast(:request as jsonb), 'running', :by, :startedAt,
+                        :owner, :startedAt)
                 """)
+                .param("owner", owner)
                 .param("id", id).param("ws", workspaceId).param("experiment", experiment).param("cluster", clusterId)
                 .param("request", json.writeValueAsString(request)).param("by", requestedBy)
                 .param("startedAt", Timestamp.from(startedAt)).update();
@@ -108,9 +114,53 @@ public class LabRepository {
                 .param("ws", workspaceId).param("id", id).update() == 1;
     }
 
-    /** Recovery scope only: every run still marked running, in every workspace. */
-    public List<Interrupted> findRunning() {
-        return jdbc.sql("select id, workspace_id, cluster_id from lab_runs where status = 'running'")
+    /** Records that {@code owner} is alive; returns whether cancel was requested, empty if it no longer owns a running run. */
+    public Optional<Boolean> heartbeat(UUID workspaceId, UUID id, String owner, Instant now) {
+        return jdbc.sql("""
+                update lab_runs set heartbeat_at = :now
+                where workspace_id = :ws and id = :id and status = 'running' and owner = :owner
+                returning cancel_requested
+                """)
+                .param("now", Timestamp.from(now)).param("ws", workspaceId).param("id", id).param("owner", owner)
+                .query(Boolean.class).optional();
+    }
+
+    public Optional<Owner> owner(UUID workspaceId, UUID id) {
+        return jdbc.sql("select owner, heartbeat_at from lab_runs where workspace_id = :ws and id = :id")
+                .param("ws", workspaceId).param("id", id)
+                .query((rs, i) -> new Owner(rs.getString("owner"),
+                        rs.getTimestamp("heartbeat_at") == null ? null : rs.getTimestamp("heartbeat_at").toInstant()))
+                .optional();
+    }
+
+    /** A running run with the config it was asked for, to find the ones past their deadline. */
+    public record RunningRun(UUID id, String experiment, Instant startedAt, java.util.Map<String, Object> config) {}
+
+    public List<RunningRun> running(UUID workspaceId) {
+        return jdbc.sql("select id, experiment, started_at, request::text as request from lab_runs"
+                        + " where workspace_id = :ws and status = 'running'")
+                .param("ws", workspaceId)
+                .query((rs, i) -> {
+                    Create request = json.readValue(rs.getString("request"), Create.class);
+                    return new RunningRun(rs.getObject("id", UUID.class), rs.getString("experiment"),
+                            rs.getTimestamp("started_at").toInstant(),
+                            request.config() == null ? java.util.Map.of() : request.config());
+                }).list();
+    }
+
+    /** Recovery scope only: clusters with a run whose owner is alive (heartbeat at or after {@code cutoff}). */
+    public List<UUID> liveClusters(Instant cutoff) {
+        return jdbc.sql("select distinct cluster_id from lab_runs where status = 'running' and heartbeat_at >= :cutoff")
+                .param("cutoff", Timestamp.from(cutoff)).query((rs, i) -> rs.getObject(1, UUID.class)).list();
+    }
+
+    /** Recovery scope only: running runs whose owner is gone (no heartbeat since {@code cutoff}), in every workspace. */
+    public List<Interrupted> findStale(Instant cutoff) {
+        return jdbc.sql("""
+                select id, workspace_id, cluster_id from lab_runs
+                where status = 'running' and (heartbeat_at is null or heartbeat_at < :cutoff)
+                """)
+                .param("cutoff", Timestamp.from(cutoff))
                 .query((rs, i) -> new Interrupted(rs.getObject("id", UUID.class),
                         rs.getObject("workspace_id", UUID.class), rs.getObject("cluster_id", UUID.class)))
                 .list();

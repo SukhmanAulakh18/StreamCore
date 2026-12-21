@@ -21,6 +21,7 @@ import io.github.sukhmanaulakh18.streamcore.lab.LabException;
 import io.github.sukhmanaulakh18.streamcore.lab.LabReport;
 import io.github.sukhmanaulakh18.streamcore.lab.LabRunRequest;
 import io.github.sukhmanaulakh18.streamcore.labsample.SampleBug;
+import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
 import java.time.Duration;
@@ -38,7 +39,9 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -58,6 +61,16 @@ public class LabService {
     private static final int MAX_PROGRESS_CHARS = 300;
     private static final int MAX_ERROR_CHARS = 500;
     static final String RESTART_ERROR = "control plane restarted";
+    static final String TIMEOUT_ERROR = "The run exceeded its maximum duration.";
+    private static final Duration HEARTBEAT_EVERY = Duration.ofSeconds(10);
+    /** A run whose owner has not been heard of for this long is considered orphaned. */
+    static final Duration STALE_AFTER = Duration.ofSeconds(60);
+    private static final Duration SWEEP_EVERY = Duration.ofSeconds(30);
+    /** Extra time past a run's own maximum duration before a new start may close it. */
+    static final Duration DEADLINE_GRACE = Duration.ofMinutes(2);
+    private static final int FINISH_ATTEMPTS = 4;
+
+    private record Active(UUID workspaceId, CancellationToken token) {}
 
     private final LabGateway gateway;
     private final LabRepository repository;
@@ -67,7 +80,11 @@ public class LabService {
     private final Clock clock;
     private final Semaphore permits;
     private final ExecutorService executor;
-    private final Map<UUID, CancellationToken> tokens = new ConcurrentHashMap<>();
+    private final Map<UUID, Active> tokens = new ConcurrentHashMap<>();
+    /** Test hook: base of the backoff between attempts to record a run's end. */
+    long finishBackoffMillis = 200;
+    private final String instanceId = UUID.randomUUID().toString();
+    private final ScheduledExecutorService scheduler;
 
     public LabService(LabGateway gateway, LabRepository repository, WorkspaceTx tx, AuditLog audit, JsonMapper json,
             StreamcoreProperties properties, Clock clock) {
@@ -84,12 +101,49 @@ public class LabService {
             t.setDaemon(true);
             return t;
         });
+        this.scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "lab-heartbeat");
+            t.setDaemon(true);
+            return t;
+        });
+    }
+
+    @PostConstruct
+    void startScheduler() {
+        scheduler.scheduleWithFixedDelay(this::heartbeat, HEARTBEAT_EVERY.toSeconds(), HEARTBEAT_EVERY.toSeconds(),
+                TimeUnit.SECONDS);
+        scheduler.scheduleWithFixedDelay(this::sweep, SWEEP_EVERY.toSeconds(), SWEEP_EVERY.toSeconds(), TimeUnit.SECONDS);
     }
 
     @PreDestroy
     void shutdown() {
-        tokens.values().forEach(CancellationToken::cancel);
+        scheduler.shutdownNow();
+        tokens.values().forEach(a -> a.token().cancel());
         executor.shutdownNow();
+    }
+
+    /** Tells the database this instance is alive for each run it executes, and stops runs another instance had cancelled. */
+    void heartbeat() {
+        tokens.forEach((id, active) -> {
+            try {
+                Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
+                boolean cancel = tx.inWorkspace(active.workspaceId(),
+                        () -> repository.heartbeat(active.workspaceId(), id, instanceId, now)).orElse(false);
+                if (cancel) {
+                    active.token().cancel();
+                }
+            } catch (RuntimeException e) {
+                log.warn("Lab heartbeat for run {} failed: {}", id, e.getClass().getName());
+            }
+        });
+    }
+
+    private void sweep() {
+        try {
+            recoverInterruptedRuns();
+        } catch (RuntimeException e) {
+            log.warn("Lab recovery sweep failed: {}", e.getClass().getName());
+        }
     }
 
     // ---- reads ------------------------------------------------------------------------------------------------
@@ -138,6 +192,7 @@ public class LabService {
             throw ApiException.validation("config", "Values must not be null.");
         }
 
+        closeRunsPastTheirDeadline(ws);
         gateway.requireSandbox(ws, clusterId);
         try {
             ExperimentCatalog.resolve(experiment, config);
@@ -160,7 +215,7 @@ public class LabService {
             UUID requestedBy = requester(ws, ctx.caller());
             Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
             run = tx.inWorkspace(ws, () -> {
-                repository.insert(ws, id, experiment.id(), clusterId, stored, requestedBy, now);
+                repository.insert(ws, id, experiment.id(), clusterId, stored, requestedBy, now, instanceId);
                 audit.append(ws, "lab.run_started", id.toString(), Map.of("experiment", experiment.id(),
                         "clusterId", clusterId.toString(), "sampleBugs", stored.sampleBugs()));
                 return repository.find(ws, id).orElseThrow().run();
@@ -173,7 +228,7 @@ public class LabService {
             throw e;
         }
         CancellationToken token = new CancellationToken();
-        tokens.put(id, token);
+        tokens.put(id, new Active(ws, token));
         try {
             executor.execute(() -> execute(ws, id, clusterId, request, token));
         } catch (RuntimeException e) {
@@ -183,6 +238,31 @@ public class LabService {
             throw e;
         }
         return run;
+    }
+
+    /**
+     * A run still marked running well past its own maximum duration plus a grace period is dead whatever its owner says
+     * (a lost final update, a stuck thread): close it as an error so it cannot block the workspace for ever.
+     */
+    private void closeRunsPastTheirDeadline(UUID ws) {
+        Instant now = Instant.now(clock);
+        for (LabRepository.RunningRun run : tx.inWorkspace(ws, () -> repository.running(ws))) {
+            long seconds;
+            try {
+                seconds = ExperimentCatalog.resolve(ExperimentId.fromId(run.experiment()), run.config())
+                        .longValue("maxDurationSeconds");
+            } catch (RuntimeException e) {
+                seconds = ExperimentCatalog.MAX_DURATION_SECONDS;
+            }
+            if (run.startedAt().plusSeconds(seconds).plus(DEADLINE_GRACE).isBefore(now)) {
+                Active active = tokens.get(run.id());
+                if (active != null) {
+                    active.token().cancel();
+                }
+                log.warn("Lab run {} is past its maximum duration; closing it", run.id());
+                finish(ws, run.id(), "error", null, TIMEOUT_ERROR);
+            }
+        }
     }
 
     private static ExperimentId parseExperiment(String value) {
@@ -260,21 +340,36 @@ public class LabService {
         }
     }
 
-    private void finish(UUID ws, UUID id, String status, String reportJson, String error) {
-        try {
-            Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
-            tx.inWorkspace(ws, () -> {
-                if (repository.finish(ws, id, status, reportJson, error, now)) {
-                    Map<String, Object> details = new LinkedHashMap<>();
-                    details.put("status", status);
-                    if (error != null) {
-                        details.put("error", error);
+    /** Records the end of a run; a failing update is retried a few times with a short backoff before giving up. */
+    void finish(UUID ws, UUID id, String status, String reportJson, String error) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
+                tx.inWorkspace(ws, () -> {
+                    if (repository.finish(ws, id, status, reportJson, error, now)) {
+                        Map<String, Object> details = new LinkedHashMap<>();
+                        details.put("status", status);
+                        if (error != null) {
+                            details.put("error", error);
+                        }
+                        audit.append(ws, RUNNER, "lab.run_finished", id.toString(), details);
                     }
-                    audit.append(ws, RUNNER, "lab.run_finished", id.toString(), details);
+                });
+                return;
+            } catch (RuntimeException e) {
+                if (attempt >= FINISH_ATTEMPTS) {
+                    log.error("Could not record the end of lab run {}: {}", id, e.getClass().getName());
+                    return;
                 }
-            });
-        } catch (RuntimeException e) {
-            log.error("Could not record the end of lab run {}: {}", id, e.getClass().getName());
+                log.warn("Recording the end of lab run {} failed (attempt {}): {}", id, attempt, e.getClass().getName());
+                try {
+                    Thread.sleep(finishBackoffMillis * attempt);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    log.error("Could not record the end of lab run {}: interrupted", id);
+                    return;
+                }
+            }
         }
     }
 
@@ -296,29 +391,43 @@ public class LabService {
             repository.requestCancel(ws, id);
             audit.append(ws, "lab.run_cancelled", id.toString(), Map.of("experiment", stored.run().experiment()));
         });
-        CancellationToken token = tokens.get(id);
-        if (token != null) {
-            token.cancel();
-        } else {
-            // Not running in this process (startup recovery should have closed it): close it here.
+        Active active = tokens.get(id);
+        if (active != null) {
+            active.token().cancel();
+        } else if (!ownedByAnotherLiveInstance(ws, id)) {
+            // Not running in any live process (recovery has not closed it yet): close it here.
             finish(ws, id, "cancelled", null, null);
         }
+        // Otherwise the owning instance sees cancel_requested at its next heartbeat and stops the run.
         return get(ws, runId);
+    }
+
+    private boolean ownedByAnotherLiveInstance(UUID ws, UUID id) {
+        Instant cutoff = Instant.now(clock).minus(STALE_AFTER);
+        return tx.inWorkspace(ws, () -> repository.owner(ws, id))
+                .filter(o -> o.owner() != null && !o.owner().equals(instanceId) && o.heartbeatAt() != null
+                        && !o.heartbeatAt().isBefore(cutoff))
+                .isPresent();
     }
 
     // ---- recovery ---------------------------------------------------------------------------------------------
 
     /**
-     * Runs a previous process left as running cannot be running now: mark them as errors ("control plane restarted")
-     * and remove what they left on their clusters. The cleanup is asynchronous so startup does not wait for Kafka.
+     * Runs whose owner has gone (no heartbeat for {@link #STALE_AFTER}, or none recorded) cannot be running now: mark
+     * them as errors ("control plane restarted") and remove what they left on their clusters, except on a cluster where
+     * another live instance runs a lab run. Runs of live instances are never touched. Called at startup and every 30
+     * seconds. The cleanup is asynchronous so startup does not wait for Kafka.
      *
      * @return how many runs were closed
      */
     @EventListener(ApplicationReadyEvent.class)
     public int recoverInterruptedRuns() {
         List<Interrupted> interrupted;
+        Set<UUID> live;
         try {
-            interrupted = tx.asLabRecovery(repository::findRunning);
+            Instant cutoff = Instant.now(clock).minus(STALE_AFTER);
+            interrupted = tx.asLabRecovery(() -> repository.findStale(cutoff));
+            live = new HashSet<>(tx.asLabRecovery(() -> repository.liveClusters(cutoff)));
         } catch (RuntimeException e) {
             log.warn("Could not look for interrupted lab runs: {}", e.getClass().getName());
             return 0;
@@ -327,7 +436,8 @@ public class LabService {
             finish(run.workspaceId(), run.id(), "error", null, RESTART_ERROR);
         }
         Set<List<UUID>> clusters = new LinkedHashSet<>();
-        interrupted.forEach(r -> clusters.add(List.of(r.workspaceId(), r.clusterId())));
+        interrupted.stream().filter(r -> !live.contains(r.clusterId()))
+                .forEach(r -> clusters.add(List.of(r.workspaceId(), r.clusterId())));
         for (List<UUID> c : clusters) {
             executor.execute(() -> {
                 try {
