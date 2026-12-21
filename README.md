@@ -1,125 +1,162 @@
 # StreamCore
 
-**Understand, test and debug event-streaming systems.**
+**An experimental streaming engine built from first principles, and a control plane, console and reliability lab for real Apache Kafka® workloads.**
 
-StreamCore is an experimental Java streaming engine for learning how brokers work. It is also, as planned work, a set of tools for real Apache Kafka® workloads: topic and event inspection, consumer lag, safe replay of failed events, and a reliability lab for testing how your services behave when events are duplicated, late or out of order.
+[![CI](https://github.com/SukhmanAulakh18/StreamCore/actions/workflows/ci.yml/badge.svg)](https://github.com/SukhmanAulakh18/StreamCore/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+![Java 21](https://img.shields.io/badge/Java-21-orange.svg)
+![React 19](https://img.shields.io/badge/React-19-61dafb.svg)
 
-[![CI](https://github.com/SukhmanAulakh18/streamcore/actions/workflows/ci.yml/badge.svg)](https://github.com/SukhmanAulakh18/streamcore/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-![Java](https://img.shields.io/badge/Java-21-orange.svg)
-![Status](https://img.shields.io/badge/status-experimental-yellow.svg)
+## Overview
 
-> **Status.** Phases 0 to 6 are complete: design, the single-node durable log, partitions with consumer offsets, group commit with backpressure, a TCP server with a wire protocol, and a local console with read-only Kafka inspection that runs with `docker compose up`, plus accounts, workspaces, roles, API keys, encrypted cluster credentials and a hash-chained audit log, and a reliability lab with replay and dead letter queues: nine experiments against a sample consumer with seeded bugs, and approved, audited replay jobs that target sandbox clusters by default. The engine is experimental. Phase 6 added JMH benchmarks, an open-loop load generator and a first profile-backed optimisation, with every result published alongside its environment. Everything after Phase 6 is planned.
-> The engine is experimental. It is not production-ready and it is not Kafka-compatible.
+StreamCore has two halves that are kept apart on purpose ([ADR-0002](docs/adr/0002-separate-experimental-engine-from-kafka.md)).
 
-## Why StreamCore
+- **The engine** is a Java log-based broker written to learn how brokers work: a durable segmented log, partitions, consumer offsets, group commit with backpressure, a binary wire protocol and a TCP server.
+- **The control plane, console and reliability lab** work with real Apache Kafka through the official clients: read-only inspection of topics, events and consumer lag, safe replay of failed events through dead letter queues, and experiments that show how a consumer behaves when events are duplicated, late or out of order.
 
-Teams that run event-driven systems on Kafka struggle to answer basic questions quickly. Today they piece together CLI tools, a generic UI and ad-hoc scripts.
+The engine is experimental. It is not production-ready and it is not Kafka-compatible. User traffic never goes through it.
 
-- Why is this consumer behind?
-- Which events failed, and can I replay them safely?
-- What happens to my service if events arrive twice, late or out of order?
-- How does a log-based broker actually work inside?
-
-Who it is for:
-
-- **Backend engineers** on an event-driven service: inspect topics, see lag, find and replay failed events.
-- **Small platform teams** without a dedicated Kafka team: self-hosted, cheap, understandable, no vendor lock-in.
-- **Students and learners**: a real broker with readable, documented internals, plus experiments that show what delivery guarantees mean.
-
-## What works today
-
-The `engine/` module contains a single-node, durable, append-only log, a broker on top of it with partitions and consumer offsets, and an experimental TCP server. It is the foundation for everything else.
-
-| Feature | How | Verified by |
-|---|---|---|
-| Binary record format v1 | Length-prefixed records with a CRC32C over every byte after the checksum; unknown versions are rejected | `RecordFormatTest` |
-| Monotonic offsets | Offsets start at 0 and increase by exactly 1 | `LogTest` |
-| Batch append | One write and at most one fsync per segment touched; a batch is validated before anything is written | `LogTest` |
-| Segment rotation | The active segment rolls by size; sealed segments are always flushed first | `LogTest` |
-| Sparse index | A sparse offset index per segment, searched with binary search | `LogTest` |
-| Crash recovery | A torn or corrupt tail of the active segment is truncated; sealed-segment damage and segment gaps fail loudly; a stale index is rebuilt | `RecoveryTest` |
-| Retention | By total size and by age; the active segment is never deleted | `RetentionTest` |
-| Flush policies | `EVERY_APPEND` and `OS_PAGE_CACHE`, chosen explicitly | `LogTest` |
-| Concurrent readers and writers | 4 writers and 2 readers: unique contiguous offsets, per-writer order, no partial reads | `ConcurrencyTest` |
-| Model-based testing | Random append, batch, reopen and read sequences compared with an in-memory list | `LogPropertyTest` |
-| Topics and partitions | A key maps to a stable partition by CRC32C; null keys round-robin; offsets are local to each partition | `BrokerTest`, `PartitionerTest` |
-| Consumer offsets | Per-group commits stored in atomic checkpoint files; commits survive a restart | `ConsumerOffsetsTest`, `DeliverySemanticsTest` |
-| Group commit with backpressure | A bounded write queue per partition; one fsync covers many producers; a full queue rejects with a retriable error | `PartitionWriterTest`, `BrokerProduceTest` |
-| Crash safety | A child process is killed with `kill -9` during appends; every acknowledged record survives under `EVERY_APPEND` | `CrashRecoveryTest` |
-| Wire protocol v1 and server | Length-prefixed binary protocol over TCP with frame, connection and idle limits, and graceful shutdown. No authentication or TLS, loopback by default | `CodecTest`, `CodecFuzzTest`, `ServerTest` |
-
-The property-based test found a real bug: when a read's byte budget ran out in the middle of a segment, the read loop continued into the next segment and could silently skip offsets. It was fixed, and `LogTest.readThatFillsUpInsideASegmentDoesNotSkipToTheNextSegment` now pins the behaviour. See [lesson 01](docs/learning/01-durable-log.md).
-
-Known debt: a jcstress check of the `endOffset` publication.
-
-### Console and control plane (Phase 3)
-
-Read-only inspection of an Apache Kafka cluster, plus a local stack to try it. No authentication yet: the stack binds to loopback only.
-
-| Feature | How | Docs |
-|---|---|---|
-| Control plane | Spring Boot REST API (OpenAPI first) with PostgreSQL metadata: register and test a cluster behind a host allowlist; list topics, partitions and consumer groups with lag; browse events (paged, filtered, truncated). It never writes to Kafka. | [control-plane](docs/control-plane/README.md), [openapi.yaml](docs/api/openapi.yaml) |
-| Redaction | Values of sensitive JSON fields (for example `password`, `cardNumber`) are replaced on the server before they leave the control plane | [control-plane](docs/control-plane/README.md) |
-| Live lag | Server-sent events stream group lag and topic rates | [control-plane](docs/control-plane/README.md) |
-| Web console | React SPA served by the control plane under a strict CSP: clusters, topics, event explorer, consumer groups, live view | [console](docs/console/README.md) |
-| Compose stack and demo producer | Kafka 4.x (KRaft), PostgreSQL, the app and a demo workload with three topics and three consumer groups | [deploy/compose](docs/deploy/compose.md), [demo-producer](demo-producer/README.md) |
-
-## Durability, precisely
-
-What `append` guarantees depends on the flush policy you choose:
-
-| Policy | `append` returns after | Survives process crash | Survives OS crash or power loss |
-|---|---|---|---|
-| `EVERY_APPEND` (default) | write + `fdatasync` | yes | yes, on Linux, if the drive honours flushes |
-| `OS_PAGE_CACHE` | write to the page cache | yes | no: recent acknowledged records can be lost |
-
-Readers never see a record before it is written (and, under `EVERY_APPEND`, fsynced), so a reader cannot observe a half-written record. Durability claims are made for Linux only: on macOS `fsync` does not flush the drive cache, and on Windows the directory entry of a new segment file is not fsynced. Details, the record layout and the recovery rules are in [storage-format.md](docs/engine/storage-format.md).
+**Status:** Phases 0 to 6 are complete. Phase 7, experimental replication, is in progress. See the [roadmap](#roadmap).
 
 ## Architecture
 
-The engine, control plane, console and demo producer exist in code today; the Compose stack runs the last three. Every other box below is planned.
-
 ```mermaid
 flowchart LR
-  dev[Developer<br/>browser / CLI] --> web[Console<br/>React SPA]
-  dev --> cli[StreamCore CLI]
-  web --> cp[Control plane<br/>Spring Boot · REST/OpenAPI · SSE]
-  cli --> cp
-  cp --> pg[(PostgreSQL<br/>metadata only)]
-  cp --> connect[Connect<br/>official Kafka clients]
-  connect --> kafka[(User's Apache Kafka 4.x)]
-  connect --> sandbox[(Sandbox Kafka<br/>synthetic data)]
-  cp --> lab[Lab runner<br/>experiments]
-  lab --> sandbox
-  lab --> engine[Experimental engine<br/>Java broker]
-  cp --> diag[Diagnostics<br/>rules → optional LLM]
-  cp -.metrics/traces.-> obs[Prometheus · Grafana · OpenTelemetry]
+  subgraph tools ["Tools for Apache Kafka workloads"]
+    direction TB
+    user["Browser"] --> console["Console<br/>React SPA"]
+    console --> cp["Control plane<br/>Spring Boot, REST, SSE"]
+    cp --> pg[("PostgreSQL<br/>metadata, audit log")]
+    cp -- "read-only" --> kafka[("Your Kafka clusters")]
+    cp -- "approved replays" --> sandbox[("Sandbox Kafka")]
+    cp --> lab["Reliability lab<br/>9 experiments"]
+    lab --> sandbox
+    lab --> sample["Sample consumer<br/>seeded bugs"]
+  end
+  subgraph engine ["Experimental engine: replication in progress, not Kafka-compatible"]
+    direction TB
+    client["Engine clients<br/>wire protocol v2"] --> leader["Partition leader"]
+    f1["Follower"] -. "replica fetch" .-> leader
+    f2["Follower"] -. "replica fetch" .-> leader
+    ratis["Ratis controller<br/>leaders, epochs, ISR"] --- leader
+    ratis --- f1
+    ratis --- f2
+  end
 ```
 
-The experimental engine and the Kafka tooling are kept apart on purpose ([ADR-0002](docs/adr/0002-separate-experimental-engine-from-kafka.md)). User traffic never goes through the experimental engine.
+The control plane stores metadata in PostgreSQL and never writes to a customer cluster. Replay and the lab write only to clusters marked as sandbox. Full design: [ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md).
 
-| | **StreamCore Engine** | **StreamCore Connect** |
+## Engineering highlights
+
+Each item states the problem, the decision and the evidence.
+
+### A durable log with explicit failure rules
+
+**Problem.** A broker that acknowledges a write must still have it after a crash, and must notice damage rather than serve it.
+**Decision.** An append-only log of segments ([ADR-0001](docs/adr/0001-append-only-segmented-log.md)). Every record carries a CRC32C that is checked on read and on recovery. Each segment has a sparse offset index searched with binary search. On restart, a torn or corrupt tail of the active segment is truncated; damage anywhere else, or a gap between segments, fails loudly ([ADR-0008](docs/adr/0008-recovery-truncate-tail-fail-elsewhere.md)). Durability is a named policy, not an accident ([ADR-0006](docs/adr/0006-explicit-flush-policies.md)):
+
+| Policy | `append` returns after | Survives process crash | Survives OS crash or power loss |
+|---|---|---|---|
+| `EVERY_APPEND` (default) | write and `fdatasync` | yes | yes, on Linux, if the drive honours flushes |
+| `OS_PAGE_CACHE` | write to the page cache | yes | no: recent acknowledged records can be lost |
+
+**Evidence.** `RecoveryTest`, `CrashRecoveryTest` (a child process is killed with `kill -9` during appends; every acknowledged record survives under `EVERY_APPEND`), and `LogPropertyTest`, a model-based test that found a real read bug. See [storage format](docs/engine/storage-format.md) and [lesson 01](docs/learning/01-durable-log.md). Durability claims are made for Linux only.
+
+### Group commit and backpressure
+
+**Problem.** One fsync per record caps throughput, and an unbounded queue turns overload into memory exhaustion.
+**Decision.** A bounded write queue per partition. One fsync covers every producer waiting in the queue. A full queue rejects with a retriable error. If an fsync fails, the partition stops accepting writes (fail-stop) instead of acknowledging data it may not have ([ADR-0012](docs/adr/0012-bounded-queues-and-group-commit.md)).
+**Evidence.** `PartitionWriterTest` covers deterministic overload, group commit, fail-stop and close. `BrokerProduceTest` covers the broker path. See the [write path](docs/engine/write-path.md).
+
+### Measured optimisation
+
+**Problem.** Performance work that is not tied to a profile tends to optimise the wrong thing.
+**Decision.** The rule in [ADR-0021](docs/adr/0021-benchmarks-and-profiling.md): optimise only what a profile shows, run the same benchmark before and after, keep the correctness tests unchanged, and publish the environment with every number. A JFR profile showed the segment read path spending almost all of its time in `pread` system calls, one pair per record. The change reads one chunk per call and parses whole records from it.
+**Evidence.** On a shared 4-vCPU cloud VM (JMH, 2 forks, 99.9% error margins), all rows outside the error bars. Unit: operations per second, where one operation is a scan of a 64 MiB log, except `randomRead`, where it is one record.
+
+| Benchmark | Before | After | After / before |
+|---|---|---|---|
+| Log scan, 100 B records | 3.196 ± 0.371 | 20.466 ± 1.159 | 6.4x |
+| Log scan, 1 KiB records | 12.853 ± 1.947 | 26.963 ± 2.201 | 2.1x |
+| Random single-record read | 92,832 ± 6,893 | 321,416 ± 20,767 | 3.5x |
+
+Two unchanged reference readers stayed within error before and after, as a control that the machine had not drifted. Full method, profiles and what was not measured: [read path optimisation](docs/benchmarks/results/2026-12-20-read-path-optimisation.md).
+
+### Latency without coordinated omission
+
+**Problem.** A load tool that waits for each reply before sending the next request stops generating load exactly when the system is slow, so it hides the queueing delay that users experience.
+**Decision.** An open-loop load generator ([`loadgen/`](loadgen/)) sends on a fixed schedule and measures from the intended send time. It records both views in HdrHistogram and flags a run as saturated when the achieved rate falls behind the target.
+**Evidence.** Produce workload on a shared 4-vCPU cloud VM, with the generator and the server on the same CPUs, one 60 s run per rate. Latency in microseconds:
+
+| Target rate | Histogram | p50 | p99 | p99.9 |
+|---|---|---|---|---|
+| 5,000 req/s | corrected | 175 | 385 | 28,191 |
+| 5,000 req/s | uncorrected | 101 | 210 | 828 |
+| 40,000 req/s (saturated) | corrected | 11,485,183 | 18,808,831 | 18,923,519 |
+| 40,000 req/s (saturated) | uncorrected | 122 | 274 | 676 |
+
+At 40,000 req/s the uncorrected p99 looks healthy while requests wait seconds behind the schedule. These numbers describe one engine on one machine on one day. Full results: [load generator results](docs/benchmarks/results/2026-12-20-sandbox-vm-loadgen.md).
+
+### Safe replay and dead letter queues
+
+**Problem.** Replaying failed events can repeat real side effects such as payments or emails.
+**Decision.** Replay is a planned, approved, audited job ([ADR-0019](docs/adr/0019-replay-and-dlq.md)). A dry run computes the plan and writes nothing. Sandbox clusters are the default target. A production target needs the admin role and a typed confirmation of the target topic. Delivery is at-least-once, and every replayed record carries a `streamcore-replay` header so consumers can recognise it. Each state change is written to the audit log.
+**Evidence.** `ReplayApiTest` covers an operator refused on a production target and an admin refused with a missing or wrong confirmation. See the [replay lifecycle](docs/control-plane/README.md#sandbox-clusters-dlqs-and-replay-milestone-51-adr-0019).
+
+### Reliability lab
+
+**Problem.** Teams discover how their consumers handle duplicates, delay or overload in production.
+**Decision.** The lab ([ADR-0020](docs/adr/0020-reliability-lab.md)) runs 9 experiments (`duplicate`, `delay`, `reorder`, `invalid_schema`, `slow_consumer`, `consumer_crash`, `dependency_failure`, `burst`, `saturation`) against a sample order processor with 7 seeded bugs. Invariants such as `no_loss`, `no_duplicates` and `per_key_order` are judged from the effects the run recorded, not from what the consumer reports about itself.
+**Evidence.** `LabGateTest` is the gate: each experiment must fail its invariant with evidence when the matching bug is present, and pass every invariant when no bug is. An experiment that cannot fail is not testing anything. See the [lab guide](docs/lab/README.md).
+
+### Security baseline
+
+The threat model ([T-1 to T-14](docs/security/threat-model.md)) names each risk and the test that verifies its control.
+
+| Threat | Control | Decision |
 |---|---|---|
-| Purpose | Learn and show how a log-based broker works | Real user workloads |
-| Data plane | Custom Java log, own protocol | Apache Kafka through the official clients |
-| Claims | Experimental; not production-ready, not Kafka-compatible | Inherits Kafka's guarantees |
+| T-1 Cross-tenant access | Every query is scoped by the workspace of the authenticated principal; PostgreSQL row-level security is a second layer | [ADR-0018](docs/adr/0018-tenant-isolation-and-audit-log.md) |
+| T-3 Credential exposure | Cluster credentials use envelope encryption with AES-256-GCM, are write-only through the API, and are masked in logs | [ADR-0017](docs/adr/0017-cluster-credentials-envelope-encryption.md) |
+| T-6 XSS from event payloads | Payloads render as text only, under a strict Content Security Policy | [ADR-0015](docs/adr/0015-console-as-static-spa.md) |
+| T-7 CSRF | Same-site cookies and CSRF tokens for cookie sessions; API keys travel only in headers | [ADR-0016](docs/adr/0016-identity-sessions-api-keys-roles.md) |
+| T-10 Unsafe replay | Sandbox default, admin plus typed confirmation for production, dry run, audit entry | [ADR-0019](docs/adr/0019-replay-and-dlq.md) |
+| T-13 Audit tampering | Append-only table, hash-chained entries, no update or delete for the application role | [ADR-0018](docs/adr/0018-tenant-isolation-and-audit-log.md) |
 
-Full design: [ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md).
+### Replication design (in progress)
+
+Replication is the Phase 7 work in progress and is not yet a working feature. The design in [ADR-0022](docs/adr/0022-experimental-replication.md): a Raft group (Apache Ratis) holds cluster metadata, including each partition's leader, leader epoch and in-sync replica set (ISR). Followers pull data from the leader. The high watermark is the lowest log end offset in the ISR, and consumers read only below it.
+
+```mermaid
+sequenceDiagram
+  participant P as Producer
+  participant L as Leader
+  participant F1 as Follower 1
+  participant F2 as Follower 2
+  P->>L: produce (acks=all, leader epoch)
+  L->>L: append and fsync
+  F1->>L: REPLICA_FETCH (log end offset)
+  L-->>F1: records and high watermark
+  F2->>L: REPLICA_FETCH (log end offset)
+  L-->>F2: records and high watermark
+  L->>L: high watermark advances
+  L-->>P: ack
+```
+
+A leader that is partitioned from the majority cannot acknowledge: removing a slow follower from the ISR is a request to the Raft controller, and only a committed change takes effect, so the old leader cannot advance its high watermark past what the ISR holds. Fault tests (partitions, kills, slow disks) and a list of tolerated and untolerated faults are part of the phase.
 
 ## Quick start
-
-### Try the console
 
 Prerequisites: Git and Docker with Compose v2.
 
 ```bash
-git clone https://github.com/SukhmanAulakh18/streamcore.git
-cd streamcore
+git clone https://github.com/SukhmanAulakh18/StreamCore.git
+cd StreamCore
 docker compose up -d --build --wait
 ```
 
-Then open <http://localhost:8080>. The bundled demo cluster `local-compose` is already registered: you will see its topics (`orders`, `payments`, `customer-events`), events with sensitive fields redacted, consumer groups with lag, and a live view. The first start builds the images and takes a few minutes. It listens on loopback only and has no login yet. Stop and delete the data with:
+Open <http://localhost:8080> and register. The first account on a fresh install becomes the owner of the workspace `local`, where the demo cluster `local-compose` is already registered, with topics `orders`, `payments` and `customer-events`, three consumer groups and a demo workload. After that first account, registration is closed and the owner invites others. The first start builds the images and takes a few minutes. Ports bind to loopback only (`127.0.0.1:8080` for the console and API).
+
+Stop the stack and delete its data:
 
 ```bash
 docker compose down -v
@@ -129,68 +166,58 @@ More in [docs/deploy/compose.md](docs/deploy/compose.md).
 
 ### Build and run the engine
 
-Prerequisites: JDK 21 and Git (plus Docker running for the control-plane tests). Gradle downloads itself through the wrapper.
+Prerequisites: JDK 21 and Git; Docker as well for the control-plane tests. Gradle comes from the wrapper.
 
 ```bash
 ./gradlew build
-```
-
-Run the demo. It appends records in batches, closes the log, reopens it (which runs recovery), verifies checksums and reads everything back:
-
-```bash
 ./gradlew :engine:run --args="/tmp/streamcore-demo 10000"
 ```
 
-Output has this shape (`<n>` values depend on your run):
+The demo appends records, reopens the log (which runs recovery), verifies checksums and reads everything back. It is a smoke test, not a benchmark. Setup notes for macOS and Windows: [docs/setup.md](docs/setup.md).
 
-```text
-dir:          /tmp/streamcore-demo
-flush policy: EVERY_APPEND
-appended:     10000 records (offsets 0..9999)
-read back:    10000 records after reopen, all checksums valid
-segments:     <n>, <n> bytes on disk
-last record:  offset 9999, value {"event":"page_view","seq":9999}
-```
-
-To compare with the weaker flush policy, use a fresh directory:
-
-```bash
-./gradlew :engine:run --args="/tmp/streamcore-demo-pc 10000 page-cache"
-```
-
-The demo is a smoke test, not a benchmark. Setup notes for macOS and Windows are in [docs/setup.md](docs/setup.md).
-
-### Run the engine server
-
-The server is experimental. It has no authentication and no TLS and binds to loopback (`127.0.0.1`) by default, so do not expose it to an untrusted network. See [docs/engine/server.md](docs/engine/server.md).
+The engine server has no authentication and no TLS, and binds to `127.0.0.1` by default. Do not expose it to an untrusted network ([server guide](docs/engine/server.md)).
 
 ```bash
 ./gradlew :engine:runServer -PserverArgs="--data-dir /tmp/sc --port 7171"
 ```
 
-Using the log from Java:
+## Repository layout
 
-```java
-import io.github.sukhmanaulakh18.streamcore.engine.log.Log;
-import io.github.sukhmanaulakh18.streamcore.engine.log.LogConfig;
-import io.github.sukhmanaulakh18.streamcore.engine.log.Record;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
-import java.util.List;
-
-try (Log log = Log.open(Path.of("/tmp/my-log"), LogConfig.defaults())) {
-    long offset = log.append(
-        "user-1".getBytes(StandardCharsets.UTF_8),
-        "signed_up".getBytes(StandardCharsets.UTF_8));          // throws IOException
-
-    List<Record> records = log.read(offset, 1 << 20);           // up to ~1 MiB; throws IOException
-    System.out.println(records.getFirst().offset());
-}   // close() flushes and releases the log
+```text
+engine/           durable log, broker, wire protocol, TCP server, client
+control-plane/    Spring Boot API, Flyway migrations, Kafka inspection, replay
+console/          React + Vite web console
+demo-producer/    demo workload for the Compose stack
+lab/              reliability lab library and the streamcore-lab CLI
+lab-sample/       sample order processor with seeded bugs (the lab's system under test)
+bench/            JMH microbenchmarks
+loadgen/          open-loop load generator with HdrHistogram
+e2e/              Playwright gate test
+deploy/           PostgreSQL initialisation for the Compose stack
+scripts/          gate and benchmark helper scripts
+docs/             product, architecture, ADRs, security, engine, lab, benchmarks, plan
+docker-compose.yml  local stack: Kafka, PostgreSQL, control plane, demo producer
 ```
+
+## Documentation
+
+| Topic | Documents |
+|---|---|
+| Product | [PRD](docs/product/PRD.md) |
+| Architecture | [Architecture](docs/architecture/ARCHITECTURE.md), [technology selection](docs/architecture/technology.md), [data model and API](docs/architecture/data-model-and-api.md) |
+| Decisions | [ADR index](docs/adr/README.md) (ADR-0001 to ADR-0022) |
+| Engine | [Storage format](docs/engine/storage-format.md), [write path](docs/engine/write-path.md), [consumer offsets](docs/engine/consumer-offsets.md), [wire protocol](docs/engine/protocol.md), [server and client](docs/engine/server.md) |
+| Control plane and console | [Control plane](docs/control-plane/README.md), [OpenAPI](docs/api/openapi.yaml), [console](docs/console/README.md), [Docker Compose](docs/deploy/compose.md), [demo producer](demo-producer/README.md) |
+| Reliability lab | [Lab guide](docs/lab/README.md) |
+| Benchmarks | [Method and results](docs/benchmarks/README.md) |
+| Security | [Threat model](docs/security/threat-model.md), [SECURITY.md](SECURITY.md) |
+| Plan and review | [Roadmap](docs/plan/roadmap.md), [Audit](docs/AUDIT.md) |
+| Learning | [Curriculum](docs/learning/curriculum.md), [Lesson 01: the durable log](docs/learning/01-durable-log.md) |
+| Setup | [Local setup](docs/setup.md) |
 
 ## Roadmap
 
-A phase is done only when its software works end to end, its tests pass in CI and its docs are updated.
+A phase is done only when its software works end to end, its tests pass in CI and its docs are updated. Details and acceptance criteria: [roadmap.md](docs/plan/roadmap.md).
 
 | Phase | Goal | Status |
 |---|---|---|
@@ -206,71 +233,14 @@ A phase is done only when its software works end to end, its tests pass in CI an
 | 9 | Deploy, observe, harden | ⬜ |
 | 10 | Public release and iteration | ⬜ |
 
-The v0.1 public release is Phases 0 to 5 plus rule-based diagnostics. Details and acceptance criteria: [roadmap.md](docs/plan/roadmap.md).
-
-## Project layout
-
-```text
-control-plane/               Phase 3: Spring Boot API, Flyway migrations, Kafka inspection (Dockerfile builds it with the console)
-console/                     Phase 3: React + Vite web console
-demo-producer/               Phase 3: demo workload for the Compose stack
-lab/                         Phase 5: reliability lab library and the streamcore-lab CLI
-lab-sample/                  Phase 5: sample order processor with seeded bugs (the lab's system under test)
-bench/                       Phase 6: JMH microbenchmarks (results in docs/benchmarks/)
-loadgen/                     Phase 6: open-loop load generator with HdrHistogram
-e2e/                         Playwright gate test (Phases 3 and 4)
-scripts/                     gate.sh
-docker-compose.yml           local stack: Kafka, PostgreSQL, control plane, demo producer (Toxiproxy in the lab profile)
-engine/                      Phases 1 and 2: durable log, broker, wire protocol, server
-  src/main/java/.../engine/
-    log/                     Log, LogConfig, FlushPolicy, Record, RecordFormat, Segment, exceptions
-    broker/                  Broker, partitions, group commit, consumer offsets
-    protocol/                wire protocol v1 codec and framing
-    server/                  TCP server and ServerMain
-    client/                  blocking client
-    demo/                    LogDemo, the runnable smoke test
-  src/test/java/.../engine/
-    log/                     unit, recovery, retention, concurrency and property tests
-docs/
-  product/                   PRD
-  architecture/              architecture, technology selection, data model and API proposal
-  security/                  threat model
-  engine/                    storage format
-  api/                       OpenAPI contract
-  control-plane/             control plane guide
-  console/                   console guide
-  deploy/                    Docker Compose guide
-  adr/                       architecture decision records
-  plan/                      roadmap
-  learning/                  curriculum and lessons
-gradle/                      version catalog and wrapper
-.github/workflows/           CI
-```
-
-Planned modules: Connect, Lab, Benchmarks, Replication, Diagnostics, Observe, CLI/SDK, Deploy.
-
-## Documentation
-
-- **Product:** [PRD](docs/product/PRD.md)
-- **Architecture:** [Architecture](docs/architecture/ARCHITECTURE.md), [Technology selection](docs/architecture/technology.md), [Data model and API proposal](docs/architecture/data-model-and-api.md)
-- **Security:** [Threat model](docs/security/threat-model.md)
-- **Control plane and console:** [Control plane](docs/control-plane/README.md), [OpenAPI contract](docs/api/openapi.yaml), [Console](docs/console/README.md), [Docker Compose](docs/deploy/compose.md), [Demo producer](demo-producer/README.md)
-- **Engine:** [Storage format and durability](docs/engine/storage-format.md), [Write path](docs/engine/write-path.md), [Consumer offsets](docs/engine/consumer-offsets.md), [Wire protocol v1](docs/engine/protocol.md), [Server and client](docs/engine/server.md)
-- **Decisions:** [ADR index](docs/adr/README.md) (ADRs), including [ADR-0014](docs/adr/0014-control-plane-read-only-kafka-inspection.md) and [ADR-0015](docs/adr/0015-console-as-static-spa.md)
-- **Plan:** [Roadmap](docs/plan/roadmap.md), [Audit](docs/AUDIT.md)
-- **Learning:** [Curriculum](docs/learning/curriculum.md), [Lesson 01: the durable log](docs/learning/01-durable-log.md)
-- **Setup:** [Local setup](docs/setup.md)
-
-## Engineering principles
+## Design principles
 
 - **Correctness before performance.** Invariants are tested before anything is optimised.
-- **Measure before optimising.** Optimise only what a profile shows.
-- **No fabricated metrics.** A number comes from a measurement, or it is labelled as demonstration data.
-- **Explicit delivery guarantees.** Durability and acknowledgement semantics are documented and tested, never implied.
-- **Bounded resources and backpressure.** Queues, requests, pages and experiments have limits.
-- **Self-hosted first.** No vendor lock-in; the hosted edition uses synthetic workloads.
+- **No fabricated metrics.** A number comes from a measurement with its environment, or it is labelled as demonstration data.
 - **Decisions recorded as ADRs.** A decision is written down before it is implemented.
-- **Working software at every milestone.** Each phase ends with something that runs and passes CI.
+- **Invariants are tested.** Delivery guarantees, recovery rules and lab experiments each have a test that fails when the property breaks.
+- **Bounded resources.** Queues, requests, pages and experiments have limits.
+- **Self-hosted first.** No vendor lock-in.
 
 ## Contributing
 
