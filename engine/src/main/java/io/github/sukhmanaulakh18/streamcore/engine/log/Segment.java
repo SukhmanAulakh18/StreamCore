@@ -57,7 +57,8 @@ final class Segment implements Closeable {
 
     /**
      * Opens the newest segment. Every record is re-validated; the first invalid or incomplete
-     * record and everything after it are truncated, because a crash can leave a torn write there.
+     * record and everything after it are truncated, because a crash can leave a torn write there, unless a valid
+     * record follows the bad one (mid-file damage), which throws {@link CorruptLogException}.
      * The sparse index is rebuilt from the records rather than trusted.
      */
     static Segment openActive(Path dir, long baseOffset, LogConfig config) throws IOException {
@@ -175,7 +176,7 @@ final class Segment implements Closeable {
             chunk.ensure(RecordFormat.LENGTH_FIELD);
             int bodyLength = chunk.buf.getInt(chunk.p);
             long recordSize = (long) RecordFormat.LENGTH_FIELD + bodyLength;
-            if (bodyLength < RecordFormat.FIXED_BODY || recordSize > config.maxRecordBytes()
+            if (bodyLength < RecordFormat.FIXED_BODY || recordSize > RecordFormat.MAX_RECORD_SIZE
                     || position + recordSize > limit) {
                 throw new CorruptRecordException("unreadable record at position " + position + " in " + logPath);
             }
@@ -353,7 +354,7 @@ final class Segment implements Closeable {
         }
         int bodyLength = lengthBuf.getInt(0);
         long recordSize = (long) RecordFormat.LENGTH_FIELD + bodyLength;
-        if (bodyLength < RecordFormat.FIXED_BODY || recordSize > config.maxRecordBytes()
+        if (bodyLength < RecordFormat.FIXED_BODY || recordSize > RecordFormat.MAX_RECORD_SIZE
                 || position + recordSize > fileEnd) {
             return -1;
         }
@@ -409,11 +410,35 @@ final class Segment implements Closeable {
             if (!truncateOnError) {
                 throw new CorruptLogException(logPath + " at position " + position + ": " + problem);
             }
+            if (validRecordFollows(position, offset, fileEnd)) {
+                throw new CorruptLogException(logPath + " at position " + position + ": " + problem
+                        + ", but a valid record follows it; refusing to truncate acknowledged records");
+            }
             log.truncate(position);
             log.force(true);
         }
         nextOffset = offset;
         size = position;
+    }
+
+    /**
+     * Tells mid-file damage from a torn tail. A crash tears only the end of an append-only file, so after a torn
+     * record nothing valid can follow. If the bad record's length prefix is sane and the very next position holds
+     * a record with a good CRC32C and the next expected offset, the bad record was damaged after it was written.
+     * Damage to the length prefix itself cannot be skipped over and is still treated as a torn tail.
+     */
+    private boolean validRecordFollows(int position, long badOffset, long fileEnd) throws IOException {
+        ByteBuffer lengthBuf = ByteBuffer.allocate(RecordFormat.LENGTH_FIELD);
+        int badSize = readRecordSize(lengthBuf, position, fileEnd);
+        if (badSize < 0) return false;
+        int next = position + badSize;
+        int nextSize = readRecordSize(lengthBuf, next, fileEnd);
+        if (nextSize < 0) return false;
+        try {
+            return readRecordAt(next, nextSize).offset() == badOffset + 1;
+        } catch (CorruptRecordException e) {
+            return false;
+        }
     }
 
     private void resetIndex() {

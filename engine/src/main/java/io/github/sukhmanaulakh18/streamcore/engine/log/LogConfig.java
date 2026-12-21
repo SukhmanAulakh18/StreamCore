@@ -5,7 +5,7 @@ import java.time.Duration;
 /**
  * @param segmentBytes      roll to a new segment once the active one would exceed this size
  * @param indexIntervalBytes add a sparse index entry after at least this many bytes of records
- * @param maxRecordBytes    largest encoded record accepted, header included
+ * @param maxRecordBytes    largest encoded record accepted for new appends, header included; existing records above it stay readable
  * @param flushPolicy       durability of an acknowledged append, see {@link FlushPolicy}
  * @param retentionBytes    delete oldest sealed segments while the log is larger than this; -1 disables
  * @param retentionTime     delete sealed segments whose newest record is older than this; null disables
@@ -21,6 +21,9 @@ public record LogConfig(
     public LogConfig {
         if (maxRecordBytes < RecordFormat.MIN_RECORD_SIZE) {
             throw new IllegalArgumentException("maxRecordBytes must be at least " + RecordFormat.MIN_RECORD_SIZE);
+        }
+        if (maxRecordBytes > RecordFormat.MAX_RECORD_SIZE) {
+            throw new IllegalArgumentException("maxRecordBytes must be at most " + RecordFormat.MAX_RECORD_SIZE);
         }
         if (segmentBytes < maxRecordBytes) {
             throw new IllegalArgumentException("segmentBytes must be at least maxRecordBytes");

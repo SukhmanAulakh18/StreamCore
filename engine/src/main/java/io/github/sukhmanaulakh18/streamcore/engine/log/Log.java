@@ -41,6 +41,8 @@ public final class Log implements Closeable {
     private volatile long startOffset;
     private volatile long endOffset;
     private volatile boolean closed;
+    /** Set when a truncate failed part-way: memory and disk may disagree, so the log refuses further use. */
+    private volatile Throwable failure;
 
     private Log(Path dir, LogConfig config, List<Segment> segments) {
         this.dir = dir;
@@ -124,11 +126,13 @@ public final class Log implements Closeable {
             ensureOpen();
             long first = endOffset;
             long offset = first;
+            boolean rolled = false;
             int i = 0;
             while (i < sizes.length) {
                 Segment active = activeSegment();
                 if (!active.hasRoomFor(sizes[i])) {
                     active = roll(offset);
+                    rolled = true;
                 }
                 // Fill the active segment with as many records as fit.
                 int j = i;
@@ -149,6 +153,7 @@ public final class Log implements Closeable {
                 i = j;
             }
             endOffset = offset; // publish last: readers may now see these records
+            if (rolled) applyRetentionAfterRoll();
             return first;
         } finally {
             appendLock.unlock();
@@ -164,6 +169,7 @@ public final class Log implements Closeable {
      * @throws CorruptRecordException    when a stored record fails its checksum
      */
     public List<Record> read(long offset, int maxBytes) throws IOException {
+        ensureOpen();
         long end = endOffset;
         if (offset < startOffset || offset > end) {
             throw new OffsetOutOfRangeException("offset " + offset + " is outside [" + startOffset + ", " + end + "]");
@@ -222,6 +228,19 @@ public final class Log implements Closeable {
             return segments.stream().mapToLong(Segment::size).sum();
         } finally {
             segmentsLock.readLock().unlock();
+        }
+    }
+
+    /**
+     * Retention runs when a segment is sealed, the only moment the log grows by a whole segment. A failure here must
+     * not fail an append that already succeeded, so it is logged and retried at the next roll.
+     */
+    private void applyRetentionAfterRoll() {
+        if (config.retentionBytes() < 0 && config.retentionTime() == null) return;
+        try {
+            enforceRetention(Instant.now());
+        } catch (IOException | RuntimeException e) {
+            System.getLogger(Log.class.getName()).log(System.Logger.Level.WARNING, "retention failed for " + dir, e);
         }
     }
 
@@ -285,16 +304,22 @@ public final class Log implements Closeable {
                 throw new IllegalArgumentException("offset " + offset + " is below startOffset " + startOffset);
             }
             if (offset >= endOffset) return;
-            int target = floorSegment(offset);
-            while (segments.size() - 1 > target) {
-                Segment last = segments.removeLast();
-                last.delete();
-                crashPoint(1);
+            try {
+                int target = floorSegment(offset);
+                while (segments.size() - 1 > target) {
+                    Segment last = segments.removeLast();
+                    last.delete();
+                    crashPoint(1);
+                }
+                segments.get(target).truncateTo(offset, () -> crashPoint(2));
+                crashPoint(3);
+                fsyncDirectory(dir);
+                endOffset = offset;
+            } catch (IOException | RuntimeException e) {
+                // Fail-stop: in-memory segments, sizes and endOffset may no longer match the files. Reopen to recover.
+                failure = e;
+                throw e;
             }
-            segments.get(target).truncateTo(offset, () -> crashPoint(2));
-            crashPoint(3);
-            fsyncDirectory(dir);
-            endOffset = offset;
         } finally {
             segmentsLock.writeLock().unlock();
             appendLock.unlock();
@@ -417,6 +442,8 @@ public final class Log implements Closeable {
 
     private void ensureOpen() {
         if (closed) throw new IllegalStateException("log is closed");
+        Throwable f = failure;
+        if (f != null) throw new IllegalStateException("log failed during truncate and must be reopened", f);
     }
 
     /** Makes a new or deleted file name durable. Directories cannot be opened this way on Windows. */

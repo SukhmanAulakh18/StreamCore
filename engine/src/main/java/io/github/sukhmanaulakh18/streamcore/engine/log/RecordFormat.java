@@ -29,6 +29,13 @@ public final class RecordFormat {
     /** Smallest complete record on disk. */
     public static final int MIN_RECORD_SIZE = LENGTH_FIELD + FIXED_BODY;
 
+    /**
+     * Hard upper bound on one encoded record that recovery and reads will accept (64 MiB). It only guards against
+     * allocating from a corrupt length prefix; the configured {@code maxRecordBytes} limits new appends only, so
+     * lowering it never makes already-acknowledged records unreadable.
+     */
+    public static final int MAX_RECORD_SIZE = 64 << 20;
+
     private static final int CRC_START = LENGTH_FIELD + 4;
 
     private RecordFormat() {}

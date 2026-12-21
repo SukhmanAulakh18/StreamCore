@@ -79,14 +79,14 @@ class RecoveryTest {
     }
 
     @Test
-    void corruptRecordInTheActiveSegmentCutsTheLogThere() throws Exception {
+    void corruptLastRecordInTheActiveSegmentCutsTheLogThere() throws Exception {
         writeRecords(3); // all in one segment
         Path log = newestLog();
         int recordSize = RecordFormat.sizeOf(null, bytes("value-0"));
-        flipByte(log, recordSize + 20L); // inside the second record
+        flipByte(log, 2L * recordSize + 20L); // inside the last record: nothing valid follows, so it is a torn tail
         try (Log reopened = Log.open(dir, small())) {
-            assertThat(reopened.endOffset()).isEqualTo(1);
-            assertThat(Files.size(log)).isEqualTo(recordSize);
+            assertThat(reopened.endOffset()).isEqualTo(2);
+            assertThat(Files.size(log)).isEqualTo(2L * recordSize);
         }
     }
 

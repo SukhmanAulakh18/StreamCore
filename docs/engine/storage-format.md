@@ -57,8 +57,8 @@ Platform caveats: on macOS `fsync` does not flush the drive cache, and on Window
 
 | Situation | Action | Why |
 |---|---|---|
-| Active segment ends with an incomplete or invalid record | **truncate** from the first bad record | A crash can tear the last write. Under `EVERY_APPEND` no acknowledged record is in the torn part. |
-| Invalid record in the middle of the active segment | truncate from there | It cannot be told apart from a torn tail. **Known limitation:** real media damage here (bit rot, not a crash) drops the later records too, even acknowledged ones, under either policy. Replication (Phase 7) is the real fix. |
+| Active segment ends with an incomplete or invalid record (nothing valid after it) | **truncate** from the first bad record | A crash can tear the last write. Under `EVERY_APPEND` no acknowledged record is in the torn part. |
+| Invalid record in the middle of the active segment | **fail** with `CorruptLogException`, file untouched | A crash tears only the end of an append-only file. If the bad record's length prefix is sane and the very next position holds a record with a good CRC32C and the next expected offset, valid data follows the damage, so it is media damage, not a torn tail, and truncating would drop acknowledged records. **Limit of the check:** a damaged length prefix cannot be skipped, so that case, and damage that is followed by nothing valid, is still treated as a torn tail and truncated. |
 | Sealed segment: last index entry is missing, unaligned or stale | rebuild the index by scanning the segment | The index is derived data. |
 | Sealed segment: invalid record after its last index entry | **fail** with `CorruptLogException` | Acknowledged data is damaged, and an operator must decide. |
 | Sealed segment: invalid record earlier in the file | detected on read (`CorruptRecordException`) or by `Log.verify()` | Opening does not re-read whole sealed segments, which would make startup cost grow with log size. |
@@ -80,8 +80,11 @@ One per broker directory, written by `engine.replication.HighWatermarkCheckpoint
 ## Checkpoint file container
 Both checkpoint files share one container (big endian): `int32 magic, int32 version (1), int32 payloadLength, payload, int32 CRC32C` of everything before it. Magic is `SCEC` for the epoch file and `SCHW` for the high watermark file. Payloads: epoch file `int32 count, count x (int32 epoch, int64 startOffset)`; high watermark file `int32 count, count x (int16 topicLength, UTF-8 topic, int32 partition, int64 highWatermark)`. Writes go to `<name>.tmp`, are fsynced, atomically renamed over the file, then the directory is fsynced. A missing file means "empty"; a file with a bad magic, version, length, CRC or non-monotonic content raises `CorruptCheckpointException`: it is **never silently reset**, because losing an epoch history can cause divergent logs to be accepted.
 
+## Record size limits
+`maxRecordBytes` limits **new appends** only (`RecordTooLargeException`). Recovery and reads accept any record whose length prefix fits in the file and is at most the hard bound `RecordFormat.MAX_RECORD_SIZE` (64 MiB, which only guards against allocating from a corrupt length), so lowering `maxRecordBytes` and restarting never truncates or hides acknowledged records. `LogConfig` rejects a `maxRecordBytes` above the hard bound.
+
 ## Retention
-`enforceRetention(now)` deletes the oldest **sealed** segments while the log exceeds `retentionBytes`, or while the oldest segment's file was last modified longer ago than `retentionTime`. The active segment is never deleted. After deletion, reads below the new `startOffset` throw `OffsetOutOfRangeException`.
+Retention is off by default (`retentionBytes = -1`, `retentionTime = null`). When either is set, the log applies it each time it seals a segment (a roll during `append`); a failure there is logged and retried at the next roll, never failing the append. Because it runs on rolls, time-based retention does not fire on a partition that has stopped receiving writes. The server exposes `--retention-bytes` and `--retention-ms` (see server.md). `enforceRetention(now)` deletes the oldest **sealed** segments while the log exceeds `retentionBytes`, or while the oldest segment's file was last modified longer ago than `retentionTime`. The active segment is never deleted. After deletion, reads below the new `startOffset` throw `OffsetOutOfRangeException`.
 *Shortcut:* age uses the file modification time, not the newest record's timestamp; a per-segment time index replaces it when retention by event time is needed.
 
 ## Concurrency model (Phase 1)
@@ -90,7 +93,11 @@ Both checkpoint files share one container (big endian): `int32 magic, int32 vers
 - Positional `FileChannel` reads and writes are thread-safe and do not share a file pointer.
 - Lock-free designs are deliberately postponed until profiling shows contention on these locks (proposal principle 2).
 
+## Fail-stop on a failed truncate
+If `truncateTo` fails part-way (an `IOException`, or a crash hook in tests), memory and disk may disagree. The log is marked failed: further appends, reads and flushes throw `IllegalStateException` until it is closed and reopened, which recovers from the files. Per partition, the broker's writer likewise stops after any `Throwable` from an append (see write-path.md).
+
 ## Known limitations (v1)
+- The broker caps partitions summed over all topics (`maxTotalPartitions`, default 4096); `createTopic` beyond it fails with `INVALID_PARTITION`.
 - Segments are limited to 2 GiB (positions are `int32`).
 - Reads fetch a chunk (up to 64 KiB, or a whole record if it is larger) per positional read and parse records from it, instead of two reads per record (see docs/benchmarks/results/2026-12-20-read-path-optimisation.md).
 - An interrupted thread closes a `FileChannel` (`ClosedByInterruptException`). Callers must not interrupt threads that are inside `append` or `read`; Phase 2 adds a worker model that respects this.
