@@ -73,6 +73,11 @@ The ADR lists the bugs and experiments, not the pairing. The pairing above is th
 ## Limits and cleanup
 
 - Maximum duration of a run: default 120 s, maximum 900 s (`maxDurationSeconds`). Maximum events: 1,000,000. Maximum rate: 10,000/s. Settings above their limit are rejected before anything is created. When the duration limit stops a run, the report says `limitHit: "max_duration"`. The limits at their maximum were not exercised.
+- Settings that would leave nothing to judge are rejected too: `maxDurationSeconds` and `baselineEvents` must be at least 1, and `invalidRatio` of `invalid_schema` must be above 0.
+- An invariant with zero events to judge (no expected events, no effects, no invalid records sent, no memory samples) fails with the evidence `reason: "nothing to judge"`; it never passes vacuously.
+- A run stopped by a limit before its plan finished cannot pass: invariants that held are reported as failed with `inconclusive: true` and the limit in the evidence `reason`. The report status stays `passed` or `failed` (the API contract has no third state).
+- An event counts as sent only once Kafka acknowledges it. If any send fails, the run fails with `Producer failed: ...` rather than reporting the unsent events as consumer loss.
+- Cleanup (consumer, proxy, table, topics) runs in a `finally`, so it also happens when the run dies with an `Error`.
 - Cleanup runs in `finally`, also after a failure or cancellation, and the report says `cleanup: done | partial | failed`.
 - A crashed runner leaves names a command can find. Run ids are UUIDv7, so the creation time is in the name:
 

@@ -15,10 +15,34 @@ import java.util.Set;
 final class Invariants {
     private static final int EXAMPLES = 10;
 
+    static final String NOTHING_TO_JUDGE = "nothing to judge";
+
     private Invariants() {}
+
+    /** An invariant with zero events to judge must not pass vacuously. */
+    private static InvariantResult nothingToJudge(Invariant i, String what) {
+        return new InvariantResult(i.id(), false, ev("reason", NOTHING_TO_JUDGE, "judged", what + ": 0"));
+    }
+
+    /**
+     * A run that was stopped by a limit before its plan finished proves nothing: a pass becomes a failure that says so.
+     * (The report status model has only passed/failed, which the control plane stores as is.)
+     */
+    static InvariantResult inconclusive(InvariantResult r, String limitHit) {
+        if (!r.passed()) {
+            return r;
+        }
+        Map<String, Object> e = new LinkedHashMap<>(r.evidence());
+        e.put("inconclusive", true);
+        e.put("reason", "run stopped by limit '" + limitHit + "' before the plan finished; the result is inconclusive");
+        return new InvariantResult(r.invariant(), false, e);
+    }
 
     /** Every expected (key, seq) has at least one effect with the right checksum. */
     static InvariantResult noLoss(String experimentId, Map<String, Long> validPerKey, List<Effect> effects) {
+        if (validPerKey.values().stream().mapToLong(Long::longValue).sum() == 0) {
+            return nothingToJudge(Invariant.NO_LOSS, "expected events");
+        }
         Set<String> present = new HashSet<>();
         for (Effect e : effects) {
             if (e.checksum().equals(EventGenerator.expectedChecksum(experimentId, e.key(), e.seq()))) {
@@ -46,6 +70,9 @@ final class Invariants {
 
     /** No (key, seq) has more than one effect row. */
     static InvariantResult noDuplicates(List<Effect> effects) {
+        if (effects.isEmpty()) {
+            return nothingToJudge(Invariant.NO_DUPLICATES, "effects");
+        }
         Map<String, Integer> count = new HashMap<>();
         for (Effect e : effects) {
             count.merge(e.key() + "#" + e.seq(), 1, Integer::sum);
@@ -73,6 +100,9 @@ final class Invariants {
      * sequence-number inversions across partitions is reported as a measurement of how strong the fault was.
      */
     static InvariantResult perKeyOrder(List<Effect> effects) {
+        if (effects.isEmpty()) {
+            return nothingToJudge(Invariant.PER_KEY_ORDER, "effects");
+        }
         Map<String, Long> lastOffset = new HashMap<>();
         Map<String, Long> lastSeq = new HashMap<>();
         long violations = 0;
@@ -102,6 +132,9 @@ final class Invariants {
 
     /** Every invalid record is in the DLQ and none of them has an effect. */
     static InvariantResult invalidToDlq(Set<String> invalidKeys, Set<String> dlqKeys, List<Effect> effects) {
+        if (invalidKeys.isEmpty()) {
+            return nothingToJudge(Invariant.INVALID_TO_DLQ, "invalid records sent");
+        }
         List<String> missing = new ArrayList<>();
         long missingCount = 0;
         for (String k : new java.util.TreeSet<>(invalidKeys)) {
@@ -146,6 +179,9 @@ final class Invariants {
 
     /** The most records the consumer held in memory stayed within the bound. */
     static InvariantResult boundedMemory(long maxBuffered, long limit, long heapDeltaBytes, long samples) {
+        if (samples == 0) {
+            return nothingToJudge(Invariant.BOUNDED_MEMORY, "memory samples");
+        }
         return new InvariantResult(Invariant.BOUNDED_MEMORY.id(), maxBuffered <= limit,
                 ev("maxBufferedRecords", maxBuffered, "limitBufferedRecords", limit, "samples", samples,
                         "heapDeltaBytes", heapDeltaBytes));

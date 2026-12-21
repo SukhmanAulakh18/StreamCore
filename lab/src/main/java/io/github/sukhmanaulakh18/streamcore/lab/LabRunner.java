@@ -51,7 +51,8 @@ public final class LabRunner {
 
     private record Settle(long settledAfterMs, boolean stalled, Long lagRecoveryMs, long lagAtEnd, boolean complete) {}
 
-    private static final class Run {
+    /** Not private so a test can drive {@link #execute()} with fake steps (no Docker). */
+    static class Run {
         final LabRunRequest req;
         final Target target;
         final RunConfig cfg;
@@ -100,14 +101,17 @@ public final class LabRunner {
             List<InvariantResult> results = new ArrayList<>();
             Map<String, Object> env = Map.of();
             RuntimeException failure = null;
+            String cleanup;
             try {
                 env = setup();
                 baseline = runBaseline();
                 results = runFault(fault);
             } catch (RuntimeException e) {
                 failure = e;
+            } finally {
+                // Also runs on an Error (OutOfMemoryError, AssertionError, ...), so topics, table and proxy never leak.
+                cleanup = cleanup();
             }
-            String cleanup = cleanup();
             if (failure != null) {
                 throw failure instanceof LabException || failure instanceof IllegalArgumentException ? failure
                         : new LabException("Run failed: " + failure, failure);
@@ -116,7 +120,11 @@ public final class LabRunner {
             reported.put("experiment", id);
             reported.put("runId", req.runId().toString());
             reported.put("sampleBugs", req.bugs().stream().map(SampleBug::id).sorted().toList());
-            return new LabReport(env, reported, baseline, fault, results, limitHit, cleanup);
+            String limit = limitHit;
+            if (limit != null) {
+                results = results.stream().map(r -> Invariants.inconclusive(r, limit)).toList();
+            }
+            return new LabReport(env, reported, baseline, fault, results, limit, cleanup);
         }
 
         // ---- setup ----

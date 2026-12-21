@@ -70,6 +70,13 @@ public final class ExperimentCatalog {
         requireAtLeast(cfg, "partitions", 1);
         requireAtLeast(cfg, "keys", 1);
         requireAtLeast(cfg, "ratePerSecond", 1);
+        // Zero here would produce a run with nothing to judge (or one that is over before it starts).
+        requireAtLeast(cfg, "maxDurationSeconds", 1);
+        requireAtLeast(cfg, "baselineEvents", 1);
+        if (id == ExperimentId.INVALID_SCHEMA && cfg.decimal("invalidRatio") <= 0) {
+            throw new IllegalArgumentException("Setting 'invalidRatio' must be greater than 0: without invalid events "
+                    + "the experiment has nothing to judge");
+        }
         if (cfg.has("events") && id != ExperimentId.BURST) {
             requireAtLeast(cfg, "events", 1);
         }

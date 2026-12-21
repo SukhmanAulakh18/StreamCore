@@ -5,22 +5,27 @@ import java.util.Iterator;
 import java.util.PriorityQueue;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.LockSupport;
-import org.apache.kafka.clients.producer.KafkaProducer;
+import java.util.concurrent.atomic.AtomicReference;
+import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 
-/** Produces a generated workload on its schedule, with delayed records, and records what was sent. */
+/**
+ * Produces a generated workload on its schedule, with delayed records, and records what was sent. An event counts as
+ * sent only once Kafka acknowledges it; if any send fails the run fails (see {@link #run}), so a producer failure is
+ * never reported as consumer loss.
+ */
 final class Sender {
 
     record Result(long sent, long errors, long startMs, long endMs, boolean stoppedByDeadline) {}
 
     private record Pending(long dueMs, long order, Planned p) {}
 
-    private final KafkaProducer<byte[], byte[]> producer;
+    private final Producer<byte[], byte[]> producer;
     private final String topic;
     private final long deadlineNanos;
     private final CancellationToken cancel;
 
-    Sender(KafkaProducer<byte[], byte[]> producer, String topic, long deadlineNanos, CancellationToken cancel) {
+    Sender(Producer<byte[], byte[]> producer, String topic, long deadlineNanos, CancellationToken cancel) {
         this.producer = producer;
         this.topic = topic;
         this.deadlineNanos = deadlineNanos;
@@ -31,7 +36,8 @@ final class Sender {
         long startMs = System.currentTimeMillis();
         long startNanos = System.nanoTime();
         AtomicLong errors = new AtomicLong();
-        long sent = 0;
+        AtomicLong sent = new AtomicLong();
+        AtomicReference<Throwable> firstError = new AtomicReference<>();
         long order = 0;
         boolean stopped = false;
         PriorityQueue<Pending> pending = new PriorityQueue<>(
@@ -46,9 +52,7 @@ final class Sender {
                     stopped = true;
                     break outer;
                 }
-                send(p.p, startMs, errors);
-                expected.recordSent(p.p);
-                sent++;
+                send(p.p, startMs, expected, sent, errors, firstError);
             }
             if (next == null) {
                 continue;
@@ -60,13 +64,15 @@ final class Sender {
                     stopped = true;
                     break;
                 }
-                send(next, startMs, errors);
-                expected.recordSent(next);
-                sent++;
+                send(next, startMs, expected, sent, errors, firstError);
             }
         }
-        producer.flush();
-        return new Result(sent, errors.get(), startMs, System.currentTimeMillis(), stopped);
+        producer.flush(); // every callback has run after this
+        if (errors.get() > 0) {
+            throw new LabException("Producer failed: " + errors.get() + " send(s) were not acknowledged by Kafka (first: "
+                    + firstError.get() + "). The run is invalid; this is not consumer loss.", firstError.get());
+        }
+        return new Result(sent.get(), errors.get(), startMs, System.currentTimeMillis(), stopped);
     }
 
     private boolean waitUntil(long startNanos, long dueMs) {
@@ -87,7 +93,8 @@ final class Sender {
         }
     }
 
-    private void send(Planned p, long startMs, AtomicLong errors) {
+    private void send(Planned p, long startMs, Expected expected, AtomicLong sent, AtomicLong errors,
+            AtomicReference<Throwable> firstError) {
         byte[] value = p.valid()
                 ? p.event().withProducedAt(System.currentTimeMillis()).toJson().getBytes(StandardCharsets.UTF_8)
                 : p.raw();
@@ -96,6 +103,10 @@ final class Sender {
                 (md, ex) -> {
                     if (ex != null) {
                         errors.incrementAndGet();
+                        firstError.compareAndSet(null, ex);
+                    } else {
+                        expected.recordSent(p);
+                        sent.incrementAndGet();
                     }
                 });
     }

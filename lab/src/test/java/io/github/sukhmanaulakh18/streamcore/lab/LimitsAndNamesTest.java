@@ -92,4 +92,14 @@ class LimitsAndNamesTest {
         assertThat(RunIds.createdAt(UUID.randomUUID())).isNull();
         assertThat(RunIds.newRunId()).isNotEqualTo(id);
     }
+
+    @Test
+    void settingsThatLeaveNothingToJudgeAreRejected() {
+        assertThatThrownBy(() -> ExperimentCatalog.resolve(ExperimentId.DUPLICATE, Map.of("maxDurationSeconds", 0)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("maxDurationSeconds");
+        assertThatThrownBy(() -> ExperimentCatalog.resolve(ExperimentId.DUPLICATE, Map.of("baselineEvents", 0)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("baselineEvents");
+        assertThatThrownBy(() -> ExperimentCatalog.resolve(ExperimentId.INVALID_SCHEMA, Map.of("invalidRatio", 0)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("invalidRatio");
+    }
 }

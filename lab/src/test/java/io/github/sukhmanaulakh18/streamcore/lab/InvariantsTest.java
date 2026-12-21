@@ -119,4 +119,29 @@ class InvariantsTest {
         assertThat(Invariants.progressAfterOutage(l, 1000, 100).passed()).isFalse();
         assertThat(Invariants.progressAfterOutage(l, 2000, 1000).passed()).isFalse();
     }
+
+    @Test
+    void invariantsWithNothingToJudgeFailInsteadOfPassingVacuously() {
+        List<InvariantResult> vacuous = List.of(
+                Invariants.noLoss(EXP, Map.of(), List.of()),
+                Invariants.noDuplicates(List.of()),
+                Invariants.perKeyOrder(List.of()),
+                Invariants.invalidToDlq(Set.of(), Set.of(), List.of()),
+                Invariants.boundedMemory(0, 1000, 0, 0));
+        for (InvariantResult r : vacuous) {
+            assertThat(r.passed()).as(r.invariant()).isFalse();
+            assertThat(r.evidence()).containsEntry("reason", "nothing to judge");
+        }
+    }
+
+    @Test
+    void aPassThatWasCutShortByALimitIsReportedAsInconclusiveFailure() {
+        InvariantResult pass = new InvariantResult("no_loss", true, Map.of("expectedEvents", 5L));
+        InvariantResult r = Invariants.inconclusive(pass, "max_duration");
+        assertThat(r.passed()).isFalse();
+        assertThat(r.evidence()).containsEntry("inconclusive", true).containsEntry("expectedEvents", 5L);
+        assertThat(r.evidence().get("reason").toString()).contains("max_duration");
+        InvariantResult fail = new InvariantResult("no_loss", false, Map.of("missingEvents", 1L));
+        assertThat(Invariants.inconclusive(fail, "max_duration")).isSameAs(fail);
+    }
 }
