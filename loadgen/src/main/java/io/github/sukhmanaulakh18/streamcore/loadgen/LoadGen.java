@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Open-loop load generator for the experimental StreamCore engine server. With {@code --embedded-server} the server
@@ -37,7 +38,7 @@ public final class LoadGen {
         System.exit(run(cfg) ? 0 : 1);
     }
 
-    /** Runs one load test and writes the output files. Returns false when no request succeeded. */
+    /** Runs one load test and writes the output files. Returns false when no request succeeded or the error rate exceeds {@code --max-error-rate}. */
     public static boolean run(Config cfg) throws Exception {
         Files.createDirectories(cfg.out());
         Broker broker = null;
@@ -53,7 +54,8 @@ public final class LoadGen {
                 server = StreamCoreServer.start(broker, ServerConfig.defaults().withHost("127.0.0.1").withPort(0));
                 effective = new Config(server.host(), server.port(), cfg.topic(), cfg.partitions(), cfg.workload(), cfg.rate(),
                         cfg.connections(), cfg.recordBytes(), cfg.batch(), cfg.duration(), cfg.warmup(), cfg.out(),
-                        cfg.createTopic(), cfg.embeddedDataDir(), cfg.flushPolicy(), cfg.prefill());
+                        cfg.createTopic(), cfg.embeddedDataDir(), cfg.flushPolicy(), cfg.prefill(),
+                        cfg.readTimeout(), cfg.maxErrorRate());
                 serverDesc = "embedded in the load generator JVM (shares CPU, heap and GC with the client)";
             }
             setup(effective);
@@ -71,6 +73,11 @@ public final class LoadGen {
             }
             Report.writeSummary(effective.out(), effective, r, env, serverDesc);
             System.out.print(Report.text(effective, r));
+            if (r.errorRate() > effective.maxErrorRate()) {
+                System.err.printf(Locale.ROOT, "FAILED: error rate %.2f%% exceeds --max-error-rate %.2f%% (first error: %s)%n",
+                        100 * r.errorRate(), 100 * effective.maxErrorRate(), r.firstError());
+                return false;
+            }
             return r.successes() > 0;
         } finally {
             if (server != null) server.shutdown(Duration.ofSeconds(5));

@@ -31,6 +31,8 @@ final class Report {
         kv(b, "warmupSeconds", c.warmup().toMillis() / 1000.0, true);
         kv(b, "createTopic", c.createTopic(), true);
         kv(b, "prefillRecordsPerPartition", c.prefill(), true);
+        kv(b, "readTimeoutSeconds", c.readTimeout().toMillis() / 1000.0, true);
+        kv(b, "maxErrorRate", c.maxErrorRate(), true);
         kv(b, "server", server, true);
         kv(b, "flushPolicy", c.embeddedDataDir() != null ? c.flushPolicy().name() : "not known to the client (set on the server)", false);
         b.append("  },\n  \"environment\": ").append(envJson.strip().replace("\n", "\n  ")).append(",\n");
@@ -41,6 +43,8 @@ final class Report {
         kv(b, "successes", r.successes(), true);
         kv(b, "errors", r.errors(), true);
         kv(b, "rejections", r.rejections(), true);
+        kv(b, "emptyReads", r.emptyReads(), true);
+        kv(b, "errorRate", r.errorRate(), true);
         kv(b, "dropped", r.dropped(), true);
         kv(b, "completedInWindow", r.completedInWindow(), false);
         b.append("  },\n");
@@ -62,8 +66,8 @@ final class Report {
     static String text(Config c, OpenLoopRunner.Result r) {
         StringBuilder b = new StringBuilder();
         b.append(String.format(Locale.ROOT, "workload=%s target=%.1f req/s achieved=%.1f req/s%s%n", c.workload().name().toLowerCase(Locale.ROOT),
-                r.targetRate(), r.achievedRate(), r.saturated() ? "  ** SATURATED (achieved < 95% of target) **" : ""));
-        b.append(String.format(Locale.ROOT, "successes=%d errors=%d rejections=%d dropped=%d%n", r.successes(), r.errors(), r.rejections(), r.dropped()));
+                r.targetRate(), r.achievedRate(), r.saturated() ? "  ** SATURATED (achieved < 95% of target, or errors/rejections) **" : ""));
+        b.append(String.format(Locale.ROOT, "successes=%d errors=%d (%.2f%%) rejections=%d empty-reads=%d dropped=%d%n", r.successes(), r.errors(), 100 * r.errorRate(), r.rejections(), r.emptyReads(), r.dropped()));
         if (r.firstError() != null) b.append("first error: ").append(r.firstError()).append('\n');
         b.append(String.format(Locale.ROOT, "%-12s %9s %9s %9s %9s %9s %10s  (microseconds)%n", "", "p50", "p90", "p99", "p99.9", "p99.99", "max"));
         row(b, "corrected", r.corrected());

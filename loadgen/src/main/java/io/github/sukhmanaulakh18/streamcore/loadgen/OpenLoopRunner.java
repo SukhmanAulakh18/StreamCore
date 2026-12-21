@@ -28,6 +28,11 @@ public final class OpenLoopRunner {
     @FunctionalInterface
     public interface Op {
         void run() throws Exception;
+
+        /** False when the last {@link #run()} returned without doing useful work (e.g. a fetch that returned nothing). */
+        default boolean productive() {
+            return true;
+        }
     }
 
     public static final long HIGHEST_TRACKABLE_US = 60_000_000L;
@@ -41,10 +46,12 @@ public final class OpenLoopRunner {
             long successes,
             long errors,
             long rejections,
+            long emptyReads,
             long dropped,
             long completedInWindow,
             double targetRate,
             double achievedRate,
+            double errorRate,
             boolean saturated,
             String firstError) {}
 
@@ -55,6 +62,7 @@ public final class OpenLoopRunner {
     private final AtomicLong successes = new AtomicLong();
     private final AtomicLong errors = new AtomicLong();
     private final AtomicLong rejections = new AtomicLong();
+    private final AtomicLong emptyReads = new AtomicLong();
     private final AtomicLong dropped = new AtomicLong();
     private final AtomicLong completedInWindow = new AtomicLong();
     private final AtomicReference<String> firstError = new AtomicReference<>();
@@ -72,6 +80,7 @@ public final class OpenLoopRunner {
         long measureStart = t0 + p.warmup().toNanos();
         long end = measureStart + p.duration().toNanos();
         long endHard = end + p.grace().toNanos();
+        long joinDeadline = endHard + p.grace().toNanos();
         long intervalNs = Math.max(1, Math.round(1e9 * p.connections() / p.rate()));
 
         Thread[] workers = new Thread[p.connections()];
@@ -79,6 +88,7 @@ public final class OpenLoopRunner {
             final int conn = c;
             long first = t0 + c * intervalNs / p.connections();
             workers[c] = new Thread(() -> work(ops[conn], first, intervalNs, measureStart, end, endHard), "loadgen-" + c);
+            workers[c].setDaemon(true); // a worker stuck in a blocking call must not keep the JVM alive
             workers[c].start();
         }
 
@@ -106,7 +116,7 @@ public final class OpenLoopRunner {
             uncorrected.getIntervalHistogram().reset();
             long nextTick = measureStart;
             boolean alive = true;
-            while (alive) {
+            while (alive && System.nanoTime() < joinDeadline) {
                 nextTick += 1_000_000_000L;
                 alive = sleepUntilOrDone(nextTick, workers);
                 drain(corrected, cumC, wc);
@@ -115,14 +125,25 @@ public final class OpenLoopRunner {
         } finally {
             if (wc != null) wc.close();
             if (wu != null) wu.close();
+            // A stalled server must end the run with a report, not hang it: stop the workers and wait for a bounded time.
+            for (Thread t : workers) t.interrupt();
         }
-        for (Thread t : workers) t.join();
+        for (Thread t : workers) {
+            long left = joinDeadline - System.nanoTime();
+            if (t.isAlive() && left > 0) t.join(Math.max(1, left / 1_000_000L));
+            if (t.isAlive()) {
+                errors.incrementAndGet();
+                noteError(new IOException(t.getName() + " did not finish within the grace period (server not answering?)"));
+            }
+        }
         drainFinalRecorders(cumC, cumU);
 
         double achieved = completedInWindow.get() / (p.duration().toNanos() / 1e9);
-        boolean saturated = achieved < 0.95 * p.rate();
-        return new Result(cumC, cumU, successes.get(), errors.get(), rejections.get(), dropped.get(),
-                completedInWindow.get(), p.rate(), achieved, saturated, firstError.get());
+        long attempts = successes.get() + errors.get() + rejections.get() + emptyReads.get();
+        double errorRate = attempts == 0 ? 0 : (double) errors.get() / attempts;
+        boolean saturated = achieved < 0.95 * p.rate() || errors.get() > 0 || rejections.get() > 0;
+        return new Result(cumC, cumU, successes.get(), errors.get(), rejections.get(), emptyReads.get(), dropped.get(),
+                completedInWindow.get(), p.rate(), achieved, errorRate, saturated, firstError.get());
     }
 
     private void drainFinalRecorders(Histogram cumC, Histogram cumU) {
@@ -178,9 +199,11 @@ public final class OpenLoopRunner {
             long sent = System.nanoTime();
             boolean ok = false;
             boolean rejected = false;
+            boolean productive = true;
             try {
                 op.run();
                 ok = true;
+                productive = op.productive();
             } catch (StreamCoreException e) {
                 if (e.code() == ErrorCode.OVERLOADED) rejected = true;
                 else noteError(e);
@@ -188,9 +211,12 @@ public final class OpenLoopRunner {
                 noteError(e);
             }
             long done = System.nanoTime();
-            if (done >= measureStart && done <= end) completedInWindow.incrementAndGet();
+            // Only requests that succeeded and did real work count toward the achieved rate.
+            if (ok && productive && done >= measureStart && done <= end) completedInWindow.incrementAndGet();
             if (!measured) continue;
-            if (ok) {
+            if (ok && !productive) {
+                emptyReads.incrementAndGet();
+            } else if (ok) {
                 successes.incrementAndGet();
                 corrected.recordValue(micros(done - intended));
                 uncorrected.recordValue(micros(done - sent));

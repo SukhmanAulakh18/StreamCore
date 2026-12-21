@@ -66,4 +66,57 @@ class OpenLoopRunnerTest {
         assertThat(r.saturated()).isTrue();
         assertThat(r.achievedRate()).isLessThan(95);
     }
+
+    @Test
+    void failedRequestsDoNotCountTowardTheAchievedRate() throws Exception {
+        OpenLoopRunner.Op failing = () -> {
+            throw new java.io.IOException("down");
+        };
+        var params = new OpenLoopRunner.Params(1, 100, Duration.ZERO, Duration.ofSeconds(1), Duration.ofSeconds(2));
+        var r = new OpenLoopRunner(params, new OpenLoopRunner.Op[] {failing}).run(null);
+        assertThat(r.errors()).isPositive();
+        assertThat(r.errorRate()).isEqualTo(1.0);
+        assertThat(r.completedInWindow()).isZero();
+        assertThat(r.achievedRate()).isZero();
+        assertThat(r.saturated()).isTrue();
+    }
+
+    @Test
+    void emptyReadsAreNotSuccessfulRequests() throws Exception {
+        OpenLoopRunner.Op empty = new OpenLoopRunner.Op() {
+            @Override
+            public void run() { }
+
+            @Override
+            public boolean productive() {
+                return false;
+            }
+        };
+        var params = new OpenLoopRunner.Params(1, 100, Duration.ZERO, Duration.ofSeconds(1), Duration.ofSeconds(2));
+        var r = new OpenLoopRunner(params, new OpenLoopRunner.Op[] {empty}).run(null);
+        assertThat(r.emptyReads()).isPositive();
+        assertThat(r.successes()).isZero();
+        assertThat(r.achievedRate()).isZero();
+        assertThat(r.saturated()).isTrue();
+    }
+
+    @Test
+    void aWorkerStuckInABlockingCallDoesNotHangTheRun() throws Exception {
+        OpenLoopRunner.Op stuck = () -> {
+            long until = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+            while (System.nanoTime() < until) {
+                try {
+                    Thread.sleep(100);
+                } catch (InterruptedException ignored) {
+                    // an uninterruptible blocking socket read behaves like this
+                }
+            }
+        };
+        var params = new OpenLoopRunner.Params(1, 10, Duration.ZERO, Duration.ofSeconds(1), Duration.ofMillis(500));
+        long start = System.nanoTime();
+        var r = new OpenLoopRunner(params, new OpenLoopRunner.Op[] {stuck}).run(null);
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(8));
+        assertThat(r.errors()).isPositive();
+        assertThat(r.firstError()).contains("did not finish");
+    }
 }

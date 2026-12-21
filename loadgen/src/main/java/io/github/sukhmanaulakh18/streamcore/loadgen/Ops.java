@@ -18,6 +18,7 @@ final class Ops implements OpenLoopRunner.Op, AutoCloseable {
     private final long[] fetchOffset;
     private StreamCoreClient client;
     private long seq;
+    private boolean productive = true;
 
     Ops(Config cfg, int connection) {
         this.cfg = cfg;
@@ -30,6 +31,7 @@ final class Ops implements OpenLoopRunner.Op, AutoCloseable {
     @Override
     public void run() throws Exception {
         long n = seq++;
+        productive = true;
         int partition = (int) ((n + connection) % cfg.partitions());
         boolean produce = switch (cfg.workload()) {
             case PRODUCE -> true;
@@ -37,18 +39,24 @@ final class Ops implements OpenLoopRunner.Op, AutoCloseable {
             case MIXED -> (n & 1) == 0;
         };
         try {
-            if (client == null) client = StreamCoreClient.connect(cfg.host(), cfg.port(), Duration.ofSeconds(10));
+            if (client == null) client = StreamCoreClient.connect(cfg.host(), cfg.port(), cfg.readTimeout());
             if (produce) {
                 produceOnce(partition);
             } else {
                 FetchResponse r = client.fetch(cfg.topic(), partition, fetchOffset[partition], FETCH_MAX_BYTES);
                 // Tail the partition; at its end, start over so a fetch workload keeps returning data.
+                productive = !r.records().isEmpty(); // an empty fetch is not a successful read
                 fetchOffset[partition] = r.records().isEmpty() ? 0 : r.records().getLast().offset() + 1;
             }
         } catch (IOException e) {
             closeQuietly(); // reconnect on the next request; the reconnect time shows up in that request's latency
             throw e;
         }
+    }
+
+    @Override
+    public boolean productive() {
+        return productive;
     }
 
     private void produceOnce(int partition) throws IOException {

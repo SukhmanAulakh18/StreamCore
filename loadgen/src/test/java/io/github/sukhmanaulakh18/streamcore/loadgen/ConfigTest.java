@@ -36,6 +36,17 @@ class ConfigTest {
         assertThat(c.connections()).isEqualTo(4);
         assertThat(c.workload()).isEqualTo(Config.Workload.PRODUCE);
         assertThat(c.flushPolicy()).isEqualTo(FlushPolicy.OS_PAGE_CACHE);
+        assertThat(c.readTimeout()).isEqualTo(Duration.ofSeconds(10));
+        assertThat(c.maxErrorRate()).isEqualTo(0.01);
+    }
+
+    @Test
+    void parsesReadTimeoutAndErrorThreshold() {
+        Config c = Config.parse(new String[] {"--rate", "10", "--out", "o", "--read-timeout", "2s", "--max-error-rate", "0.05"});
+        assertThat(c.readTimeout()).isEqualTo(Duration.ofSeconds(2));
+        assertThat(c.maxErrorRate()).isEqualTo(0.05);
+        assertThatThrownBy(() -> Config.parse(new String[] {"--rate", "1", "--out", "o", "--max-error-rate", "2"}))
+                .hasMessageContaining("--max-error-rate");
     }
 
     @Test
