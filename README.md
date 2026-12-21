@@ -17,7 +17,7 @@
 </div>
 
 > [!NOTE]
-> **Status:** Phases 0 to 6 are complete. Phase 7, experimental replication, is in progress. Version 0.1 has not been released. See the [roadmap](#roadmap).
+> **Status:** Phases 0 to 7 are complete, including experimental replication. The engine is experimental: not production-ready and not Kafka-compatible. Version 0.1 has not been released. See the [roadmap](#roadmap).
 
 ### At a glance
 
@@ -134,7 +134,7 @@ flowchart LR
     lab --> sandbox
     lab --> sample["Sample consumer<br/>seeded bugs"]
   end
-  subgraph engine ["Experimental engine: replication in progress, not Kafka-compatible"]
+  subgraph engine ["Experimental engine: replicated, not Kafka-compatible"]
     direction TB
     client["Engine clients<br/>wire protocol v2"] --> leader["Partition leader"]
     f1["Follower"] -. "replica fetch" .-> leader
@@ -223,9 +223,10 @@ The threat model ([T-1 to T-14](docs/security/threat-model.md)) names each risk 
 | T-10 Unsafe replay | Sandbox default, admin plus typed confirmation for production, dry run, audit entry | [ADR-0019](docs/adr/0019-replay-and-dlq.md) |
 | T-13 Audit tampering | Append-only table, hash-chained entries, no update or delete for the application role | [ADR-0018](docs/adr/0018-tenant-isolation-and-audit-log.md) |
 
-### Replication design (in progress)
+### Replication under injected faults
 
-Replication is the Phase 7 work in progress and is not yet a working feature. The design in [ADR-0022](docs/adr/0022-experimental-replication.md): a Raft group (Apache Ratis) holds cluster metadata, including each partition's leader, leader epoch and in-sync replica set (ISR). Followers pull data from the leader. The high watermark is the lowest log end offset in the ISR, and consumers read only below it.
+**Problem.** A replicated log must not lose an acknowledged write when the leader dies, and must not let a stale leader or a lagging replica serve data the majority never agreed on.
+**Decision.** The design in [ADR-0022](docs/adr/0022-experimental-replication.md): a Raft group (Apache Ratis) holds cluster metadata, including each partition's leader, leader epoch and in-sync replica set (ISR). Followers pull data from the leader. The high watermark is the lowest log end offset in the ISR, and consumers read only below it.
 
 ```mermaid
 sequenceDiagram
@@ -243,7 +244,9 @@ sequenceDiagram
   L-->>P: ack
 ```
 
-A leader that is partitioned from the majority cannot acknowledge: removing a slow follower from the ISR is a request to the Raft controller, and only a committed change takes effect, so the old leader cannot advance its high watermark past what the ISR holds. Fault tests (partitions, kills, slow disks) and a list of tolerated and untolerated faults are part of the phase.
+A leader that is partitioned from the majority cannot acknowledge: removing a slow follower from the ISR is a request to the Raft controller, and only a committed change takes effect, so the old leader cannot advance its high watermark past what the ISR holds. A new leader's epoch fences the old one, and a returning replica truncates any divergent suffix before it fetches again.
+
+**Evidence.** A seeded fault test runs producers and consumers on a 3-node cluster while a nemesis kills followers, leaders and the controller, cuts Raft links, stalls fetches and slows disks. An offline checker then compares the history with every replica's log. Across 320 seeds and 1,565 injected faults it found no violation: all 113,404 acknowledged `acks=all` records were in the final log, offsets were contiguous, and replicas were byte-identical up to the high watermark. `acks=1` writes can be lost, as designed (5.3% in the same runs). One earlier run had a restarted follower that did not catch up in time; it has not reproduced and is still open. The tolerated and not tolerated faults, all numbers and the test environment are in [faults.md](docs/engine/faults.md); the design details are in [replication.md](docs/engine/replication.md).
 
 ## Quick start
 
@@ -329,7 +332,7 @@ A phase is done only when its software works end to end, its tests pass in CI an
 | 4 | Accounts, workspaces, security baseline | ✅ |
 | 5 | Reliability lab, replay, dead letter queue | ✅ |
 | 6 | Benchmarks, profiling, measured optimisation | ✅ |
-| 7 | Experimental replication | 🟡 |
+| 7 | Experimental replication | ✅ |
 | 8 | Diagnostics (rules first, optional LLM later) | ⬜ |
 | 9 | Deploy, observe, harden | ⬜ |
 | 10 | Public release and iteration | ⬜ |
