@@ -1,22 +1,97 @@
+<div align="center">
+
 # StreamCore
 
-**An experimental streaming engine built from first principles, and a control plane, console and reliability lab for real Apache Kafka® workloads.**
+**See inside your Apache Kafka® topics, recover failed events safely, and prove how your consumers behave before production does.**
 
 [![CI](https://github.com/SukhmanAulakh18/StreamCore/actions/workflows/ci.yml/badge.svg)](https://github.com/SukhmanAulakh18/StreamCore/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 ![Java 21](https://img.shields.io/badge/Java-21-orange.svg)
 ![React 19](https://img.shields.io/badge/React-19-61dafb.svg)
 
+[Why](#why-streamcore) · [What you get](#what-you-get) · [Tour](#product-tour) · [Architecture](#architecture) · [Engineering](#engineering-highlights) · [Quick start](#quick-start) · [Docs](#documentation)
+
+</div>
+
+> [!NOTE]
+> **Status:** Phases 0 to 6 are complete. Phase 7, experimental replication, is in progress. Version 0.1 has not been released. See the [roadmap](#roadmap).
+
+## Why StreamCore
+
+Teams that run event-driven systems on Kafka keep running into the same three problems.
+
+- **Opacity.** It is hard to see what is inside a topic, or why a consumer is falling behind. People piece the answer together from command-line tools, a generic UI and ad-hoc scripts.
+- **Risky recovery.** Failed events land in a dead letter queue, and replaying them can repeat a real side effect, such as charging a customer twice.
+- **Untested behaviour.** Nobody knows how a consumer copes with duplicate, late or out-of-order events, or a failing dependency, until production shows them.
+
+StreamCore addresses each one in a single self-hosted tool. It is a console and control plane for real Kafka clusters, plus a reliability lab that tests consumers against injected faults.
+
+## What you get
+
+| Capability | What it does |
+|---|---|
+| **Inspect** | Browse topics, partitions and configuration. Read events with sensitive fields redacted. Watch consumer group lag live. |
+| **Recover** | Find failed events in dead letter queues. Replay them with a dry run, an approval step and an audit entry. |
+| **Prove** | Run 9 fault experiments against a sample consumer and get a report of invariants passed or failed, with the evidence behind each. |
+| **Secure by default** | Read-only access to your Kafka clusters, tenant isolation, encrypted cluster credentials and a hash-chained audit log. |
+| **Learn** | An experimental engine built from first principles: durable log, partitions, group commit, wire protocol. Benchmarks are published with their environment. |
+
+## Who it is for
+
+| If you are | You get |
+|---|---|
+| A platform or SRE team | One place to see topic health and consumer lag, without shell access to the brokers. |
+| A backend team that owns consumers | A way to find a failed event and replay it without guessing what it will touch. |
+| An engineering leader | Evidence about how a service behaves under faults, before approving a risky change. |
+| A student or learner | A broker whose internals are readable, documented and tested. |
+
+## How it is different
+
+1. **Safe by default.** Inspection is read-only. Replay targets sandbox clusters first. A production replay needs an admin and the exact topic name typed in.
+2. **Evidence over claims.** The lab judges invariants from the effects a run recorded, not from what the consumer says about itself. Every benchmark publishes its hardware, JVM flags and method.
+3. **Self-hosted and open.** Apache-2.0, started with `docker compose up`. Your data stays in your infrastructure.
+
+## Product tour
+
+The console, from finding a failure to proving the fix. Screenshots use demo data.
+
+**1. Inspect a topic.** Partitions, in-sync replicas, and events with sensitive fields redacted.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/topic-dark.png">
+  <img alt="Topic page showing partitions, configuration and a redacted event list" src="docs/assets/screenshots/topic-light.png" width="900">
+</picture>
+
+**2. Find out why an event is in the dead letter queue.** The error, the exception and the original topic, partition and offset.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/dlq-event-details-dark.png">
+  <img alt="Event details panel explaining why an event is in a dead letter queue" src="docs/assets/screenshots/dlq-event-details-light.png" width="900">
+</picture>
+
+**3. Plan a replay.** A production target is flagged, shows a redacted sample, and cannot be approved without an admin typing the topic name.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/replay-plan-production-dark.png">
+  <img alt="Replay plan for a production target with a typed confirmation field" src="docs/assets/screenshots/replay-plan-production-light.png" width="900">
+</picture>
+
+**4. Prove the behaviour.** A lab run shows which invariants failed, the evidence, and the environment it ran in.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/lab-report-failed-dark.png">
+  <img alt="Lab report where the no_duplicates invariant fails with evidence" src="docs/assets/screenshots/lab-report-failed-light.png" width="900">
+</picture>
+
 ## Overview
 
 StreamCore has two halves that are kept apart on purpose ([ADR-0002](docs/adr/0002-separate-experimental-engine-from-kafka.md)).
 
 - **The engine** is a Java log-based broker written to learn how brokers work: a durable segmented log, partitions, consumer offsets, group commit with backpressure, a binary wire protocol and a TCP server.
-- **The control plane, console and reliability lab** work with real Apache Kafka through the official clients: read-only inspection of topics, events and consumer lag, safe replay of failed events through dead letter queues, and experiments that show how a consumer behaves when events are duplicated, late or out of order.
+- **The control plane, console and reliability lab** work with real Apache Kafka through the official clients.
 
-The engine is experimental. It is not production-ready and it is not Kafka-compatible. User traffic never goes through it.
-
-**Status:** Phases 0 to 6 are complete. Phase 7, experimental replication, is in progress. See the [roadmap](#roadmap).
+> [!IMPORTANT]
+> The engine is experimental. It is not production-ready and it is not Kafka-compatible. User traffic never goes through it.
 
 ## Architecture
 
