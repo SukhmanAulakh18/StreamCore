@@ -201,7 +201,7 @@ A phase is done only when its software works end to end, its tests pass in CI an
 | 4 | Accounts, workspaces, security baseline | ✅ |
 | 5 | Reliability lab, replay, dead letter queue | ✅ |
 | 6 | Benchmarks, profiling, measured optimisation | ✅ |
-| 7 | Experimental replication | ⬜ |
+| 7 | Experimental replication | 🟡 |
 | 8 | Diagnostics (rules first, optional LLM later) | ⬜ |
 | 9 | Deploy, observe, harden | ⬜ |
 | 10 | Public release and iteration | ⬜ |

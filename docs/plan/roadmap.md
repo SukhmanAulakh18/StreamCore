@@ -62,7 +62,7 @@ Synthetic event generator; experiments (duplicate, delay, reorder across partiti
 JMH suites (FileChannel vs mmap, batch sizes, buffer reuse, index vs scan); an end-to-end load generator that avoids coordinated omission (HdrHistogram); JFR and async-profiler reports; a published environment for every result. Optimise only what profiles show.
 - **Status:** done on 2026-12-20 (ADR-0021). JMH suites and the open-loop load generator run in CI in smoke mode; full runs on the sandbox VM are published in `docs/benchmarks/results/` with their environment, error margins and JFR profile summaries. The first profile-backed optimisation, chunked segment reads, made sequential scans 6.4x faster at 100 B and 2.1x at 1 KiB, and random single-record reads 3.5x faster, all outside the error bars (CI run 50680193196). Not done: async-profiler (the sandbox kernel blocks perf events; JFR only), fsync-policy load runs, and a cause for the ~40 ms pause seen in every load run. All numbers come from one shared 4-core virtual machine.
 
-## Phase 7: Experimental replication ⬜
+## Phase 7: Experimental replication 🟡
 Leader and followers, leader epochs, high watermark, fencing stale leaders, divergent-log truncation; Ratis for election. Fault tests: partitions, kills, slow disks. A document lists the faults tolerated and the faults not tolerated.
 
 ## Phase 8: Diagnostics ⬜
