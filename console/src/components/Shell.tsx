@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { Link, NavLink, useNavigate } from "react-router";
 import type { Me, Role } from "@/api/types";
 import { CreateWorkspaceForm } from "@/components/WorkspaceForms";
+import { IconAudit, IconChevron, IconClusters, IconKey, IconLab, IconMail, IconMembers, IconReplay, LogoMark } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -13,7 +14,10 @@ import { atLeast, useMe } from "@/lib/workspace";
 import { signOutFlow } from "@/pages/AccountPage";
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
-  cn("rounded-md px-2.5 py-1 text-sm", isActive ? "bg-surface-2 text-fg" : "text-muted hover:text-fg");
+  cn(
+    "relative -mb-px inline-flex items-center gap-1.5 border-b-2 px-2.5 py-2.5 text-sm font-medium transition-colors",
+    isActive ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg",
+  );
 
 export const roleTone = (r: Role) => (r === "owner" ? "accent" : r === "admin" ? "ok" : "neutral");
 
@@ -26,9 +30,7 @@ function Switcher({ me, current }: { me: Me; current: string | undefined }) {
         <DropdownMenuTrigger asChild>
           <Button size="sm" aria-label="Switch workspace" className="max-w-56">
             <span className="truncate">{active ? active.workspace.name : "Workspaces"}</span>
-            <span aria-hidden className="text-muted">
-              ▾
-            </span>
+            <IconChevron className="size-3.5 text-muted" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent>
@@ -68,10 +70,11 @@ function UserMenu({ me }: { me: Me }) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button size="sm" variant="ghost" aria-label="Account menu" className="max-w-48">
-          <span className="truncate">{me.user.displayName}</span>
-          <span aria-hidden className="text-muted">
-            ▾
+          <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full bg-accent-soft text-[0.65rem] font-semibold text-accent">
+            {me.user.displayName.trim().charAt(0).toUpperCase()}
           </span>
+          <span className="truncate">{me.user.displayName}</span>
+          <IconChevron className="size-3.5 text-muted" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
@@ -92,54 +95,71 @@ export function Shell({ workspace, children }: { workspace?: { slug: string; rol
   const role = workspace?.role;
   return (
     <TooltipProvider delayDuration={200}>
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-surface focus:p-2">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-md focus:bg-surface focus:p-2 focus:shadow-md">
         Skip to content
       </a>
-      <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex min-h-12 max-w-6xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5">
-          <Link to="/" className="mr-1 flex items-center gap-2 font-semibold tracking-tight">
-            <span aria-hidden className="inline-block h-4 w-4 rounded-sm bg-accent" />
-            StreamCore
+      <header className="sticky top-0 z-30 border-b border-border bg-surface/95 shadow-sm">
+        <div className="mx-auto flex h-13 max-w-6xl items-center gap-3 px-4">
+          <Link to="/" className="flex items-center gap-2 rounded-md text-[1.05rem] tracking-tight" aria-label="StreamCore home">
+            <LogoMark size={24} />
+            <span aria-hidden>
+              <span className="font-semibold">Stream</span>
+              <span className="font-semibold text-accent">Core</span>
+            </span>
           </Link>
-          {me.data ? <Switcher me={me.data} current={workspace?.slug} /> : null}
+          {me.data ? (
+            <>
+              <span aria-hidden className="h-5 w-px rotate-12 bg-border-strong" />
+              <Switcher me={me.data} current={workspace?.slug} />
+            </>
+          ) : null}
           {role ? (
             <Badge tone={roleTone(role)} title="Your role in this workspace" aria-label={`Your role: ${role}`}>
               {role}
             </Badge>
           ) : null}
-          {base ? (
-            <nav aria-label="Workspace" className="flex flex-wrap items-center gap-1">
+          <div className="ml-auto">{me.data ? <UserMenu me={me.data} /> : null}</div>
+        </div>
+        {base && role ? (
+          <div className="mx-auto max-w-6xl px-4">
+            <nav aria-label="Workspace" className="-mb-px flex flex-wrap items-center gap-x-1">
               <NavLink to={base} end className={navClass}>
+                <IconClusters className="size-4" />
                 Clusters
               </NavLink>
               <NavLink to={`${base}/replays`} className={navClass}>
+                <IconReplay className="size-4" />
                 Replays
               </NavLink>
               <NavLink to={`${base}/lab`} className={navClass}>
+                <IconLab className="size-4" />
                 Lab
               </NavLink>
               <NavLink to={`${base}/members`} className={navClass}>
+                <IconMembers className="size-4" />
                 Members
               </NavLink>
               {atLeast(role, "admin") ? (
                 <>
                   <NavLink to={`${base}/invites`} className={navClass}>
+                    <IconMail className="size-4" />
                     Invites
                   </NavLink>
                   <NavLink to={`${base}/api-keys`} className={navClass}>
+                    <IconKey className="size-4" />
                     API keys
                   </NavLink>
                   <NavLink to={`${base}/audit`} className={navClass}>
+                    <IconAudit className="size-4" />
                     Audit
                   </NavLink>
                 </>
               ) : null}
             </nav>
-          ) : null}
-          <div className="ml-auto">{me.data ? <UserMenu me={me.data} /> : null}</div>
-        </div>
+          </div>
+        ) : null}
       </header>
-      <main id="main" className="mx-auto max-w-6xl px-4 py-6">
+      <main id="main" className="sc-enter mx-auto max-w-6xl px-4 pt-7 pb-16">
         {children}
       </main>
     </TooltipProvider>

@@ -17,9 +17,21 @@ export const REPLAY_STATUSES: ReplayStatus[] = ["planned", "approved", "running"
 export const isActiveReplay = (s: ReplayStatus | undefined) => s === "approved" || s === "running";
 
 export function ReplayStatusBadge({ status }: { status: ReplayStatus }) {
-  return <Badge tone={TONE[status]}>{status}</Badge>;
+  return (
+    <Badge tone={TONE[status]} dot>
+      {status}
+    </Badge>
+  );
 }
 
 export function EnvBadge({ production }: { production: boolean }) {
-  return production ? <Badge tone="danger">Production</Badge> : <Badge tone="warn">Sandbox</Badge>;
+  return production ? (
+    <Badge tone="danger" dot>
+      Production
+    </Badge>
+  ) : (
+    <Badge tone="sandbox" dot>
+      Sandbox
+    </Badge>
+  );
 }

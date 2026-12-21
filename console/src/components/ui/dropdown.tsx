@@ -17,7 +17,7 @@ export function DropdownMenuContent({ className, ...props }: ComponentProps<type
       <M.Content
         align="start"
         sideOffset={6}
-        className={cn("z-50 min-w-56 rounded-lg border border-border bg-surface p-1 text-sm text-fg shadow-xl", className)}
+        className={cn("z-50 min-w-56 rounded-xl border border-border bg-surface p-1 text-sm text-fg shadow-lg", className)}
         {...props}
       />
     </M.Portal>

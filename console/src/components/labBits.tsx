@@ -10,7 +10,11 @@ const TONE: Record<LabRunStatus, "neutral" | "accent" | "ok" | "warn" | "danger"
 };
 
 export function LabStatusBadge({ status }: { status: LabRunStatus }) {
-  return <Badge tone={TONE[status]}>{status}</Badge>;
+  return (
+    <Badge tone={TONE[status]} dot>
+      {status}
+    </Badge>
+  );
 }
 
 /** Text only. Scalars as they are, anything nested as indented JSON. */

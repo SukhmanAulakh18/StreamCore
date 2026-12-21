@@ -213,7 +213,7 @@ export function LabPage() {
       ) : (
         <ul className="grid gap-4 md:grid-cols-2" aria-label="Experiments">
           {q.data.items.map((x) => (
-            <li key={x.id} className="flex flex-col rounded-lg border border-border bg-surface p-4">
+            <li key={x.id} className="card flex flex-col p-4">
               <div className="flex items-start justify-between gap-3">
                 <h2 className="text-base font-semibold">{x.name}</h2>
                 {canRun ? <RunDialog ws={ws} exp={x} bugs={q.data.sampleBugs} /> : null}

@@ -73,9 +73,9 @@ function Home() {
   return (
     <Shell>
       <div className="mx-auto max-w-md">
-        <h1 className="mb-1 text-xl font-semibold tracking-tight">Create your first workspace</h1>
+        <h1 className="mb-1 text-[1.55rem] font-semibold tracking-tight">Create your first workspace</h1>
         <p className="mb-4 text-sm text-muted">You are not a member of any workspace yet. Create one, or open an invite link someone sent you.</p>
-        <div className="rounded-lg border border-border bg-surface p-4">
+        <div className="card p-5">
           <CreateWorkspaceForm />
         </div>
       </div>
@@ -130,7 +130,7 @@ function LegacyRedirect() {
 
 const tabClass = ({ isActive }: { isActive: boolean }) =>
   cn(
-    "-mb-px border-b-2 px-3 py-2 text-sm",
+    "-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors",
     isActive ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg",
   );
 
@@ -144,19 +144,27 @@ function ClusterLayout() {
   const base = `${wsBase}/clusters/${encodeURIComponent(clusterId)}`;
   return (
     <div>
-      <nav aria-label="Breadcrumb" className="mb-1 text-sm text-muted">
-        <Link to={wsBase} className="hover:text-fg">
+      <nav aria-label="Breadcrumb" className="mb-1.5 text-sm text-muted">
+        <Link to={wsBase} className="hover:text-fg hover:underline">
           Clusters
         </Link>
         <span aria-hidden> / </span>
         <span aria-current="page">{q.data.name}</span>
       </nav>
-      <div className="mb-3 flex flex-wrap items-baseline gap-x-4">
-        <h1 className="text-xl font-semibold tracking-tight">{q.data.name}</h1>
-        {q.data.isSandbox ? <Badge tone="warn">Sandbox</Badge> : null}
-        <code className="num text-sm text-muted">{q.data.bootstrapServers}</code>
+      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h1 className="text-[1.55rem] leading-tight font-semibold tracking-tight">{q.data.name}</h1>
+        {q.data.isSandbox ? (
+          <Badge tone="sandbox" dot>
+            Sandbox
+          </Badge>
+        ) : (
+          <Badge tone="danger" dot>
+            Production
+          </Badge>
+        )}
+        <code className="rounded-md bg-surface-2 px-2 py-0.5 font-mono text-xs text-muted ring-1 ring-border ring-inset">{q.data.bootstrapServers}</code>
       </div>
-      <nav aria-label="Cluster sections" className="mb-5 flex gap-1 border-b border-border">
+      <nav aria-label="Cluster sections" className="mb-6 flex gap-1 border-b border-border">
         <NavLink to={`${base}/topics`} className={tabClass}>
           Topics
         </NavLink>

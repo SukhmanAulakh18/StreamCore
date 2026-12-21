@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api } from "@/api/client";
 import type { ReplayJob } from "@/api/types";
+import { IconShield } from "@/components/icons";
 import { Confirm } from "@/components/Confirm";
 import { FormError } from "@/components/form";
 import { ReplayPlanView } from "@/components/ReplayPlanView";
@@ -20,15 +21,15 @@ function Progress({ job }: { job: ReplayJob }) {
   const done = Math.min(job.recordsDone, total);
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
   return (
-    <section aria-label="Progress">
+    <section aria-label="Progress" className="card p-5">
       <div className="mb-1 flex items-baseline justify-between text-sm">
         <span>
           <span className="num font-semibold">{fmtInt(job.recordsDone)}</span> of <span className="num">{fmtInt(total)}</span> records written
         </span>
         <span className="num text-muted">{pct}%</span>
       </div>
-      <div role="progressbar" aria-label="Replay progress" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} className="h-2 overflow-hidden rounded-full bg-surface-2">
-        <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
+      <div role="progressbar" aria-label="Replay progress" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} className="h-2 overflow-hidden rounded-full bg-surface-3">
+        <div className="h-full rounded-full bg-accent transition-[width] duration-500" style={{ width: `${pct}%` }} />
       </div>
       {job.lastSourceOffset !== null ? <p className="num mt-1 text-xs text-muted">Last source offset checkpointed: {fmtInt(job.lastSourceOffset)}</p> : null}
     </section>
@@ -75,8 +76,11 @@ function ApproveProduction({ job, isAdmin, busy, error, onApprove }: { job: Repl
   const id = useId();
   const match = typed === job.target.topic; // case-sensitive, exact
   return (
-    <div className="rounded-lg border border-danger/50 p-4">
-      <h3 className="text-sm font-semibold text-danger">Approve production replay</h3>
+    <div className="rounded-xl border-2 border-danger bg-surface p-5 shadow-md">
+      <h3 className="flex items-center gap-2 text-base font-semibold text-danger">
+        <IconShield className="size-4" />
+        Approve production replay
+      </h3>
       {isAdmin ? (
         <p className="mt-1 text-sm">
           To confirm, type the target topic name <code className="font-mono font-semibold">{job.target.topic}</code> exactly.
@@ -140,17 +144,17 @@ export function ReplayJobPage() {
           </span>
         </nav>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-xl font-semibold tracking-tight">Replay</h1>
+          <h1 className="text-[1.55rem] leading-tight font-semibold tracking-tight">Replay</h1>
           <ReplayStatusBadge status={job.status} />
         </div>
-        <p className="mt-1 text-sm">
-          <span className="font-mono">
+        <p className="mt-2 flex flex-wrap items-center gap-x-1 text-sm">
+          <span className="rounded-md bg-surface-2 px-2 py-0.5 font-mono text-[0.8rem] ring-1 ring-border ring-inset">
             {name(job.source.clusterId)} / {job.source.topic} / p{job.source.partition} / {job.source.fromOffset}–{job.source.toOffset}
           </span>
           <span aria-hidden className="mx-2 text-muted">
             →
           </span>
-          <span className="font-mono">
+          <span className={`rounded-md px-2 py-0.5 font-mono text-[0.8rem] ring-1 ring-inset ${job.plan.production ? "bg-danger-soft text-danger ring-danger/40" : "bg-sandbox-soft text-sandbox ring-sandbox/30"}`}>
             {name(job.target.clusterId)} / {job.target.topic}
           </span>
         </p>
@@ -167,7 +171,7 @@ export function ReplayJobPage() {
       </div>
 
       {job.error ? (
-        <p role="alert" className="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-sm text-danger">
+        <p role="alert" className="rounded-lg border border-danger/40 bg-danger-soft px-4 py-3 text-sm text-danger">
           {job.error}
         </p>
       ) : null}
@@ -210,7 +214,7 @@ export function ReplayJobPage() {
         </div>
       ) : null}
 
-      <p className="rounded-md border border-border bg-surface-2 px-3 py-2 text-sm text-muted">
+      <p className="rounded-lg border border-border bg-surface-2 px-4 py-3 text-sm text-muted">
         Delivery is at least once. Records after the last checkpoint may be written twice if the control plane restarts. Each replayed record carries the headers <code className="font-mono">streamcore-replay-id</code> and <code className="font-mono">streamcore-source</code> so consumers can recognise and de-duplicate replays.
       </p>
     </div>

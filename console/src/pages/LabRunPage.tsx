@@ -4,6 +4,7 @@ import { api } from "@/api/client";
 import type { LabRun } from "@/api/types";
 import { Confirm } from "@/components/Confirm";
 import { fmtValue, isScalar, LabStatusBadge } from "@/components/labBits";
+import { IconCheck, IconX } from "@/components/icons";
 import { ErrorState, Loading } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -81,12 +82,30 @@ function Report({ run }: { run: LabRun }) {
   return (
     <div className="space-y-6">
       {r.limitHit ? (
-        <p role="status" className="rounded-md border border-warn/40 bg-warn-soft px-3 py-2 text-sm text-warn">
+        <p role="status" className="rounded-lg border border-warn/40 bg-warn-soft px-4 py-3 text-sm text-warn">
           The run stopped early because a limit was hit: <span className="font-mono">{r.limitHit}</span>. Results may be incomplete.
         </p>
       ) : null}
+      {r.invariants.length > 0 ? (
+        <div className={`card flex flex-wrap items-center gap-4 p-5 ${passed === r.invariants.length ? "border-ok/40" : "border-danger/40"}`}>
+          <span className={`grid size-11 shrink-0 place-items-center rounded-full ${passed === r.invariants.length ? "bg-ok-soft text-ok" : "bg-danger-soft text-danger"}`}>
+            {passed === r.invariants.length ? <IconCheck className="size-6" /> : <IconX className="size-6" />}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-lg font-semibold tracking-tight">
+              {passed === r.invariants.length ? "All invariants held under fault" : `${r.invariants.length - passed} ${r.invariants.length - passed === 1 ? "invariant" : "invariants"} violated`}
+            </p>
+            <p className="mt-0.5 text-sm text-muted">Each invariant below is checked against evidence the run collected.</p>
+          </div>
+          <div className="flex gap-1" aria-hidden>
+            {r.invariants.map((i) => (
+              <span key={i.invariant} title={i.invariant} className={`h-7 w-3 rounded-sm ${i.passed ? "bg-ok" : "bg-danger"}`} />
+            ))}
+          </div>
+        </div>
+      ) : null}
       <section aria-label="Invariants">
-        <h2 className="mb-2 text-base font-semibold">
+        <h2 className="mb-2 text-lg font-semibold tracking-tight">
           Invariants{" "}
           <span className="num text-sm font-normal text-muted">
             ({passed} of {r.invariants.length} passed)
@@ -102,13 +121,15 @@ function Report({ run }: { run: LabRun }) {
           </THead>
           <TBody>
             {r.invariants.map((i) => (
-              <TR key={i.invariant} className="align-top">
+              <TR key={i.invariant} className={`align-top ${i.passed ? "" : "bg-danger-soft/40"}`}>
                 <TD className="font-mono text-xs whitespace-nowrap">{i.invariant}</TD>
                 <TD>
-                  <Badge tone={i.passed ? "ok" : "danger"}>{i.passed ? "pass" : "fail"}</Badge>
+                  <Badge tone={i.passed ? "ok" : "danger"} dot>
+                    {i.passed ? "pass" : "fail"}
+                  </Badge>
                 </TD>
                 <TD>
-                  <pre className="max-h-64 overflow-auto font-mono text-xs break-all whitespace-pre-wrap">{JSON.stringify(i.evidence, null, 2)}</pre>
+                  <pre className="max-h-64 overflow-auto rounded-md bg-surface-2 p-2.5 font-mono text-xs break-all whitespace-pre-wrap ring-1 ring-border ring-inset">{JSON.stringify(i.evidence, null, 2)}</pre>
                 </TD>
               </TR>
             ))}
@@ -164,7 +185,7 @@ export function LabRunPage() {
           </span>
         </nav>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="font-mono text-xl font-semibold tracking-tight">{run.experiment}</h1>
+          <h1 className="font-mono text-[1.55rem] leading-tight font-semibold tracking-tight">{run.experiment}</h1>
           <LabStatusBadge status={run.status} />
           {run.status === "running" && canOperate ? (
             <Confirm

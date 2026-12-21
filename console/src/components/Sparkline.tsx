@@ -2,8 +2,8 @@
 export function Sparkline({
   values,
   label,
-  width = 120,
-  height = 28,
+  width = 140,
+  height = 32,
 }: {
   values: (number | null)[];
   label: string;
@@ -13,12 +13,19 @@ export function Sparkline({
   const pts = values.map((v) => (v === null ? 0 : v));
   const max = Math.max(1, ...pts);
   const n = pts.length;
-  const step = n > 1 ? (width - 2) / (n - 1) : 0;
-  const coords = pts.map((v, i) => `${(1 + i * step).toFixed(1)},${(height - 2 - (v / max) * (height - 4)).toFixed(1)}`);
+  const pad = 3;
+  const step = n > 1 ? (width - pad * 2) / (n - 1) : 0;
+  const xy = pts.map((v, i) => [pad + i * step, height - pad - (v / max) * (height - pad * 2)] as const);
+  const line = xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const last = xy[n - 1];
+  const first = xy[0];
+  const area = n > 1 && first && last ? `${first[0].toFixed(1)},${height - 1} ${line} ${last[0].toFixed(1)},${height - 1}` : "";
   return (
     <svg role="img" aria-label={label} width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="text-accent">
-      <line x1="0" x2={width} y1={height - 1} y2={height - 1} stroke="currentColor" strokeOpacity="0.25" />
-      {n > 1 ? <polyline points={coords.join(" ")} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /> : null}
+      <line x1="0" x2={width} y1={height - 1} y2={height - 1} stroke="var(--border-strong)" strokeOpacity="0.6" />
+      {area ? <polygon points={area} fill="currentColor" fillOpacity="0.12" /> : null}
+      {n > 1 ? <polyline points={line} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" /> : null}
+      {last ? <circle cx={last[0]} cy={last[1]} r="2.2" fill="currentColor" /> : null}
     </svg>
   );
 }

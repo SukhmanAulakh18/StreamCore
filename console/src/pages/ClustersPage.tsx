@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { api, ApiError } from "@/api/client";
 import type { Cluster, ConnectionTest } from "@/api/types";
+import { IconCheck } from "@/components/icons";
 import { EmptyState, ErrorState, Loading, PageHeader } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,7 +29,8 @@ function TestResult({ r }: { r: ConnectionTest | ApiError }) {
     );
   }
   return (
-    <span role="status" className="whitespace-nowrap text-ok">
+    <span role="status" className="inline-flex items-center gap-1.5 whitespace-nowrap text-ok">
+      <IconCheck className="size-3.5" aria-hidden />
       OK <span className="num">{r.latencyMs} ms</span>, <span className="num">{r.brokerCount ?? "?"}</span> {r.brokerCount === 1 ? "broker" : "brokers"}
     </span>
   );
@@ -87,35 +89,45 @@ function ClusterRow({ cluster }: { cluster: Cluster }) {
   return (
     <TR>
       <TD className="font-medium whitespace-nowrap">
-        <Link to={`/w/${encodeURIComponent(ws)}/clusters/${encodeURIComponent(cluster.id)}/topics`} className="text-accent underline-offset-2 hover:underline">
+        <Link to={`/w/${encodeURIComponent(ws)}/clusters/${encodeURIComponent(cluster.id)}/topics`} className="font-semibold text-fg underline-offset-4 hover:text-accent hover:underline">
           {cluster.name}
         </Link>
-        {cluster.isSandbox ? <Badge tone="warn" className="ml-2">Sandbox</Badge> : null}
+        {cluster.isSandbox ? (
+          <Badge tone="sandbox" dot className="ml-2">
+            Sandbox
+          </Badge>
+        ) : (
+          <Badge tone="danger" dot className="ml-2">
+            Production
+          </Badge>
+        )}
       </TD>
-      <TD className="num">{cluster.bootstrapServers}</TD>
+      <TD className="max-w-48 font-mono text-xs break-all text-muted">{cluster.bootstrapServers}</TD>
       <TD>
         <Badge>{cluster.securityProtocol}</Badge>
-        {cluster.credentialSummary ? <span className="mt-0.5 block text-xs text-muted">{describeCredentials(cluster.credentialSummary)}</span> : null}
+        {cluster.credentialSummary ? <span className="mt-1 block max-w-52 text-xs leading-snug text-muted">{describeCredentials(cluster.credentialSummary)}</span> : null}
       </TD>
-      <TD className="num whitespace-nowrap text-muted">{fmtTime(cluster.createdAt)}</TD>
+      <TD className="num text-[0.8rem] whitespace-nowrap text-muted">{fmtTime(cluster.createdAt)}</TD>
       <TD>{test.isPending ? <span role="status" className="text-muted">Testing…</span> : result ? <TestResult r={result} /> : null}</TD>
-      <TD className="whitespace-nowrap text-right">
-        <Button size="sm" disabled={test.isPending} onClick={() => test.mutate()} aria-label={`Test connection for ${cluster.name}`}>
-          Test connection
-        </Button>{" "}
-        {admin ? (
-          <>
-            <ClusterDialog
-              cluster={cluster}
-              trigger={
-                <Button size="sm" variant="ghost" aria-label={`Edit ${cluster.name}`}>
-                  Edit
-                </Button>
-              }
-            />{" "}
-            <DeleteDialog cluster={cluster} />
-          </>
-        ) : null}
+      <TD className="text-right">
+        <div className="flex justify-end gap-1">
+          <Button size="sm" disabled={test.isPending} onClick={() => test.mutate()} aria-label={`Test connection for ${cluster.name}`}>
+            Test connection
+          </Button>
+          {admin ? (
+            <>
+              <ClusterDialog
+                cluster={cluster}
+                trigger={
+                  <Button size="sm" variant="ghost" aria-label={`Edit ${cluster.name}`}>
+                    Edit
+                  </Button>
+                }
+              />
+              <DeleteDialog cluster={cluster} />
+            </>
+          ) : null}
+        </div>
       </TD>
     </TR>
   );

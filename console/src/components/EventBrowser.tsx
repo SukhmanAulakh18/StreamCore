@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { api } from "@/api/client";
 import type { DlqInfo, EventQuery, KafkaEvent, PartitionInfo, Payload } from "@/api/types";
+import { IconAlert } from "@/components/icons";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -52,7 +53,7 @@ function PayloadBlock({ title, p }: { title: string; p: Payload | null }) {
         ) : null}
       </div>
       {p ? (
-        <pre className="max-h-96 overflow-auto rounded-md border border-border bg-surface-2 p-3 font-mono text-xs break-all whitespace-pre-wrap">{prettyJson(p)}</pre>
+        <pre className="max-h-96 overflow-auto rounded-lg border border-border bg-surface-2 p-3 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap">{prettyJson(p)}</pre>
       ) : (
         <p className="text-sm text-muted">null</p>
       )}
@@ -66,9 +67,12 @@ function DlqBlock({ dlq }: { dlq: DlqInfo }) {
       ? `${dlq.originalTopic}${dlq.originalPartition !== null ? ` / partition ${dlq.originalPartition}` : ""}${dlq.originalOffset !== null ? ` / offset ${dlq.originalOffset}` : ""}`
       : null;
   return (
-    <section className="mt-5 rounded-md border border-danger/40 bg-danger-soft p-3" aria-label="Dead letter error">
-      <h3 className="mb-1 text-sm font-semibold text-danger">Why this event is in the DLQ</h3>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+    <section className="mt-5 rounded-xl border border-danger/40 bg-danger-soft p-4" aria-label="Dead letter error">
+      <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-danger">
+        <IconAlert className="size-4" />
+        Why this event is in the DLQ
+      </h3>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
         <dt className="text-muted">Message</dt>
         <dd className="font-mono text-xs break-words whitespace-pre-wrap">{dlq.exceptionMessage ?? "–"}</dd>
         <dt className="text-muted">Exception</dt>
@@ -161,7 +165,7 @@ export function EventRow({ e, onOpen, showError = false }: { e: KafkaEvent; onOp
         </button>
       </TD>
       <TD className="num whitespace-nowrap text-muted">{fmtTime(e.timestamp)}</TD>
-      <TD className="max-w-40 truncate font-mono text-xs">{e.key ? e.key.text : <span className="text-muted">null</span>}</TD>
+      <TD className="max-w-40 truncate font-mono text-xs text-muted">{e.key ? e.key.text : <span className="text-muted">null</span>}</TD>
       <TD className="max-w-md font-mono text-xs">
         <div className="flex items-center gap-1.5">
           <span className="truncate">{e.value ? e.value.text : <span className="text-muted">null</span>}</span>
@@ -170,11 +174,11 @@ export function EventRow({ e, onOpen, showError = false }: { e: KafkaEvent; onOp
       </TD>
       <TD className="num text-right">{e.headers.length}</TD>
       {showError ? (
-        <TD className="max-w-xs">
+        <TD className="max-w-56 overflow-hidden">
           {e.dlq ? (
-            <div className="flex items-center gap-1.5">
-              <Badge tone="danger">error</Badge>
-              <span className="truncate font-mono text-xs">{e.dlq.exceptionClass ?? e.dlq.exceptionMessage ?? ""}</span>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <Badge tone="danger" className="shrink-0">error</Badge>
+              <span className="min-w-0 truncate font-mono text-xs">{e.dlq.exceptionClass ?? e.dlq.exceptionMessage ?? ""}</span>
             </div>
           ) : null}
         </TD>
@@ -246,10 +250,10 @@ export function EventBrowser({ ws, clusterId, topic, partitions }: { ws: string;
   const hasError = !!d?.items.some((e) => e.dlq);
   return (
     <section aria-labelledby={`${formId}-h`} className="mt-8">
-      <h2 id={`${formId}-h`} className="mb-3 text-base font-semibold">
+      <h2 id={`${formId}-h`} className="mb-3 text-lg font-semibold tracking-tight">
         Browse events
       </h2>
-      <form onSubmit={submit} className="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-surface p-3">
+      <form onSubmit={submit} className="card flex flex-wrap items-end gap-3 p-4">
         <div>
           <span className="mb-1 block text-xs font-medium text-muted">Partition</span>
           <Select

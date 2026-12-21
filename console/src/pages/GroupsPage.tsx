@@ -2,6 +2,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { useWs } from "@/lib/workspace";
 import { api } from "@/api/client";
+import { Bar } from "@/components/Bars";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,7 @@ export function GroupsPage() {
   if (q.isPending) return <Loading label="Loading consumer groups" />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   if (items.length === 0) return <EmptyState title="No consumer groups">Groups appear once a consumer with a group id has committed offsets.</EmptyState>;
+  const maxLag = Math.max(0, ...items.map((g) => g.totalLag));
   return (
     <div>
       <Table>
@@ -35,22 +37,29 @@ export function GroupsPage() {
             <TH>Group</TH>
             <TH>State</TH>
             <TH className="text-right">Members</TH>
-            <TH className="text-right">Total lag</TH>
+            <TH className="w-64 text-right">Total lag</TH>
           </TR>
         </THead>
         <TBody>
           {items.map((g) => (
             <TR key={g.groupId}>
               <TD className="font-mono">
-                <Link to={`/w/${encodeURIComponent(ws)}/clusters/${encodeURIComponent(clusterId)}/groups/${encodeURIComponent(g.groupId)}`} className="text-accent underline-offset-2 hover:underline">
+                <Link to={`/w/${encodeURIComponent(ws)}/clusters/${encodeURIComponent(clusterId)}/groups/${encodeURIComponent(g.groupId)}`} className="font-medium text-accent underline-offset-4 hover:underline">
                   {g.groupId}
                 </Link>
               </TD>
               <TD>
-                <Badge tone={stateTone(g.state)}>{g.state}</Badge>
+                <Badge tone={stateTone(g.state)} dot>
+                  {g.state}
+                </Badge>
               </TD>
               <TD className="num text-right">{fmtInt(g.members)}</TD>
-              <TD className="num text-right">{fmtInt(g.totalLag)}</TD>
+              <TD>
+                <div className="flex items-center justify-end gap-3">
+                  <Bar value={g.totalLag} max={maxLag} tone={g.totalLag > 0 && g.totalLag >= maxLag * 0.6 ? "warn" : "accent"} className="max-w-32" />
+                  <span className={`num w-16 text-right ${g.totalLag > 0 ? "font-semibold" : "text-muted"}`}>{fmtInt(g.totalLag)}</span>
+                </div>
+              </TD>
             </TR>
           ))}
         </TBody>

@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { useWs } from "@/lib/workspace";
 import { api } from "@/api/client";
+import { Bar, Stat, StatStrip } from "@/components/Bars";
+import { IconBack } from "@/components/icons";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -16,20 +18,33 @@ export function GroupPage() {
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   const g = q.data;
   const partitions = [...g.partitions].sort((a, b) => b.lag - a.lag || a.topic.localeCompare(b.topic) || a.partition - b.partition);
+  const maxLag = Math.max(0, ...partitions.map((p) => p.lag));
   return (
     <div className="space-y-6">
       <div>
-        <Link to={`/w/${encodeURIComponent(ws)}/clusters/${encodeURIComponent(clusterId)}/groups`} className="text-sm text-muted hover:text-fg">
-          ← All groups
+        <Link to={`/w/${encodeURIComponent(ws)}/clusters/${encodeURIComponent(clusterId)}/groups`} className="text-sm text-muted inline-flex items-center gap-1.5 hover:text-fg">
+          <IconBack className="size-3.5" />
+          All groups
         </Link>
-        <div className="mt-1 flex flex-wrap items-baseline gap-3">
-          <h2 className="font-mono text-lg font-semibold">{g.groupId}</h2>
-          <Badge tone={stateTone(g.state)}>{g.state}</Badge>
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <h2 className="font-mono text-xl font-semibold tracking-tight">{g.groupId}</h2>
+          <Badge tone={stateTone(g.state)} dot>
+            {g.state}
+          </Badge>
           <span className="text-sm text-muted">
-            Total lag <span className="num text-fg">{fmtInt(g.totalLag)}</span>
+            Total lag <span className="num font-semibold text-fg">{fmtInt(g.totalLag)}</span>
           </span>
         </div>
       </div>
+
+      <StatStrip>
+        <Stat label="Members">{fmtInt(g.members.length)}</Stat>
+        <Stat label="Partitions assigned">{fmtInt(g.partitions.length)}</Stat>
+        <Stat label="Total lag" tone={g.totalLag > 0 ? "warn" : "ok"}>
+          {fmtInt(g.totalLag)}
+        </Stat>
+        <Stat label="Highest-lag partition">{partitions[0] && partitions[0].lag > 0 ? `${partitions[0].topic}-${partitions[0].partition}` : "–"}</Stat>
+      </StatStrip>
 
       <section aria-labelledby="members-h">
         <h3 id="members-h" className="mb-2 text-sm font-semibold">
@@ -81,7 +96,7 @@ export function GroupPage() {
                 <TH className="text-right">Partition</TH>
                 <TH className="text-right">Committed</TH>
                 <TH className="text-right">End</TH>
-                <TH className="text-right">Lag</TH>
+                <TH className="w-64 text-right">Lag</TH>
               </TR>
             </THead>
             <TBody>
@@ -91,7 +106,12 @@ export function GroupPage() {
                   <TD className="num text-right">{p.partition}</TD>
                   <TD className="num text-right">{fmtInt(p.committedOffset)}</TD>
                   <TD className="num text-right">{fmtInt(p.endOffset)}</TD>
-                  <TD className={`num text-right ${p.lag > 0 ? "font-semibold text-warn" : ""}`}>{fmtInt(p.lag)}</TD>
+                  <TD>
+                    <div className="flex items-center justify-end gap-3">
+                      <Bar value={p.lag} max={maxLag} tone={p.lag > 0 && p.lag >= maxLag * 0.6 ? "danger" : "warn"} className="max-w-32" />
+                      <span className={`num w-16 text-right ${p.lag > 0 ? "font-semibold text-warn" : "text-muted"}`}>{fmtInt(p.lag)}</span>
+                    </div>
+                  </TD>
                 </TR>
               ))}
             </TBody>

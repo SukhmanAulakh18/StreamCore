@@ -25,7 +25,9 @@ export function LivePage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <span role="status" aria-live="polite">
-          <Badge tone={tone}>{stateLabel[live.state]}</Badge>
+          <Badge tone={tone} dot>
+            {stateLabel[live.state]}
+          </Badge>
         </span>
         <span className="text-muted">
           {live.lastAt ? (

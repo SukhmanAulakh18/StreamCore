@@ -35,7 +35,7 @@ export function DlqsPage() {
             {items.map((t) => (
               <TR key={t.name}>
                 <TD className="font-mono">
-                  <Link to={`/w/${encodeURIComponent(ws)}/clusters/${encodeURIComponent(clusterId)}/topics/${encodeURIComponent(t.name)}`} className="text-accent underline-offset-2 hover:underline">
+                  <Link to={`/w/${encodeURIComponent(ws)}/clusters/${encodeURIComponent(clusterId)}/topics/${encodeURIComponent(t.name)}`} className="font-medium text-accent underline-offset-4 hover:underline">
                     {t.name}
                   </Link>
                 </TD>

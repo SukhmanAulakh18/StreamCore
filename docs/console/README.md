@@ -38,7 +38,17 @@ Output goes to `console/dist`. The Gradle build copies it into the control plane
 
 **Text-only rendering (threat T-6).** Event keys, values, header values, topic names, group ids and server messages are rendered only as React text children. Never use `dangerouslySetInnerHTML` or `innerHTML`, and never put payload text into `href`, `src` or `style`. `src/test/events.test.tsx` renders `<img onerror>` and `<script>` payloads and asserts they appear as literal text, create no elements and do not run.
 
-**Other conventions.** Offsets, lag and counts use tabular numerals in a monospace face. Payload views show `truncated`, `redacted` and `base64` badges from the API; the console never tries to undo redaction. Light and dark themes follow `prefers-color-scheme`; colours are CSS variables in `src/index.css`. No credentials appear in URLs.
+**Other conventions.** Offsets, lag and counts use tabular numerals (the `.num` class). Payload views show `truncated`, `redacted` and `base64` badges from the API; the console never tries to undo redaction. Light and dark themes follow `prefers-color-scheme`; colours are CSS variables in `src/index.css`. No credentials appear in URLs.
+
+## Design system
+
+- **Colour.** One accent (signal teal: `#0b756e` light, `#3cc6b6` dark) plus semantic tokens for ok, warn and danger. Sandbox is blue (`--sandbox`) and production is red, so the two can never be confused with a warning. Neutrals are slightly teal-tinted. All tokens are CSS variables in `src/index.css`, defined for both themes, and every text/background pair is at least 4.5:1 (WCAG AA).
+- **Type.** Inter Variable for the interface and JetBrains Mono Variable for identifiers, payloads and offsets in code contexts. Both are self-hosted through `@fontsource-variable` packages, so they satisfy the CSP and need no network at runtime.
+- **Shape.** Radii of 6, 10 and 14 px, three elevation levels, a `.card` utility and a visible focus ring on every control.
+- **State.** Status badges always carry a dot and a word, so state never depends on colour alone. Loading uses skeletons; empty and error states have an icon and a sentence.
+- **Motion.** One short entrance on page content and the skeleton shimmer; both are off under `prefers-reduced-motion`.
+- **Data visuals.** `src/components/Bars.tsx` (bars, stats and stat strips) and `Sparkline.tsx` derive everything from data already on the page; they are decorative (`aria-hidden`) and the numbers stay in the table.
+- **Icons.** `src/components/icons.tsx` holds the logo mark and the interface icons as inline SVG.
 
 ## Screens
 

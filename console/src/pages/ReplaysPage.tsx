@@ -57,7 +57,7 @@ export function ReplaysPage() {
               {items.map((j) => (
                 <TR key={j.id}>
                   <TD>
-                    <Link to={`/w/${encodeURIComponent(ws)}/replays/${encodeURIComponent(j.id)}`} className="text-accent underline-offset-2 hover:underline" aria-label={`Open replay ${j.id}`}>
+                    <Link to={`/w/${encodeURIComponent(ws)}/replays/${encodeURIComponent(j.id)}`} className="font-medium text-accent underline-offset-4 hover:underline" aria-label={`Open replay ${j.id}`}>
                       <ReplayStatusBadge status={j.status} />
                     </Link>
                   </TD>

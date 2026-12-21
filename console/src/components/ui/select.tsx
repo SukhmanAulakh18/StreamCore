@@ -21,7 +21,7 @@ export function Select({
       aria-label={label}
       value={value}
       onChange={(e) => onValueChange(e.target.value)}
-      className={cn("h-9 min-w-24 cursor-pointer rounded-md border border-border bg-surface px-2.5 text-sm text-fg num", className)}
+      className={cn("h-9 min-w-24 cursor-pointer rounded-md border border-border-strong/70 bg-surface px-2.5 text-sm text-fg shadow-sm hover:border-border-strong num", className)}
       {...rest}
     >
       {options.map((o) => (
