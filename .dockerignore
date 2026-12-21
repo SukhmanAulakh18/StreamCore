@@ -1,8 +1,6 @@
 .git
 .gradle
-.claude
 .idea
-CLAUDE.md
 **/build
 **/node_modules
 **/dist

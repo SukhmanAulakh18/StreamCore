@@ -23,9 +23,43 @@ Follow [docs/setup.md](docs/setup.md). You need JDK 21 and Git; Gradle comes fro
 
 Significant design decisions are recorded as ADRs in [docs/adr](docs/adr/README.md) before implementation. Copy the format of an existing ADR and use the next free number.
 
-## Conventions
+## Commands
 
-See [AGENTS.md](AGENTS.md) for code conventions, invariants and commit message style.
+| Task | Command |
+|---|---|
+| Build and test everything | `./gradlew build` |
+| One test class | `./gradlew :engine:test --tests '*Name*'` |
+| Control plane tests (Docker required) | `./gradlew :control-plane:test` |
+| Console | `cd console && npm ci && npm test && npm run build` |
+| Engine demo | `./gradlew :engine:run --args="/tmp/streamcore-demo 10000"` |
+| Lab gate (Docker required) | `./gradlew :lab:test --tests '*LabGateTest*'` |
+| Benchmark smoke runs | `./gradlew :bench:jmh -Pbench.smoke` and `./gradlew :loadgen:smoke` |
+
+Full benchmark runs and the rules for publishing results are in [docs/benchmarks/README.md](docs/benchmarks/README.md).
+
+## Code conventions
+
+- Java 21, package root `io.github.sukhmanaulakh18.streamcore`, compiled with `-Xlint:all -Werror`.
+- Tests sit next to the code in `src/test` and use JUnit, AssertJ and jqwik.
+- Dependencies are added only through `gradle/libs.versions.toml`, with pinned versions.
+- The experimental engine is never described as production-ready or Kafka-compatible.
+
+## Correctness invariants
+
+Changes must preserve these. Each one is covered by tests.
+
+- Offsets are monotonic, and ordering holds within a partition.
+- Durability matches the configured flush policy, and integrity is verified with CRC32C.
+- Memory use is bounded.
+- Tenants are isolated.
+- Replay is controlled.
+- State is recoverable after a crash.
+- Failures are observable.
+- Credentials never appear in logs or reports.
+
+## Commit messages
+
+Imperative subject under 72 characters ("Add chunked segment reads"), a blank line, then a body that explains why when the subject alone does not. One logical change per commit.
 
 ## Conduct
 

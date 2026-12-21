@@ -4,7 +4,7 @@
 Accepted (2026-12-20). Implemented in Phase 6.
 
 ## Context
-Phase 6 must answer "how fast is the engine, and where does the time go" with numbers that can be trusted and reproduced. AGENTS.md forbids fabricated numbers and requires every result to publish its environment. Two common failures shape this decision:
+Phase 6 must answer "how fast is the engine, and where does the time go" with numbers that can be trusted and reproduced. The contributor guide forbids fabricated numbers and requires every result to publish its environment. Two common failures shape this decision:
 - **Microbenchmark artefacts**: dead-code elimination, constant folding, missing warm-up, and timing with `System.nanoTime()` loops.
 - **Coordinated omission**: a closed-loop load generator waits for each response before sending the next request. When the server stalls, the generator stops sending, and the stall disappears from the latency distribution.
 

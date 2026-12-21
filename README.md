@@ -274,7 +274,7 @@ Planned modules: Connect, Lab, Benchmarks, Replication, Diagnostics, Observe, CL
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) before opening a pull request.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 ## Security
 

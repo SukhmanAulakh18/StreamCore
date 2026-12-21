@@ -11,7 +11,7 @@ Legend: ✅ done · 🟡 in progress · ⬜ not started
 - ✅ Threat model (`security/threat-model.md`)
 - ✅ Data model and API proposal (`architecture/data-model-and-api.md`)
 - ✅ ADRs 0001–0009
-- ✅ Repository, AGENTS.md, CI
+- ✅ Repository, contributor guide, CI
 
 ## Phase 1: Single-node durable log ✅
 | Item | Acceptance criteria | Status |
