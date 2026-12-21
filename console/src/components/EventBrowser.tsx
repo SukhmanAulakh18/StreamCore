@@ -106,7 +106,7 @@ export function EventDetails({
               Event at offset <span className="num">{event.offset}</span>
             </DialogTitle>
             <DialogDescription>
-              Partition <span className="num">{event.partition}</span> · <span className="num">{fmtTime(event.timestamp)}</span>
+              Partition <span className="num">{event.partition}</span>, <span className="num">{fmtTime(event.timestamp)}</span>
             </DialogDescription>
             {event.dlq ? <DlqBlock dlq={event.dlq} /> : null}
             <PayloadBlock title="Key" p={event.key} />

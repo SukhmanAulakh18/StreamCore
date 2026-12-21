@@ -98,7 +98,7 @@ export function Shell({ workspace, children }: { workspace?: { slug: string; rol
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-md focus:bg-surface focus:p-2 focus:shadow-md">
         Skip to content
       </a>
-      <header className="sticky top-0 z-30 border-b border-border bg-surface/95 shadow-sm">
+      <header className="sticky top-0 z-30 border-b border-border bg-surface/95">
         <div className="mx-auto flex h-13 max-w-6xl items-center gap-3 px-4">
           <Link to="/" className="flex items-center gap-2 rounded-md text-[1.05rem] tracking-tight" aria-label="StreamCore home">
             <LogoMark size={24} />

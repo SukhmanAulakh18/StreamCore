@@ -28,7 +28,7 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
           ? "Your role in this workspace does not allow this. Ask a workspace admin to change it."
           : undefined;
   return (
-    <div role="alert" className="flex gap-3 rounded-xl border border-danger/40 bg-danger-soft p-4 text-sm shadow-sm">
+    <div role="alert" className="flex gap-3 rounded-xl border border-danger/40 bg-danger-soft p-4 text-sm">
       <IconAlert className="mt-0.5 size-4 shrink-0 text-danger" />
       <div className="min-w-0">
         <p className="font-semibold text-danger">

@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 export function Table({ className, ...props }: HTMLAttributes<HTMLTableElement>) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-border bg-surface shadow-sm">
+    <div className="overflow-x-auto rounded-xl border border-border bg-surface">
       <table className={cn("w-full border-collapse text-sm", className)} {...props} />
     </div>
   );
@@ -16,7 +16,7 @@ export function TR({ className, ...props }: HTMLAttributes<HTMLTableRowElement>)
 export function TH({ className, ...props }: ThHTMLAttributes<HTMLTableCellElement>) {
   return (
     <th
-      className={cn("border-b border-border bg-surface-2/70 px-3.5 py-2 text-left text-[0.7rem] font-semibold tracking-wider whitespace-nowrap text-muted uppercase", className)}
+      className={cn("border-b border-border bg-surface-2/70 px-3.5 py-2 text-left text-xs font-medium whitespace-nowrap text-muted", className)}
       {...props}
     />
   );

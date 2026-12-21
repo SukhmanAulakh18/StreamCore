@@ -4,7 +4,7 @@ The console is a static single-page app (ADR-0015). In production the control pl
 
 ## Stack
 
-Vite 8, React 19, TypeScript 7, React Router 8 (client-side routes), TanStack Query 5, Tailwind CSS 4, shadcn-style components in `console/src/components/ui` built on Radix (`radix-ui`). Tests: Vitest 5, Testing Library, jsdom. All versions are pinned exactly in `console/package.json`.
+Vite 8, React 19, TypeScript 7, React Router 8 (client-side routes), TanStack Query 5, Tailwind CSS 4, shadcn-style components in `console/src/components/ui` built on Radix (`radix-ui`), lucide-react icons, visx (`@visx/shape`, `@visx/scale`, `@visx/curve`) for charts, Geist and Geist Mono fonts. Tests: Vitest 5, Testing Library, jsdom. All versions are pinned exactly in `console/package.json`.
 
 ## Run in development
 
@@ -43,12 +43,12 @@ Output goes to `console/dist`. The Gradle build copies it into the control plane
 ## Design system
 
 - **Colour.** One accent (signal teal: `#0b756e` light, `#3cc6b6` dark) plus semantic tokens for ok, warn and danger. Sandbox is blue (`--sandbox`) and production is red, so the two can never be confused with a warning. Neutrals are slightly teal-tinted. All tokens are CSS variables in `src/index.css`, defined for both themes, and every text/background pair is at least 4.5:1 (WCAG AA).
-- **Type.** Inter Variable for the interface and JetBrains Mono Variable for identifiers, payloads and offsets in code contexts. Both are self-hosted through `@fontsource-variable` packages, so they satisfy the CSP and need no network at runtime.
-- **Shape.** Radii of 6, 10 and 14 px, three elevation levels, a `.card` utility and a visible focus ring on every control.
+- **Type.** Geist Variable for the interface and Geist Mono Variable for identifiers, payloads and offsets (both OFL-1.1). Self-hosted through the `@fontsource-variable/geist` and `@fontsource-variable/geist-mono` packages, so they are plain woff2 files that satisfy the CSP (no `data:` URLs) and need no network at runtime. Inter, the default typeface of generated sites, was dropped. Numbers use tabular figures (`.num`). Table heads and labels are sentence case, not tracked capitals.
+- **Shape.** Radii of 4, 6 and 8 px, flat surfaces with borders instead of shadows (shadow only on floating menus and dialogs), a `.card` utility and a visible focus ring on every control. No decorative grids or gradients.
 - **State.** Status badges always carry a dot and a word, so state never depends on colour alone. Loading uses skeletons; empty and error states have an icon and a sentence.
 - **Motion.** One short entrance on page content and the skeleton shimmer; both are off under `prefers-reduced-motion`.
-- **Data visuals.** `src/components/Bars.tsx` (bars, stats and stat strips) and `Sparkline.tsx` derive everything from data already on the page; they are decorative (`aria-hidden`) and the numbers stay in the table.
-- **Icons.** `src/components/icons.tsx` holds the logo mark and the interface icons as inline SVG.
+- **Charts.** `src/components/Sparkline.tsx` draws the live lag and throughput sparklines with visx (MIT): React components that render plain SVG from numbers. visx was chosen because it injects no `<style>` element at runtime (verified in the package sources), which `style-src 'self'` would block; charting libraries that inject styles or need `unsafe-inline` were rejected. Sparklines are labelled `role="img"` and the numbers stay in the table. `src/components/Bars.tsx` holds plain-element percentage bars and stat strips; no library is needed for those.
+- **Icons.** `src/components/icons.tsx` re-exports a fixed set from lucide-react (ISC), tree-shaken, decorative and `aria-hidden`. The StreamCore logo mark stays our own inline SVG.
 
 ## Screens
 

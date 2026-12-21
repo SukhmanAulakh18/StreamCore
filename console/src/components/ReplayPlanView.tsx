@@ -16,7 +16,7 @@ export function ReplayPlanView({ job, targetName }: { job: ReplayJob; targetName
   return (
     <section aria-label="Plan" className="space-y-4">
       {plan.production ? (
-        <div role="alert" className="overflow-hidden rounded-xl border-2 border-danger bg-danger-soft shadow-md">
+        <div role="alert" className="overflow-hidden rounded-xl border-2 border-danger bg-danger-soft">
           <p className="flex items-center gap-2 bg-danger-solid px-4 py-2 text-sm font-bold tracking-wide text-danger-solid-fg">
             <IconShield className="size-4" />
             PRODUCTION replay
@@ -52,7 +52,7 @@ export function ReplayPlanView({ job, targetName }: { job: ReplayJob; targetName
         <div className="col-span-2 sm:col-span-4">
           <dt className="text-xs font-medium text-muted">Options</dt>
           <dd className="num mt-1 text-muted">
-            keys {job.options.keepKeys === false ? "dropped" : "kept"} · headers {job.options.keepHeaders === false ? "dropped" : "kept"} · timestamps {job.options.keepTimestamps ? "kept" : "new"} · {fmtInt(job.options.recordsPerSecond ?? 500)} records/s · max {fmtInt(job.options.maxRecords ?? 100000)} records
+            keys {job.options.keepKeys === false ? "dropped" : "kept"}, headers {job.options.keepHeaders === false ? "dropped" : "kept"}, timestamps {job.options.keepTimestamps ? "kept" : "new"}, {fmtInt(job.options.recordsPerSecond ?? 500)} records/s, max {fmtInt(job.options.maxRecords ?? 100000)} records
           </dd>
         </div>
       </dl>

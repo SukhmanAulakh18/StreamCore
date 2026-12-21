@@ -76,7 +76,7 @@ function ApproveProduction({ job, isAdmin, busy, error, onApprove }: { job: Repl
   const id = useId();
   const match = typed === job.target.topic; // case-sensitive, exact
   return (
-    <div className="rounded-xl border-2 border-danger bg-surface p-5 shadow-md">
+    <div className="rounded-xl border-2 border-danger bg-surface p-5">
       <h3 className="flex items-center gap-2 text-base font-semibold text-danger">
         <IconShield className="size-4" />
         Approve production replay
@@ -160,11 +160,10 @@ export function ReplayJobPage() {
         </p>
         <p className="mt-1 text-xs text-muted">
           Requested by {job.requestedBy.displayName} at <span className="num">{fmtTime(job.createdAt)}</span>
-          {job.approvedBy ? <> · approved by {job.approvedBy.displayName}</> : null}
+          {job.approvedBy ? <>, approved by {job.approvedBy.displayName}</> : null}
           {job.status === "planned" ? (
             <>
-              {" "}
-              · expires <span className="num">{fmtTime(job.expiresAt)}</span> unless approved
+              , expires <span className="num">{fmtTime(job.expiresAt)}</span> unless approved
             </>
           ) : null}
         </p>

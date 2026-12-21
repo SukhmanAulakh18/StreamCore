@@ -199,11 +199,10 @@ export function LabRunPage() {
           ) : null}
         </div>
         <p className="mt-1 text-sm text-muted">
-          On <span className="text-fg">{cluster}</span> · started by {run.startedBy.displayName} at <span className="num">{fmtTime(run.startedAt)}</span>
+          On <span className="text-fg">{cluster}</span>, started by {run.startedBy.displayName} at <span className="num">{fmtTime(run.startedAt)}</span>
           {run.finishedAt ? (
             <>
-              {" "}
-              · finished <span className="num">{fmtTime(run.finishedAt)}</span>
+              , finished <span className="num">{fmtTime(run.finishedAt)}</span>
             </>
           ) : null}
         </p>
