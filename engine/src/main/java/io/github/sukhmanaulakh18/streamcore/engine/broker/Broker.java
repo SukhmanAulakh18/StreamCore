@@ -58,6 +58,8 @@ public final class Broker implements Closeable {
     private OffsetStore offsets;
     private final Map<String, Topic> topics = new ConcurrentHashMap<>();
     private volatile boolean closed;
+    /** Test seam: wraps each partition's appender, e.g. to stall or fail writes. Set before creating topics. */
+    private volatile java.util.function.UnaryOperator<PartitionWriter.Appender> appenderDecorator = a -> a;
 
     private Broker(Path topicsDir, BrokerConfig config) {
         this.topicsDir = topicsDir;
@@ -142,7 +144,7 @@ public final class Broker implements Closeable {
         for (int i = 0; i < logs.length; i++) {
             if (logs[i] == null) continue;
             writers[i] = new PartitionWriter(
-                    topic + "-" + i, logs[i]::append, config.maxQueuedBytesPerPartition(), config.maxBatchBytes());
+                    topic + "-" + i, appenderDecorator.apply(logs[i]::append), config.maxQueuedBytesPerPartition(), config.maxBatchBytes());
         }
         return writers;
     }
@@ -179,6 +181,12 @@ public final class Broker implements Closeable {
                     "partitions must be in [1, " + config.maxPartitionsPerTopic() + "] but was " + partitions);
         }
         if (topics.containsKey(name)) throw new TopicExistsException("topic already exists: " + name);
+        long existing = 0;
+        for (Topic t : topics.values()) existing += t.partitions.length;
+        if (existing + partitions > config.maxTotalPartitions()) {
+            throw new InvalidPartitionException("creating " + partitions + " partitions would exceed the broker-wide limit of "
+                    + config.maxTotalPartitions() + " (" + existing + " exist)");
+        }
         Path dir = topicsDir.resolve(name);
         if (Files.exists(dir)) deleteRecursively(dir); // incomplete earlier creation, never visible to producers
         Files.createDirectories(dir);
@@ -283,6 +291,25 @@ public final class Broker implements Closeable {
 
     /** Appends all entries as one request (one contiguous run of offsets). Total encoded size must fit maxBatchBytes. */
     public long produceBatch(String topic, int partition, List<Log.Entry> entries) throws IOException {
+        return join(produceBatchAsync(topic, partition, entries));
+    }
+
+    /** Like {@link #produceBatch(String, int, List)} but gives up after {@code timeout}; the request may still be written later. */
+    public long produceBatch(String topic, int partition, List<Log.Entry> entries, java.time.Duration timeout)
+            throws IOException, java.util.concurrent.TimeoutException, InterruptedException {
+        try {
+            return produceBatchAsync(topic, partition, entries).get(timeout.toNanos(), java.util.concurrent.TimeUnit.NANOSECONDS);
+        } catch (java.util.concurrent.ExecutionException e) {
+            Throwable c = e.getCause() != null ? e.getCause() : e;
+            if (c instanceof RuntimeException r) throw r;
+            if (c instanceof Error err) throw err;
+            if (c instanceof IOException io) throw new UncheckedIOException(io);
+            throw new RuntimeException(c);
+        }
+    }
+
+    /** Appends all entries as one request without waiting; failures arrive through the future. */
+    public CompletableFuture<Long> produceBatchAsync(String topic, int partition, List<Log.Entry> entries) {
         ensureOpen();
         Topic t = topic(topic);
         checkPartition(t, partition);
@@ -293,7 +320,12 @@ public final class Broker implements Closeable {
             throw new IllegalArgumentException(
                     "batch of " + total + " bytes exceeds maxBatchBytes " + config.maxBatchBytes());
         }
-        return join(t.writers[partition].submit(List.copyOf(entries), (int) total));
+        return t.writers[partition].submit(List.copyOf(entries), (int) total);
+    }
+
+    /** For tests only. */
+    void setAppenderDecorator(java.util.function.UnaryOperator<PartitionWriter.Appender> d) {
+        this.appenderDecorator = d;
     }
 
     /** For tests only. */

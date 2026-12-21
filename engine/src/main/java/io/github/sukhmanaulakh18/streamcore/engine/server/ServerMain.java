@@ -20,6 +20,11 @@ public final class ServerMain {
         String peers = null;
         String raftDir = null;
         Long sessionTimeoutMs = null;
+        long retentionBytes = -1;
+        Long retentionMs = null;
+        Integer maxTotalPartitions = null;
+        Long frameTimeoutMs = null;
+        Long writeTimeoutMs = null;
         try {
             for (int i = 0; i < args.length; i++) {
                 switch (args[i]) {
@@ -30,6 +35,11 @@ public final class ServerMain {
                     case "--peers" -> peers = args[++i];
                     case "--raft-dir" -> raftDir = args[++i];
                     case "--session-timeout-ms" -> sessionTimeoutMs = Long.parseLong(args[++i]);
+                    case "--retention-bytes" -> retentionBytes = Long.parseLong(args[++i]);
+                    case "--retention-ms" -> retentionMs = Long.parseLong(args[++i]);
+                    case "--max-total-partitions" -> maxTotalPartitions = Integer.parseInt(args[++i]);
+                    case "--frame-timeout-ms" -> frameTimeoutMs = Long.parseLong(args[++i]);
+                    case "--write-timeout-ms" -> writeTimeoutMs = Long.parseLong(args[++i]);
                     default -> throw new IllegalArgumentException("unknown argument " + args[i]);
                 }
             }
@@ -40,7 +50,24 @@ public final class ServerMain {
         } catch (RuntimeException e) {
             System.err.println("error: " + (e instanceof ArrayIndexOutOfBoundsException ? "missing value" : e.getMessage()));
             System.err.println("usage: ServerMain --data-dir <path> [--port <n>] [--host <h>]\n"
+                    + "       [--retention-bytes <n>] [--retention-ms <n>] [--max-total-partitions <n>]\n"
+                    + "       [--frame-timeout-ms <n>] [--write-timeout-ms <n>]\n"
                     + "       cluster mode (experimental): --node-id <n> --peers 0=host:raftPort:dataPort,1=... [--raft-dir <path>] [--session-timeout-ms <n>]");
+            System.exit(2);
+            return;
+        }
+        BrokerConfig brokerConfig;
+        ServerConfig serverConfig;
+        try {
+            var logConfig = BrokerConfig.defaults().logConfig().withRetentionBytes(retentionBytes);
+            if (retentionMs != null) logConfig = logConfig.withRetentionTime(Duration.ofMillis(retentionMs));
+            brokerConfig = BrokerConfig.defaults().withLogConfig(logConfig);
+            if (maxTotalPartitions != null) brokerConfig = brokerConfig.withMaxTotalPartitions(maxTotalPartitions);
+            serverConfig = ServerConfig.defaults().withHost(host).withPort(port);
+            if (frameTimeoutMs != null) serverConfig = serverConfig.withFrameTimeout(Duration.ofMillis(frameTimeoutMs));
+            if (writeTimeoutMs != null) serverConfig = serverConfig.withWriteTimeout(Duration.ofMillis(writeTimeoutMs));
+        } catch (RuntimeException e) {
+            System.err.println("error: " + e.getMessage());
             System.exit(2);
             return;
         }
@@ -56,7 +83,7 @@ public final class ServerMain {
                 return;
             }
             final ClusterConfig clusterConfig = cc;
-            ClusterNode node = ClusterNode.start(cc, Path.of(dataDir), BrokerConfig.defaults(), ServerConfig.defaults());
+            ClusterNode node = ClusterNode.start(cc, Path.of(dataDir), brokerConfig, serverConfig);
             CountDownLatch stopped = new CountDownLatch(1);
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {
                 try {
@@ -73,8 +100,8 @@ public final class ServerMain {
             stopped.await();
             return;
         }
-        Broker broker = Broker.open(Path.of(dataDir), BrokerConfig.defaults());
-        StreamCoreServer server = StreamCoreServer.start(broker, ServerConfig.defaults().withHost(host).withPort(port));
+        Broker broker = Broker.open(Path.of(dataDir), brokerConfig);
+        StreamCoreServer server = StreamCoreServer.start(broker, serverConfig);
         CountDownLatch done = new CountDownLatch(1);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             try {

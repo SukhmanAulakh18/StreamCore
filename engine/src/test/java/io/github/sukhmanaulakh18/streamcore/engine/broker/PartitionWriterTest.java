@@ -240,4 +240,31 @@ class PartitionWriterTest {
             }
         }
     }
+
+    /** Audit #6: an Error from the append path used to kill the writer thread and leave every future hanging. */
+    @Test
+    void errorFromAppenderFailsPendingAndRejectsLaterRequests() throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        PartitionWriter.Appender boom = e -> {
+            entered.countDown();
+            try {
+                release.await();
+            } catch (InterruptedException ie) {
+                throw new IOException(ie);
+            }
+            throw new AssertionError("injected error");
+        };
+        try (PartitionWriter w = new PartitionWriter("t-0", boom, 1000, 1000)) {
+            CompletableFuture<Long> inFlight = w.submit(entries(1), 10);
+            entered.await();
+            CompletableFuture<Long> queued = w.submit(entries(1), 10);
+            release.countDown();
+            assertThatThrownBy(() -> inFlight.get(5, TimeUnit.SECONDS)).hasRootCauseInstanceOf(AssertionError.class);
+            assertThatThrownBy(() -> queued.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(PartitionUnavailableException.class);
+            assertThatThrownBy(() -> w.submit(entries(1), 10).get(5, TimeUnit.SECONDS))
+                    .hasCauseInstanceOf(PartitionUnavailableException.class);
+            assertThat(w.availableBytes()).isEqualTo(1000);
+        }
+    }
 }

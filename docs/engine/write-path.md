@@ -9,7 +9,7 @@ Every produce goes through a per-partition `PartitionWriter` (see [ADR-0012](../
 
 Ordering: requests are appended in the order they were accepted. Offsets within a partition stay monotonic.
 
-Failure: if an append throws, the partition fails stop. The failed batch and everything queued complete with `PartitionUnavailableException`, and later produces are rejected the same way until the broker restarts and recovery runs. After a failed fsync the page cache state is unknown (PostgreSQL "fsyncgate", 2018), so carrying on could acknowledge data that is not durable.
+Failure: if an append throws anything (an `Error` included; a `VirtualMachineError` is rethrown after failing the requests), the partition fails stop. The failed batch and everything queued complete with `PartitionUnavailableException`, and later produces are rejected the same way until the broker restarts and recovery runs. After a failed fsync the page cache state is unknown (PostgreSQL "fsyncgate", 2018), so carrying on could acknowledge data that is not durable.
 
 Shutdown: `Broker.close()` lets accepted requests finish, then stops the writers, then closes the logs. Writer threads are never interrupted, because an interrupt closes the file channel being written.
 

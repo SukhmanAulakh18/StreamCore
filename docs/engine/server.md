@@ -13,7 +13,7 @@ The engine is experimental. It is not production-ready and not Kafka-compatible.
 ./gradlew :engine:runServer -PserverArgs="--data-dir /tmp/sc --port 7171"
 ```
 
-Arguments: `--data-dir <path>` (required; defaults to `build/streamcore-data` for the Gradle task), `--port <n>` (default 7171; 0 picks a free port), `--host <h>` (default 127.0.0.1). Bad arguments print a usage message and exit with code 2. On startup it prints `StreamCore engine (experimental) listening on host:port`. SIGTERM or Ctrl+C runs a shutdown hook that stops the server and then closes the broker.
+Arguments: `--data-dir <path>` (required; defaults to `build/streamcore-data` for the Gradle task), `--port <n>` (default 7171; 0 picks a free port), `--host <h>` (default 127.0.0.1). Optional hardening flags: `--retention-bytes <n>` and `--retention-ms <n>` (log retention, off by default), `--max-total-partitions <n>` (default 4096), `--frame-timeout-ms <n>` and `--write-timeout-ms <n>` (default 30000 each). Bad arguments print a usage message and exit with code 2. On startup it prints `StreamCore engine (experimental) listening on host:port`. SIGTERM or Ctrl+C runs a shutdown hook that stops the server and then closes the broker.
 
 Cluster mode (experimental, milestone 7.2): add `--node-id <n> --peers 0=host:raftPort:dataPort,...`. See [replication.md](replication.md). Without these flags the server runs as a single node, as described here.
 
@@ -26,8 +26,12 @@ Cluster mode (experimental, milestone 7.2): add `--node-id <n> --peers 0=host:ra
 | `maxConnections` | 256 | Extra connections are closed immediately without a response; counted by `rejectedConnections()`. |
 | `maxFrameBytes` | 2 MiB | A larger size prefix gets `FRAME_TOO_LARGE` (correlation id -1), then the connection closes. Must exceed `maxFetchBytes`. |
 | `idleTimeout` | 60 s | A connection with no request for this long is closed. |
-| `requestTimeout` | 30 s | A single-record produce that is not durable in time gets `OVERLOADED` (retriable). |
+| `requestTimeout` | 30 s | A produce (single-record or batch) that is not durable in time gets `OVERLOADED` (retriable). The request stays queued and may still be written. |
+| `frameTimeout` | 30 s | Once the first byte of a request frame arrives, the whole frame must arrive within this total time, or the connection is closed. Stops clients that trickle one byte at a time (the idle timeout alone resets on every byte). |
+| `writeTimeout` | 30 s | A response write that has not finished within this time closes the connection. Sockets are blocking, so a watchdog thread checks the start time of each in-flight write every `writeTimeout / 4` (10 ms to 1 s) and closes the socket; the blocked write then fails. Stops clients that stop reading. |
 | `maxFetchBytes` | 1 MiB | The `maxBytes` of every fetch is clamped to it. |
+
+If `accept` fails (for example out of file descriptors) the acceptor logs, sleeps 100 ms and retries instead of spinning. `BrokerConfig.maxTotalPartitions` (default 4096) caps partitions across all topics; `CREATE_TOPIC` over it returns `INVALID_PARTITION` with a message naming the limit.
 
 Memory per connection is bounded by `maxFrameBytes`, so the request buffers are bounded by `maxFrameBytes` times `maxConnections`.
 

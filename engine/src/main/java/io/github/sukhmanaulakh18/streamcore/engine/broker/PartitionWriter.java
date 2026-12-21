@@ -116,12 +116,14 @@ final class PartitionWriter implements AutoCloseable {
     /** @return false if the writer failed and must stop */
     private boolean write(List<Pending> batch) {
         List<Log.Entry> all = new ArrayList<>();
-        for (Pending p : batch) all.addAll(p.entries);
         long first;
         try {
+            for (Pending p : batch) all.addAll(p.entries);
             first = appender.append(all);
-        } catch (IOException | RuntimeException e) {
-            fail(e, batch);
+        } catch (Throwable t) {
+            // Any Throwable, Errors included: if this thread died silently, every pending future would hang.
+            fail(t, batch);
+            if (t instanceof VirtualMachineError vme) throw vme; // after failing, so nobody waits on a dead JVM
             return false;
         }
         long next = first;

@@ -86,15 +86,29 @@ public final class StreamCoreServer implements Closeable {
     private final AtomicLong rejected = new AtomicLong();
     private final AtomicLong connSeq = new AtomicLong();
     private final Thread acceptor;
+    private final Thread watchdog;
+    private final AcceptFn acceptFn;
     private volatile boolean draining;
 
-    private StreamCoreServer(Broker broker, ClusterService cluster, ServerConfig config, ServerSocket serverSocket) {
+    /** Test seam for the accept call. */
+    @FunctionalInterface
+    interface AcceptFn {
+        Socket accept(ServerSocket ss) throws IOException;
+    }
+
+    /** How long the acceptor sleeps after a failed accept (for example EMFILE) instead of spinning. */
+    static final long ACCEPT_BACKOFF_MILLIS = 100;
+
+    private StreamCoreServer(
+            Broker broker, ClusterService cluster, ServerConfig config, ServerSocket serverSocket, AcceptFn acceptFn) {
+        this.acceptFn = acceptFn;
         this.broker = broker;
         this.cluster = cluster;
         this.config = config;
         this.serverSocket = serverSocket;
         this.permits = new Semaphore(config.maxConnections());
         this.acceptor = new Thread(this::acceptLoop, "streamcore-acceptor");
+        this.watchdog = Thread.ofPlatform().daemon().name("streamcore-write-watchdog").unstarted(this::watchdogLoop);
     }
 
     public static StreamCoreServer start(Broker broker, ServerConfig config) throws IOException {
@@ -106,6 +120,11 @@ public final class StreamCoreServer implements Closeable {
      * from the node's metadata cache, and produce/fetch are served only by the partition's leader.
      */
     public static StreamCoreServer start(Broker broker, ServerConfig config, ClusterService cluster) throws IOException {
+        return start(broker, config, cluster, ServerSocket::accept);
+    }
+
+    static StreamCoreServer start(Broker broker, ServerConfig config, ClusterService cluster, AcceptFn acceptFn)
+            throws IOException {
         ServerSocket ss = new ServerSocket();
         try {
             ss.setReuseAddress(true);
@@ -114,8 +133,9 @@ public final class StreamCoreServer implements Closeable {
             ss.close();
             throw e;
         }
-        StreamCoreServer s = new StreamCoreServer(broker, cluster, config, ss);
+        StreamCoreServer s = new StreamCoreServer(broker, cluster, config, ss, acceptFn);
         s.acceptor.start();
+        s.watchdog.start();
         return s;
     }
 
@@ -141,10 +161,16 @@ public final class StreamCoreServer implements Closeable {
         while (!draining) {
             Socket s;
             try {
-                s = serverSocket.accept();
+                s = acceptFn.accept(serverSocket);
             } catch (IOException e) {
                 if (draining || serverSocket.isClosed()) return;
                 LOG.log(System.Logger.Level.WARNING, "accept failed: " + e);
+                // Typically EMFILE: retrying at once would spin a core while the condition lasts.
+                try {
+                    Thread.sleep(ACCEPT_BACKOFF_MILLIS);
+                } catch (InterruptedException ie) {
+                    return;
+                }
                 continue;
             }
             if (!permits.tryAcquire()) {
@@ -163,6 +189,30 @@ public final class StreamCoreServer implements Closeable {
                 if (c != null) conns.remove(c);
                 permits.release();
                 closeQuietly(s);
+            }
+        }
+    }
+
+    /**
+     * Blocking socket writes have no timeout, so a client that stops reading would pin a connection (and, once the
+     * kernel buffers fill, its virtual thread) forever. Each write records its start time; this thread closes any
+     * connection whose write has run longer than {@code writeTimeout}, which makes the blocked write fail.
+     */
+    private void watchdogLoop() {
+        long limit = config.writeTimeout().toNanos();
+        long sweepMillis = Math.max(10, Math.min(1000, config.writeTimeout().toMillis() / 4));
+        while (!draining) {
+            try {
+                Thread.sleep(sweepMillis);
+            } catch (InterruptedException e) {
+                return;
+            }
+            long now = System.nanoTime();
+            for (Conn c : conns) {
+                if (c.writing && now - c.writeStartNanos > limit) {
+                    LOG.log(System.Logger.Level.WARNING, "closing connection: write did not complete in " + config.writeTimeout());
+                    closeQuietly(c.socket);
+                }
             }
         }
     }
@@ -226,6 +276,8 @@ public final class StreamCoreServer implements Closeable {
     private final class Conn implements Runnable {
         final Socket socket;
         volatile boolean busy;
+        volatile boolean writing;
+        volatile long writeStartNanos;
 
         Conn(Socket socket) {
             this.socket = socket;
@@ -244,9 +296,11 @@ public final class StreamCoreServer implements Closeable {
         @Override
         public void run() {
             try (socket) {
-                InputStream in = new BufferedInputStream(socket.getInputStream());
+                DeadlineInputStream raw = new DeadlineInputStream(
+                        socket, (int) config.idleTimeout().toMillis(), config.frameTimeout().toNanos());
+                InputStream in = new BufferedInputStream(raw);
                 OutputStream out = new BufferedOutputStream(socket.getOutputStream());
-                serve(in, out);
+                serve(raw, in, out);
             } catch (IOException e) {
                 // peer went away or timed out; nothing to report
             } finally {
@@ -255,8 +309,10 @@ public final class StreamCoreServer implements Closeable {
             }
         }
 
-        private void serve(InputStream in, OutputStream out) throws IOException {
+        private void serve(DeadlineInputStream raw, InputStream in, OutputStream out) throws IOException {
             while (true) {
+                raw.awaitFrame();
+                if (in.available() > 0) raw.arm(); // part of the next frame is already buffered
                 ByteBuffer frame;
                 try {
                     frame = FrameIO.readFrame(in, config.maxFrameBytes());
@@ -324,7 +380,13 @@ public final class StreamCoreServer implements Closeable {
         }
 
         private void send(OutputStream out, ByteBuffer frame) throws IOException {
-            FrameIO.writeFrame(out, frame);
+            writeStartNanos = System.nanoTime();
+            writing = true;
+            try {
+                FrameIO.writeFrame(out, frame);
+            } finally {
+                writing = false;
+            }
         }
     }
 
@@ -466,7 +528,7 @@ public final class StreamCoreServer implements Closeable {
         }
         List<Log.Entry> entries = new ArrayList<>(p.records().size());
         for (ProduceRecord r : p.records()) entries.add(new Log.Entry(r.timestamp(), r.key(), r.value()));
-        long base = broker.produceBatch(p.topic(), partition, entries);
+        long base = broker.produceBatch(p.topic(), partition, entries, config.requestTimeout());
         return new ProduceResponse(partition, base);
     }
 
