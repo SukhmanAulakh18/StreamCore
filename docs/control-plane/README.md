@@ -136,6 +136,8 @@ Spring Boot's usual relaxed binding applies: `streamcore.events.preview-bytes` c
 | `streamcore.kafka.default-api-timeout-ms` | `8000` | Kafka `default.api.timeout.ms` for every client. |
 | `streamcore.kafka.connection-test-timeout-ms` | `5000` | Timeout of `test-connection`. |
 | `streamcore.stream.max-streams` | `16` | Maximum concurrent SSE streams; more get 503. |
+| `streamcore.stream.max-streams-per-workspace` | `4` | Maximum concurrent SSE streams per workspace; more get 503. |
+| `streamcore.stream.timeout-seconds` | `300` | A stream ends after this long; the client reconnects. |
 | `streamcore.stream.keep-alive-seconds` | `15` | Interval of SSE keep-alive comments. |
 | `spring.threads.virtual.enabled` | `true` | Request threads are virtual threads. |
 
@@ -225,7 +227,7 @@ The lab operations (`docs/api/openapi.yaml`, tag `lab`) run the `lab` library in
 - `fromEnd` is at most 10,000. List pages are at most 200. The `filter` is at most 200 characters.
 - `messageCount` of a topic is the sum of (end offset minus start offset); it over-counts compacted and transactional
   topics.
-- SSE: at most 16 streams per process, one sample every 1 to 60 seconds (default 2), keep-alive comment every 15 seconds.
+- SSE: at most 16 streams per process and 4 per workspace, each ends after 5 minutes (the client reconnects), one sample every 1 to 60 seconds (default 2), keep-alive comment every 15 seconds.
 - Consumer: `max.poll.records=500`, `fetch.max.bytes=4 MiB`.
 - Only `PLAINTEXT` clusters are supported until milestone 4.2.
 - Audit list pages are at most 200 rows; verification reads the chain in batches.

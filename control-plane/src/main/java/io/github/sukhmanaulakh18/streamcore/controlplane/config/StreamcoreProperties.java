@@ -115,7 +115,13 @@ public record StreamcoreProperties(
         }
     }
 
+    /**
+     * SSE streams: at most {@code maxStreams} open at once and {@code maxStreamsPerWorkspace} per workspace; a stream
+     * ends after {@code timeoutSeconds} and the client reconnects.
+     */
     public record Stream(
             @DefaultValue("16") int maxStreams,
-            @DefaultValue("15") int keepAliveSeconds) {}
+            @DefaultValue("15") int keepAliveSeconds,
+            @DefaultValue("4") int maxStreamsPerWorkspace,
+            @DefaultValue("300") int timeoutSeconds) {}
 }

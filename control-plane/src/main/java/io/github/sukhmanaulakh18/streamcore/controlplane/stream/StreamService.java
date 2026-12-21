@@ -17,6 +17,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.Semaphore;
@@ -40,7 +41,10 @@ public class StreamService {
     private final ScheduledExecutorService scheduler;
     private final JsonMapper json;
     private final Semaphore permits;
+    private final int maxPerWorkspace;
+    private final Map<UUID, Semaphore> workspacePermits = new ConcurrentHashMap<>();
     private final int keepAliveSeconds;
+    private final long timeoutMillis;
 
     public StreamService(
             ClusterService clusters, KafkaGateway gateway, ScheduledExecutorService streamScheduler, JsonMapper json,
@@ -50,7 +54,9 @@ public class StreamService {
         this.scheduler = streamScheduler;
         this.json = json;
         this.permits = new Semaphore(properties.stream().maxStreams());
+        this.maxPerWorkspace = properties.stream().maxStreamsPerWorkspace();
         this.keepAliveSeconds = properties.stream().keepAliveSeconds();
+        this.timeoutMillis = TimeUnit.SECONDS.toMillis(properties.stream().timeoutSeconds());
     }
 
     public SseEmitter open(UUID ws, String clusterId, Integer intervalParam) {
@@ -59,14 +65,21 @@ public class StreamService {
             throw ApiException.validation("intervalSeconds", "Must be between 1 and 60.");
         }
         ClusterConnection connection = clusters.connection(ws, clusterId);
+        // The workspace's own cap first, so one workspace cannot take every global slot.
+        Semaphore mine = workspacePermits.computeIfAbsent(ws, k -> new Semaphore(maxPerWorkspace));
+        if (!mine.tryAcquire()) {
+            throw ApiException.unavailable("Too many open streams for this workspace.");
+        }
         if (!permits.tryAcquire()) {
+            mine.release();
             throw ApiException.unavailable("Too many open streams.");
         }
         Stream stream;
         try {
-            stream = new Stream(gateway.open(connection), interval);
+            stream = new Stream(gateway.open(connection), interval, mine);
         } catch (RuntimeException e) {
             permits.release();
+            mine.release();
             throw e;
         }
         stream.start();
@@ -76,7 +89,8 @@ public class StreamService {
     private final class Stream {
         private final KafkaSession session;
         private final int interval;
-        private final SseEmitter emitter = new SseEmitter(0L);
+        private final Semaphore workspacePermit;
+        private final SseEmitter emitter = new SseEmitter(timeoutMillis);
         private final AtomicBoolean closed = new AtomicBoolean();
         private final Map<String, Long> previousSums = new HashMap<>();
         private long previousNanos;
@@ -84,9 +98,10 @@ public class StreamService {
         private volatile ScheduledFuture<?> sampler;
         private volatile ScheduledFuture<?> keepAlive;
 
-        Stream(KafkaSession session, int interval) {
+        Stream(KafkaSession session, int interval, Semaphore workspacePermit) {
             this.session = session;
             this.interval = interval;
+            this.workspacePermit = workspacePermit;
         }
 
         void start() {
@@ -210,6 +225,7 @@ public class StreamService {
                 log.warn("Closing stream session failed: {}", e.getClass().getSimpleName());
             } finally {
                 permits.release();
+                workspacePermit.release();
             }
         }
     }

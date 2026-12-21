@@ -21,6 +21,8 @@ import org.junit.jupiter.api.TestMethodOrder;
 import tools.jackson.databind.JsonNode;
 
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+// The per-workspace cap (default 4) is lifted here to exercise the global cap of 16 from one workspace.
+@org.springframework.test.context.TestPropertySource(properties = "streamcore.stream.max-streams-per-workspace=16")
 class StreamApiTest extends IntegrationTestBase {
 
     private final HttpClient client = HttpClient.newHttpClient();

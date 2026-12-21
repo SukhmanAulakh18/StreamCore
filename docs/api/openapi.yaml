@@ -1187,8 +1187,9 @@ paths:
       description: |
         Emits a `sample` event every `intervalSeconds` (default 2) with a `StreamSample` JSON
         body, and an `error` event with a `Problem` body if Kafka cannot be reached (the stream
-        stays open and retries). A comment line is sent every 15 s as a keep-alive. At most 16
-        streams are open per process; beyond that the request gets 503.
+        stays open and retries). A comment line is sent every 15 s as a keep-alive. A stream
+        ends after 5 minutes; the client reconnects (`EventSource` does so by itself). At most 16
+        streams are open per process and 4 per workspace; beyond that the request gets 503.
       parameters:
         - name: intervalSeconds
           in: query
