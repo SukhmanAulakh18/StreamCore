@@ -15,6 +15,9 @@ import io.github.sukhmanaulakh18.streamcore.engine.protocol.ErrorCode;
 import io.github.sukhmanaulakh18.streamcore.engine.protocol.FetchOffsetRequest;
 import io.github.sukhmanaulakh18.streamcore.engine.protocol.FetchOffsetResponse;
 import io.github.sukhmanaulakh18.streamcore.engine.protocol.FetchRequest;
+import io.github.sukhmanaulakh18.streamcore.engine.protocol.OffsetForLeaderEpochRequest;
+import io.github.sukhmanaulakh18.streamcore.engine.protocol.ReplicaFetchRequest;
+import io.github.sukhmanaulakh18.streamcore.engine.replication.FencedLeaderEpochException;
 import io.github.sukhmanaulakh18.streamcore.engine.protocol.FetchResponse;
 import io.github.sukhmanaulakh18.streamcore.engine.protocol.FetchedRecord;
 import io.github.sukhmanaulakh18.streamcore.engine.protocol.FrameIO;
@@ -334,6 +337,9 @@ public final class StreamCoreServer implements Closeable {
                 }
                 yield new CommitOffsetResponse();
             }
+            case ReplicaFetchRequest r -> throw new IllegalArgumentException("replication is not enabled on this broker");
+            case OffsetForLeaderEpochRequest o ->
+                    throw new IllegalArgumentException("replication is not enabled on this broker");
             case FetchOffsetRequest f -> {
                 TopicPartition tp = new TopicPartition(f.topic(), f.partition());
                 long lag = broker.lag(f.group(), tp);
@@ -356,7 +362,15 @@ public final class StreamCoreServer implements Closeable {
         return new MetadataResponse(List.copyOf(out));
     }
 
+    /** Single-node mode: the leader epoch is always 0, so a client claiming a newer one is fenced. */
+    private static void checkEpoch(int leaderEpoch) {
+        if (leaderEpoch > 0) {
+            throw new FencedLeaderEpochException("leader epoch " + leaderEpoch + " is newer than this broker's epoch 0");
+        }
+    }
+
     private Response produce(ProduceRequest p) throws Exception {
+        checkEpoch(p.leaderEpoch());
         if (p.partition() == -1) {
             ProduceRecord r = p.records().get(0);
             // Blocking get on the connection's virtual thread; never attach blocking callbacks to the future.
@@ -371,6 +385,7 @@ public final class StreamCoreServer implements Closeable {
     }
 
     private Response fetch(FetchRequest f) throws IOException {
+        checkEpoch(f.leaderEpoch());
         int max = Math.min(f.maxBytes(), config.maxFetchBytes());
         List<Record> recs = broker.fetch(f.topic(), f.partition(), f.offset(), max);
         TopicPartition tp = new TopicPartition(f.topic(), f.partition());

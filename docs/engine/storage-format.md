@@ -64,6 +64,22 @@ Platform caveats: on macOS `fsync` does not flush the drive cache, and on Window
 | Sealed segment: invalid record earlier in the file | detected on read (`CorruptRecordException`) or by `Log.verify()` | Opening does not re-read whole sealed segments, which would make startup cost grow with log size. |
 | Missing segment (offsets do not continue between files) | **fail** with `CorruptLogException` | Never silently skip offsets. |
 
+## Truncation (`Log.truncateTo(offset)`)
+Removes every record at offset `>= offset` (used by a replication follower to discard a divergent tail). No-op when `offset >= endOffset`; `IllegalArgumentException` below `startOffset`.
+
+Order of work, under the append lock and the segments write lock: (1) delete later segments newest first (index file, then log file); (2) truncate the containing segment's `.log` to the record boundary and fsync it; (3) truncate its `.index` to entries below the cut and fsync it; (4) fsync the directory; (5) publish the new `endOffset`. Readers re-check the end offset after taking the read lock, so they see either the old log or the new one, never a half-cut file.
+
+**Crash safety.** Whatever step the process dies at, the files form a contiguous log whose end is `>= offset` and `<=` the old end: later segments disappear newest first (no gap, the tail that remains is intact and merely longer than the target); the cut itself is one file truncate to a record boundary; a stale index after that is rebuilt by the normal recovery of the newest segment; an `.index` with no `.log` (half-deleted segment) is deleted on open. The caller (the replica) simply repeats the truncate after a restart. Truncating below records already acknowledged as committed (the high watermark) is the caller's responsibility; the log does not check it.
+
+## Leader epoch checkpoint (`leader-epoch-checkpoint`)
+One per partition directory, written by `engine.replication.LeaderEpochCache` (kept outside `log/` because epochs are a replication concept). Entries are `(epoch, startOffset)`, strictly increasing in epoch and non-decreasing in start offset. `assign` ignores an epoch `<=` the latest and rejects a start offset below the latest start. `endOffsetFor(epoch, logEnd)` returns the largest stored epoch `<= epoch` and the next entry's start (or `logEnd` for the latest), `UNDEFINED (-1, -1)` if `epoch` is below the first entry. Example: entries `[0@0, 1@10, 3@20]`, log end 30, a follower asking for epoch 2 gets `(1, 20)`. `truncateFromEnd(o)` drops entries starting at or after `o` (pair it with `Log.truncateTo(o)`); `truncateFromStart(o)` drops entries wholly below the log start and clamps the first start (retention).
+
+## High watermark checkpoint (`replication-offset-checkpoint`)
+One per broker directory, written by `engine.replication.HighWatermarkCheckpoint`: `(topic, partition) -> high watermark`, read on start.
+
+## Checkpoint file container
+Both checkpoint files share one container (big endian): `int32 magic, int32 version (1), int32 payloadLength, payload, int32 CRC32C` of everything before it. Magic is `SCEC` for the epoch file and `SCHW` for the high watermark file. Payloads: epoch file `int32 count, count x (int32 epoch, int64 startOffset)`; high watermark file `int32 count, count x (int16 topicLength, UTF-8 topic, int32 partition, int64 highWatermark)`. Writes go to `<name>.tmp`, are fsynced, atomically renamed over the file, then the directory is fsynced. A missing file means "empty"; a file with a bad magic, version, length, CRC or non-monotonic content raises `CorruptCheckpointException`: it is **never silently reset**, because losing an epoch history can cause divergent logs to be accepted.
+
 ## Retention
 `enforceRetention(now)` deletes the oldest **sealed** segments while the log exceeds `retentionBytes`, or while the oldest segment's file was last modified longer ago than `retentionTime`. The active segment is never deleted. After deletion, reads below the new `startOffset` throw `OffsetOutOfRangeException`.
 *Shortcut:* age uses the file modification time, not the newest record's timestamp; a per-segment time index replaces it when retention by event time is needed.

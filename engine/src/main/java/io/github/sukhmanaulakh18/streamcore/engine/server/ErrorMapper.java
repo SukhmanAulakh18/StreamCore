@@ -1,5 +1,9 @@
 package io.github.sukhmanaulakh18.streamcore.engine.server;
 
+import io.github.sukhmanaulakh18.streamcore.engine.replication.FencedLeaderEpochException;
+import io.github.sukhmanaulakh18.streamcore.engine.replication.LeaderNotAvailableException;
+import io.github.sukhmanaulakh18.streamcore.engine.replication.NotEnoughReplicasException;
+import io.github.sukhmanaulakh18.streamcore.engine.replication.NotLeaderException;
 import io.github.sukhmanaulakh18.streamcore.engine.broker.BrokerOverloadedException;
 import io.github.sukhmanaulakh18.streamcore.engine.broker.InvalidNameException;
 import io.github.sukhmanaulakh18.streamcore.engine.broker.InvalidPartitionException;
@@ -25,6 +29,10 @@ final class ErrorMapper {
 
     static ErrorCode map(Throwable t) {
         Throwable e = unwrap(t);
+        if (e instanceof NotLeaderException) return ErrorCode.NOT_LEADER;
+        if (e instanceof FencedLeaderEpochException) return ErrorCode.FENCED_LEADER_EPOCH;
+        if (e instanceof NotEnoughReplicasException) return ErrorCode.NOT_ENOUGH_REPLICAS;
+        if (e instanceof LeaderNotAvailableException) return ErrorCode.LEADER_NOT_AVAILABLE;
         if (e instanceof UnknownTopicException) return ErrorCode.UNKNOWN_TOPIC;
         if (e instanceof InvalidPartitionException) return ErrorCode.INVALID_PARTITION;
         if (e instanceof TopicExistsException) return ErrorCode.TOPIC_EXISTS;

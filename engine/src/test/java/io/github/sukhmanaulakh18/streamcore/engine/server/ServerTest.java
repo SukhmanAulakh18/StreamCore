@@ -148,6 +148,29 @@ class ServerTest {
         }
     }
 
+    @Test
+    void singleNodeEpochAcksAndReplicationApis() throws Exception {
+        start(serverConfig());
+        try (StreamCoreClient c = client()) {
+            c.createTopic("e", 1);
+            var md = c.metadata(List.of("e")).topics().get(0);
+            assertThat(md.partitions()).hasSize(1);
+            assertThat(md.partitions().get(0).leaderId()).isZero();
+            assertThat(md.partitions().get(0).leaderEpoch()).isZero();
+            var rec = List.of(new io.github.sukhmanaulakh18.streamcore.engine.protocol.ProduceRecord(1, null, b("v")));
+            // epoch 0 / unknown and either acks mode work in single-node mode
+            assertThat(c.produceBatch("e", 0, rec, 0, (short) 1).baseOffset()).isZero();
+            assertThat(c.produceBatch("e", 0, rec, -1, (short) -1).baseOffset()).isEqualTo(1);
+            assertThat(c.fetch("e", 0, 0, 1000, 0).records()).hasSize(2);
+            expect(ErrorCode.FENCED_LEADER_EPOCH, () -> c.produceBatch("e", 0, rec, 1, (short) 1));
+            expect(ErrorCode.FENCED_LEADER_EPOCH, () -> c.fetch("e", 0, 0, 1000, 3));
+            expect(ErrorCode.INVALID_REQUEST, () -> c.offsetForLeaderEpoch("e", 0, 0, 0));
+            expect(ErrorCode.INVALID_REQUEST, () -> c.replicaFetch(
+                    new io.github.sukhmanaulakh18.streamcore.engine.protocol.ReplicaFetchRequest(1, "e", 0, 0, -1, 0, 100)));
+            assertThat(c.health().status()).isEqualTo((byte) 1); // connection survives
+        }
+    }
+
     private static void expect(ErrorCode code, ThrowingRunnable r) {
         assertThatThrownBy(r::run).isInstanceOf(StreamCoreException.class)
                 .satisfies(e -> assertThat(((StreamCoreException) e).code()).isEqualTo(code));
@@ -188,7 +211,7 @@ class ServerTest {
             InputStream in = s.getInputStream();
             write(out, rawFrame(99, 1, 4242));
             assertThat(readCorrAndCode(in)).containsExactly(4242, ErrorCode.UNKNOWN_API.code());
-            write(out, rawFrame(0, 2, 4243));
+            write(out, rawFrame(0, 1, 4243));
             assertThat(readCorrAndCode(in)).containsExactly(4243, ErrorCode.UNSUPPORTED_VERSION.code());
             write(out, Codec.encodeRequest(7, new HealthRequest()));
             assertThat(readCorrAndCode(in)).containsExactly(7, ErrorCode.NONE.code());

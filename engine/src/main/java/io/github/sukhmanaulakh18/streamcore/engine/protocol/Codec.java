@@ -7,9 +7,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/** Encoder/decoder for wire protocol v1. See docs/engine/protocol.md. */
+/** Encoder/decoder for wire protocol v2. See docs/engine/protocol.md. */
 public final class Codec {
-    public static final short VERSION = 1;
+    public static final short VERSION = 2;
     public static final int MAX_ERROR_MESSAGE_BYTES = 1024;
 
     private Codec() {}
@@ -32,12 +32,18 @@ public final class Codec {
                 for (ProduceRecord rec : p.records()) {
                     w.writeInt64(rec.timestamp()).writeNullableBytes(rec.key()).writeBytes(rec.value());
                 }
+                w.writeInt32(p.leaderEpoch()).writeInt16(p.acks());
             }
             case FetchRequest f -> w.writeString(f.topic()).writeInt32(f.partition())
-                    .writeInt64(f.offset()).writeInt32(f.maxBytes());
+                    .writeInt64(f.offset()).writeInt32(f.maxBytes()).writeInt32(f.leaderEpoch());
             case CommitOffsetRequest c -> w.writeString(c.group()).writeString(c.topic())
                     .writeInt32(c.partition()).writeInt64(c.offset());
             case FetchOffsetRequest f -> w.writeString(f.group()).writeString(f.topic()).writeInt32(f.partition());
+            case ReplicaFetchRequest rf -> w.writeInt32(rf.replicaId()).writeString(rf.topic()).writeInt32(rf.partition())
+                    .writeInt64(rf.fetchOffset()).writeInt32(rf.lastFetchedEpoch()).writeInt32(rf.leaderEpoch())
+                    .writeInt32(rf.maxBytes());
+            case OffsetForLeaderEpochRequest o -> w.writeString(o.topic()).writeInt32(o.partition())
+                    .writeInt32(o.leaderEpoch()).writeInt32(o.requestedEpoch());
         }
         return frame(w);
     }
@@ -46,7 +52,7 @@ public final class Codec {
      * Decodes a request frame body (bytes after the size prefix).
      *
      * @throws UnknownApiException unknown api key
-     * @throws UnsupportedVersionException version other than 1
+     * @throws UnsupportedVersionException version other than {@link #VERSION}
      * @throws MalformedFrameException anything else wrong with the frame
      */
     public static DecodedRequest decodeRequest(ByteBuffer frameBody) {
@@ -104,7 +110,12 @@ public final class Codec {
                     byte[] value = in.readBytes();
                     recs.add(new ProduceRecord(ts, key, value));
                 }
-                return new ProduceRequest(topic, partition, List.copyOf(recs));
+                int epoch = readEpoch(in);
+                short acks = in.readInt16();
+                if (acks != ProduceRequest.ACKS_LEADER && acks != ProduceRequest.ACKS_ALL) {
+                    throw new MalformedFrameException("invalid acks " + acks);
+                }
+                return new ProduceRequest(topic, partition, List.copyOf(recs), epoch, acks);
             }
             case FETCH: {
                 String topic = in.readString();
@@ -115,7 +126,7 @@ public final class Codec {
                 if (maxBytes < 1) {
                     throw new MalformedFrameException("maxBytes must be >= 1");
                 }
-                return new FetchRequest(topic, partition, offset, maxBytes);
+                return new FetchRequest(topic, partition, offset, maxBytes, readEpoch(in));
             }
             case COMMIT_OFFSET: {
                 String group = in.readString();
@@ -132,9 +143,39 @@ public final class Codec {
                 requirePartition(partition);
                 return new FetchOffsetRequest(group, topic, partition);
             }
+            case REPLICA_FETCH: {
+                int replicaId = in.readInt32();
+                String topic = in.readString();
+                int partition = in.readInt32();
+                long fetchOffset = in.readInt64();
+                int lastFetched = readEpoch(in);
+                int leaderEpoch = readEpoch(in);
+                int maxBytes = in.readInt32();
+                requirePartition(partition);
+                if (replicaId < 0) throw new MalformedFrameException("invalid replicaId " + replicaId);
+                if (fetchOffset < 0) throw new MalformedFrameException("invalid fetchOffset " + fetchOffset);
+                if (maxBytes < 1) throw new MalformedFrameException("maxBytes must be >= 1");
+                return new ReplicaFetchRequest(replicaId, topic, partition, fetchOffset, lastFetched, leaderEpoch, maxBytes);
+            }
+            case OFFSET_FOR_LEADER_EPOCH: {
+                String topic = in.readString();
+                int partition = in.readInt32();
+                int leaderEpoch = readEpoch(in);
+                int requested = in.readInt32();
+                requirePartition(partition);
+                if (requested < 0) throw new MalformedFrameException("invalid requestedEpoch " + requested);
+                return new OffsetForLeaderEpochRequest(topic, partition, leaderEpoch, requested);
+            }
             default:
                 throw new MalformedFrameException("unhandled api " + api);
         }
+    }
+
+    /** A leader epoch field: -1 means unknown, anything below is malformed. */
+    private static int readEpoch(ProtocolReader in) {
+        int e = in.readInt32();
+        if (e < -1) throw new MalformedFrameException("invalid epoch " + e);
+        return e;
     }
 
     private static void requirePartition(int partition) {
@@ -155,6 +196,10 @@ public final class Codec {
                 w.writeInt32(m.topics().size());
                 for (TopicMetadata t : m.topics()) {
                     w.writeString(t.topic()).writeInt16(t.errorCode()).writeInt32(t.partitionCount());
+                    w.writeInt32(t.partitions().size());
+                    for (PartitionMetadata pm : t.partitions()) {
+                        w.writeInt32(pm.partition()).writeInt32(pm.leaderId()).writeInt32(pm.leaderEpoch());
+                    }
                 }
             }
             case CreateTopicResponse c -> { }
@@ -168,6 +213,16 @@ public final class Codec {
             }
             case CommitOffsetResponse c -> { }
             case FetchOffsetResponse f -> w.writeInt64(f.committedOffset()).writeInt64(f.lag());
+            case ReplicaFetchResponse rr -> {
+                w.writeInt64(rr.highWatermark()).writeInt64(rr.logStartOffset()).writeInt32(rr.boundaries().size());
+                for (EpochBoundary b : rr.boundaries()) w.writeInt32(b.epoch()).writeInt64(b.firstOffset());
+                w.writeInt32(rr.records().size());
+                for (FetchedRecord rec : rr.records()) {
+                    w.writeInt64(rec.offset()).writeInt64(rec.timestamp())
+                            .writeNullableBytes(rec.key()).writeBytes(rec.value());
+                }
+            }
+            case OffsetForLeaderEpochResponse o -> w.writeInt32(o.epoch()).writeInt64(o.endOffset());
         }
         return frame(w);
     }
@@ -214,7 +269,15 @@ public final class Codec {
                 int n = in.readArrayCount(8);
                 List<TopicMetadata> list = new ArrayList<>(n);
                 for (int i = 0; i < n; i++) {
-                    list.add(new TopicMetadata(in.readString(), in.readInt16(), in.readInt32()));
+                    String topic = in.readString();
+                    short err = in.readInt16();
+                    int count = in.readInt32();
+                    int pn = in.readArrayCount(12);
+                    List<PartitionMetadata> parts = new ArrayList<>(pn);
+                    for (int j = 0; j < pn; j++) {
+                        parts.add(new PartitionMetadata(in.readInt32(), in.readInt32(), in.readInt32()));
+                    }
+                    list.add(new TopicMetadata(topic, err, count, List.copyOf(parts)));
                 }
                 return new MetadataResponse(List.copyOf(list));
             }
@@ -240,6 +303,25 @@ public final class Codec {
                 return new CommitOffsetResponse();
             case FETCH_OFFSET:
                 return new FetchOffsetResponse(in.readInt64(), in.readInt64());
+            case REPLICA_FETCH: {
+                long hw = in.readInt64();
+                long logStart = in.readInt64();
+                int nb = in.readArrayCount(12);
+                List<EpochBoundary> bounds = new ArrayList<>(nb);
+                for (int i = 0; i < nb; i++) bounds.add(new EpochBoundary(in.readInt32(), in.readInt64()));
+                int n = in.readArrayCount(24);
+                List<FetchedRecord> list = new ArrayList<>(n);
+                for (int i = 0; i < n; i++) {
+                    long off = in.readInt64();
+                    long ts = in.readInt64();
+                    byte[] key = in.readNullableBytes();
+                    byte[] value = in.readBytes();
+                    list.add(new FetchedRecord(off, ts, key, value));
+                }
+                return new ReplicaFetchResponse(hw, logStart, List.copyOf(bounds), List.copyOf(list));
+            }
+            case OFFSET_FOR_LEADER_EPOCH:
+                return new OffsetForLeaderEpochResponse(in.readInt32(), in.readInt64());
             default:
                 throw new MalformedFrameException("unhandled api " + api);
         }

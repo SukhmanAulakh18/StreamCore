@@ -17,7 +17,11 @@ import io.github.sukhmanaulakh18.streamcore.engine.protocol.HealthResponse;
 import io.github.sukhmanaulakh18.streamcore.engine.protocol.MalformedFrameException;
 import io.github.sukhmanaulakh18.streamcore.engine.protocol.MetadataRequest;
 import io.github.sukhmanaulakh18.streamcore.engine.protocol.MetadataResponse;
+import io.github.sukhmanaulakh18.streamcore.engine.protocol.OffsetForLeaderEpochRequest;
+import io.github.sukhmanaulakh18.streamcore.engine.protocol.OffsetForLeaderEpochResponse;
 import io.github.sukhmanaulakh18.streamcore.engine.protocol.ProduceRecord;
+import io.github.sukhmanaulakh18.streamcore.engine.protocol.ReplicaFetchRequest;
+import io.github.sukhmanaulakh18.streamcore.engine.protocol.ReplicaFetchResponse;
 import io.github.sukhmanaulakh18.streamcore.engine.protocol.ProduceRequest;
 import io.github.sukhmanaulakh18.streamcore.engine.protocol.ProduceResponse;
 import io.github.sukhmanaulakh18.streamcore.engine.protocol.Request;
@@ -35,7 +39,7 @@ import java.time.Duration;
 import java.util.List;
 
 /**
- * Blocking client for wire protocol v1. One request in flight at a time; methods are synchronized.
+ * Blocking client for wire protocol v2. One request in flight at a time; methods are synchronized.
  * Transport problems throw {@link IOException}; error responses throw {@link StreamCoreException}.
  */
 public final class StreamCoreClient implements Closeable {
@@ -94,6 +98,28 @@ public final class StreamCoreClient implements Closeable {
     public synchronized FetchResponse fetch(String topic, int partition, long offset, int maxBytes)
             throws IOException {
         return call(new FetchRequest(topic, partition, offset, maxBytes), FetchResponse.class);
+    }
+
+    /** Produce with an explicit leader epoch (-1 unknown) and acks (ACKS_LEADER or ACKS_ALL on ProduceRequest). */
+    public synchronized ProduceResponse produceBatch(String topic, int partition, List<ProduceRecord> records,
+                                                     int leaderEpoch, short acks) throws IOException {
+        return call(new ProduceRequest(topic, partition, List.copyOf(records), leaderEpoch, acks), ProduceResponse.class);
+    }
+
+    public synchronized FetchResponse fetch(String topic, int partition, long offset, int maxBytes, int leaderEpoch)
+            throws IOException {
+        return call(new FetchRequest(topic, partition, offset, maxBytes, leaderEpoch), FetchResponse.class);
+    }
+
+    public synchronized ReplicaFetchResponse replicaFetch(ReplicaFetchRequest request) throws IOException {
+        return call(request, ReplicaFetchResponse.class);
+    }
+
+    public synchronized OffsetForLeaderEpochResponse offsetForLeaderEpoch(String topic, int partition,
+                                                                          int leaderEpoch, int requestedEpoch)
+            throws IOException {
+        return call(new OffsetForLeaderEpochRequest(topic, partition, leaderEpoch, requestedEpoch),
+                OffsetForLeaderEpochResponse.class);
     }
 
     public synchronized void commitOffset(String group, String topic, int partition, long offset)

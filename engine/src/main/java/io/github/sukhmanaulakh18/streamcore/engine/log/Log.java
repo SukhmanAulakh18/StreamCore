@@ -58,6 +58,7 @@ public final class Log implements Closeable {
     public static Log open(Path dir, LogConfig config) throws IOException {
         Files.createDirectories(dir);
         List<Long> bases;
+        deleteOrphanIndexes(dir);
         try (Stream<Path> files = Files.list(dir)) {
             bases = files.map(p -> p.getFileName().toString())
                     .filter(n -> n.matches("\\d{20}\\.log"))
@@ -172,6 +173,11 @@ public final class Log implements Closeable {
         segmentsLock.readLock().lock();
         try {
             ensureOpen();
+            end = endOffset; // a truncation may have run while we waited for the lock
+            if (offset > end) {
+                throw new OffsetOutOfRangeException("offset " + offset + " is outside [" + startOffset + ", " + end + "]");
+            }
+            if (offset == end) return out;
             if (offset < startOffset) {
                 throw new OffsetOutOfRangeException("offset " + offset + " was deleted by retention");
             }
@@ -250,6 +256,60 @@ public final class Log implements Closeable {
             segmentsLock.writeLock().unlock();
             appendLock.unlock();
         }
+    }
+
+    /**
+     * Removes every record at offset {@code >= offset}. No-op when {@code offset >= endOffset()}.
+     *
+     * <p>Whole later segments are deleted newest first, then the segment holding {@code offset} is cut
+     * (log file, then sparse index, each fsynced) and the directory is fsynced. Runs under the append lock
+     * and the segments write lock, so a reader sees either the old log or the new one; readers re-check
+     * the end offset after taking the read lock.
+     *
+     * <p>Crash safety: at every step the files on disk form a contiguous log whose end is {@code >= offset}
+     * and {@code <= } the old end. Later segments go newest first (no gap, the remaining tail is intact
+     * and merely longer than the target); the final cut is a single file truncate to a record boundary, and
+     * a stale index is rebuilt by recovery. The caller re-issues the truncate after a restart if needed.
+     *
+     * <p>Callers (replication) must never truncate below records they have acknowledged to producers as
+     * committed; this method does not check that.
+     *
+     * @throws IllegalArgumentException if {@code offset < startOffset()}
+     */
+    public void truncateTo(long offset) throws IOException {
+        appendLock.lock();
+        segmentsLock.writeLock().lock();
+        try {
+            ensureOpen();
+            if (offset < startOffset) {
+                throw new IllegalArgumentException("offset " + offset + " is below startOffset " + startOffset);
+            }
+            if (offset >= endOffset) return;
+            int target = floorSegment(offset);
+            while (segments.size() - 1 > target) {
+                Segment last = segments.removeLast();
+                last.delete();
+                crashPoint(1);
+            }
+            segments.get(target).truncateTo(offset, () -> crashPoint(2));
+            crashPoint(3);
+            fsyncDirectory(dir);
+            endOffset = offset;
+        } finally {
+            segmentsLock.writeLock().unlock();
+            appendLock.unlock();
+        }
+    }
+
+    /** Test seam: lets a test throw at a numbered step of {@link #truncateTo} to simulate a crash. */
+    private volatile java.util.function.IntConsumer crashHook = step -> { };
+
+    void setCrashHook(java.util.function.IntConsumer hook) {
+        this.crashHook = hook;
+    }
+
+    private void crashPoint(int step) {
+        crashHook.accept(step);
     }
 
     /** Forces every written byte to the storage device. */
@@ -343,6 +403,16 @@ public final class Log implements Closeable {
             }
         }
         return found;
+    }
+
+    /** An index without its log is left by a crash mid-delete; a new segment with that base must not inherit it. */
+    private static void deleteOrphanIndexes(Path dir) throws IOException {
+        try (Stream<Path> files = Files.list(dir)) {
+            for (Path p : files.filter(f -> f.getFileName().toString().matches("\\d{20}\\.index")).toList()) {
+                String n = p.getFileName().toString();
+                if (!Files.exists(dir.resolve(n.substring(0, 20) + ".log"))) Files.delete(p);
+            }
+        }
     }
 
     private void ensureOpen() {

@@ -18,7 +18,11 @@ public enum ErrorCode {
     CORRUPT_RECORD(13, false),
     INVALID_OFFSET(14, false),
     SHUTTING_DOWN(15, true),
-    FRAME_TOO_LARGE(16, false);
+    FRAME_TOO_LARGE(16, false),
+    NOT_LEADER(17, false),
+    FENCED_LEADER_EPOCH(18, false),
+    NOT_ENOUGH_REPLICAS(19, true),
+    LEADER_NOT_AVAILABLE(20, true);
 
     private final short code;
     private final boolean retriable;

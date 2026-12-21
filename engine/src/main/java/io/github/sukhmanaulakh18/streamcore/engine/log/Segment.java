@@ -251,8 +251,56 @@ final class Segment implements Closeable {
 
     void delete() throws IOException {
         close();
-        Files.deleteIfExists(logPath);
+        // Index first: a crash between the two deletes must not leave an orphan index that a later
+        // segment with the same base offset would pick up.
         Files.deleteIfExists(indexPath);
+        Files.deleteIfExists(logPath);
+    }
+
+    /**
+     * Cuts this segment so that {@code offset} becomes its next offset ({@code baseOffset <= offset <= nextOffset}).
+     * The log file is truncated first, then the index; a crash in between is repaired by
+     * {@link #openActive} (index rebuilt) because this segment is then the newest, or by the sealed-open
+     * index check. Caller holds the log's append lock and segments write lock.
+     */
+    void truncateTo(long offset, Runnable afterLogTruncate) throws IOException {
+        if (offset < baseOffset || offset > nextOffset) {
+            throw new IllegalArgumentException("offset " + offset + " outside segment [" + baseOffset + ", " + nextOffset + "]");
+        }
+        if (offset == nextOffset) return;
+        long rel = offset - baseOffset;
+        int found = -1;
+        int lo = 0;
+        int hi = indexCount - 1;
+        while (lo <= hi) {
+            int mid = (lo + hi) >>> 1;
+            if (indexRelOffsets[mid] <= rel) {
+                found = mid;
+                lo = mid + 1;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        int position = found < 0 ? 0 : indexPositions[found];
+        long current = found < 0 ? baseOffset : baseOffset + indexRelOffsets[found];
+        ByteBuffer lengthBuf = ByteBuffer.allocate(RecordFormat.LENGTH_FIELD);
+        while (current < offset) {
+            int recordSize = readRecordSize(lengthBuf, position, size);
+            if (recordSize < 0) throw new CorruptLogException(logPath + " at position " + position + ": unreadable record during truncate");
+            position += recordSize;
+            current++;
+        }
+        log.truncate(position);
+        log.force(true);
+        afterLogTruncate.run();
+        int keep = 0;
+        while (keep < indexCount && indexRelOffsets[keep] < rel) keep++;
+        indexCount = keep;
+        bytesSinceIndexEntry = config.indexIntervalBytes(); // next entry is due right away; harmless
+        index.truncate((long) keep * INDEX_ENTRY_BYTES);
+        index.force(true);
+        nextOffset = offset;
+        size = position;
     }
 
     @Override

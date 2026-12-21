@@ -28,7 +28,7 @@ class CodecTest {
     private static DecodedRequest roundTrip(Request r) {
         ByteBuffer frame = Codec.encodeRequest(77, r);
         DecodedRequest d = Codec.decodeRequest(body(frame));
-        assertThat(d.header()).isEqualTo(new RequestHeader(r.apiKey(), (short) 1, 77));
+        assertThat(d.header()).isEqualTo(new RequestHeader(r.apiKey(), (short) 2, 77));
         assertThat(bytes(Codec.encodeRequest(77, d.request()))).isEqualTo(bytes(frame));
         return d;
     }
@@ -165,14 +165,14 @@ class CodecTest {
 
     @Test
     void unsupportedVersionCarriesCorrelationId() {
-        assertThatThrownBy(() -> Codec.decodeRequest(header(0, 2, 4321)))
+        assertThatThrownBy(() -> Codec.decodeRequest(header(0, 1, 4321)))
                 .isInstanceOfSatisfying(UnsupportedVersionException.class,
                         e -> assertThat(e.correlationId()).isEqualTo(4321));
     }
 
     @Test
     void trailingByteIsMalformedWithCorrelationId() {
-        ByteBuffer b = ByteBuffer.allocate(9).put(header(0, 1, 55)).put((byte) 0).flip();
+        ByteBuffer b = ByteBuffer.allocate(9).put(header(0, 2, 55)).put((byte) 0).flip();
         assertThatThrownBy(() -> Codec.decodeRequest(b))
                 .isInstanceOfSatisfying(MalformedFrameException.class, e -> assertThat(e.correlationId()).isEqualTo(55));
     }
@@ -212,7 +212,7 @@ class CodecTest {
     @Test
     void invalidUtf8StringIsMalformed() {
         ByteBuffer b = ByteBuffer.allocate(8 + 2 + 1 + 4)
-                .put(header(2, 1, 1)).putShort((short) 1).put((byte) 0xFF).putInt(1).flip();
+                .put(header(2, 2, 1)).putShort((short) 1).put((byte) 0xFF).putInt(1).flip();
         assertThatThrownBy(() -> Codec.decodeRequest(b)).isInstanceOf(MalformedFrameException.class);
     }
 }

@@ -47,6 +47,14 @@ class ErrorMapperTest {
         assertThat(ErrorMapper.map(new TimeoutException())).isEqualTo(ErrorCode.OVERLOADED);
         assertThat(ErrorMapper.map(new IllegalStateException("closed"))).isEqualTo(ErrorCode.SHUTTING_DOWN);
         assertThat(ErrorMapper.map(new IllegalArgumentException("x"))).isEqualTo(ErrorCode.INVALID_REQUEST);
+        assertThat(ErrorMapper.map(new io.github.sukhmanaulakh18.streamcore.engine.replication.NotLeaderException("x")))
+                .isEqualTo(ErrorCode.NOT_LEADER);
+        assertThat(ErrorMapper.map(new io.github.sukhmanaulakh18.streamcore.engine.replication.FencedLeaderEpochException("x")))
+                .isEqualTo(ErrorCode.FENCED_LEADER_EPOCH);
+        assertThat(ErrorMapper.map(new io.github.sukhmanaulakh18.streamcore.engine.replication.NotEnoughReplicasException("x")))
+                .isEqualTo(ErrorCode.NOT_ENOUGH_REPLICAS);
+        assertThat(ErrorMapper.map(new io.github.sukhmanaulakh18.streamcore.engine.replication.LeaderNotAvailableException("x")))
+                .isEqualTo(ErrorCode.LEADER_NOT_AVAILABLE);
         assertThat(ErrorMapper.map(new RuntimeException("x"))).isEqualTo(ErrorCode.UNKNOWN_SERVER_ERROR);
         assertThat(ErrorMapper.map(new IOException("x"))).isEqualTo(ErrorCode.UNKNOWN_SERVER_ERROR);
     }

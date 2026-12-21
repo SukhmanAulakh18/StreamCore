@@ -24,7 +24,10 @@ class CodecFuzzTest {
                 new ProduceRequest("t", -1, List.of(new ProduceRecord(5, new byte[] {1}, new byte[] {2}))),
                 new FetchRequest("t", 0, 10, 4096),
                 new CommitOffsetRequest("g", "t", 2, 7),
-                new FetchOffsetRequest("g", "t", 2));
+                new FetchOffsetRequest("g", "t", 2),
+                new ProduceRequest("t", 1, List.of(new ProduceRecord(5, null, new byte[] {1})), 4, ProduceRequest.ACKS_ALL),
+                new ReplicaFetchRequest(2, "t", 0, 10, 3, 4, 4096),
+                new OffsetForLeaderEpochRequest("t", 0, 4, 3));
         List<byte[]> out = new ArrayList<>();
         for (Request r : reqs) {
             ByteBuffer body = Codec.encodeRequest(42, r).position(4).slice();
@@ -50,18 +53,18 @@ class CodecFuzzTest {
 
     @Property(tries = 2000)
     void mutatedValidRequestsNeverCrashDecoder(
-            @ForAll @IntRange(min = 0, max = 7) int sample,
+            @ForAll @IntRange(min = 0, max = 10) int sample,
             @ForAll @IntRange(min = 0, max = 10_000) int position,
             @ForAll byte value) {
-        byte[] data = SAMPLES.get(sample).clone();
+        byte[] data = SAMPLES.get(sample % SAMPLES.size()).clone();
         data[position % data.length] = value;
         decodeOrAllowedFailure(data);
     }
 
     @Property(tries = 2000)
     void truncatedValidRequestsNeverCrashDecoder(
-            @ForAll @IntRange(min = 0, max = 7) int sample, @ForAll @IntRange(min = 0, max = 10_000) int cut) {
-        byte[] full = SAMPLES.get(sample);
+            @ForAll @IntRange(min = 0, max = 10) int sample, @ForAll @IntRange(min = 0, max = 10_000) int cut) {
+        byte[] full = SAMPLES.get(sample % SAMPLES.size());
         byte[] data = java.util.Arrays.copyOf(full, cut % (full.length + 1));
         decodeOrAllowedFailure(data);
     }
