@@ -399,6 +399,20 @@ public final class Broker implements Closeable {
         return end - from;
     }
 
+    /**
+     * The local log of a partition this node hosts, for the replication layer (follower appends, truncation,
+     * leader reads). Application code must use produce and fetch instead.
+     */
+    public Log replicaLog(TopicPartition tp) {
+        return log(tp);
+    }
+
+    /** Directory of a hosted partition; replication keeps its leader epoch checkpoint there. */
+    public Path partitionDir(TopicPartition tp) {
+        log(tp); // validates that the partition is hosted here
+        return topicsDir.resolve(tp.topic()).resolve("p-" + tp.partition());
+    }
+
     private Log log(TopicPartition tp) {
         ensureOpen();
         Topic t = topic(tp.topic());

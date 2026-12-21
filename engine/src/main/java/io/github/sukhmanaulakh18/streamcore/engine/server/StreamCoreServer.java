@@ -57,9 +57,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -418,9 +420,8 @@ public final class StreamCoreServer implements Closeable {
                 }
                 yield new CommitOffsetResponse();
             }
-            case ReplicaFetchRequest r -> throw new IllegalArgumentException("replication is not enabled on this broker");
-            case OffsetForLeaderEpochRequest o ->
-                    throw new IllegalArgumentException("replication is not enabled on this broker");
+            case ReplicaFetchRequest r -> replicaFetch(r);
+            case OffsetForLeaderEpochRequest o -> offsetForLeaderEpoch(o);
             case FetchOffsetRequest f -> {
                 TopicPartition tp = new TopicPartition(f.topic(), f.partition());
                 long lag = broker.lag(f.group(), tp);
@@ -458,7 +459,7 @@ public final class StreamCoreServer implements Closeable {
      * Cluster mode: this node must lead the partition ({@code NOT_LEADER} otherwise, {@code LEADER_NOT_AVAILABLE}
      * if none does) and a known request epoch ({@code >= 0}) must equal the current one.
      */
-    private void checkLeader(String topic, int partition, int requestEpoch) {
+    private int checkLeader(String topic, int partition, int requestEpoch) {
         ClusterView.TopicInfo t = cluster.view().topics().get(topic);
         if (t == null) throw new UnknownTopicException("unknown topic: " + topic);
         if (partition < 0 || partition >= t.partitions().size()) {
@@ -474,6 +475,20 @@ public final class StreamCoreServer implements Closeable {
         if (requestEpoch >= 0 && requestEpoch != info.leaderEpoch()) {
             throw new FencedLeaderEpochException("leader epoch " + requestEpoch + " != current " + info.leaderEpoch());
         }
+        return info.leaderEpoch();
+    }
+
+    private Response replicaFetch(ReplicaFetchRequest r) throws IOException {
+        if (cluster == null) throw new IllegalArgumentException("replication is not enabled on this broker");
+        int epoch = checkLeader(r.topic(), r.partition(), r.leaderEpoch());
+        int max = Math.min(Math.max(1, r.maxBytes()), config.maxFetchBytes());
+        return cluster.replicas().replicaFetch(r, epoch, max);
+    }
+
+    private Response offsetForLeaderEpoch(OffsetForLeaderEpochRequest o) {
+        if (cluster == null) throw new IllegalArgumentException("replication is not enabled on this broker");
+        int epoch = checkLeader(o.topic(), o.partition(), o.leaderEpoch());
+        return cluster.replicas().offsetForLeaderEpoch(o, epoch);
     }
 
     /** Partition -1 in cluster mode: a partition this node leads, by key hash or round robin. */
@@ -512,10 +527,14 @@ public final class StreamCoreServer implements Closeable {
 
     private Response produce(ProduceRequest p) throws Exception {
         int partition = p.partition();
+        boolean acksAll = false;
+        int viewEpoch = -1;
         if (cluster != null) {
             if (partition == -1) partition = chooseLedPartition(p.topic(), p.records().get(0).key());
-            checkLeader(p.topic(), partition, p.leaderEpoch());
-            // Interim until milestone 7.3: the leader appends locally and acknowledges; nothing is replicated yet.
+            viewEpoch = checkLeader(p.topic(), partition, p.leaderEpoch());
+            acksAll = p.acks() == ProduceRequest.ACKS_ALL;
+            // Started leader, and for acks=all an ISR of at least min.insync, before anything is appended.
+            cluster.replicas().checkProduce(new TopicPartition(p.topic(), partition), viewEpoch, acksAll);
         } else {
             checkEpoch(p.leaderEpoch());
         }
@@ -526,21 +545,46 @@ public final class StreamCoreServer implements Closeable {
                     .get(config.requestTimeout().toNanos(), TimeUnit.NANOSECONDS);
             return new ProduceResponse(res.partition(), res.offset());
         }
+        long deadline = System.nanoTime() + config.requestTimeout().toNanos();
         List<Log.Entry> entries = new ArrayList<>(p.records().size());
         for (ProduceRecord r : p.records()) entries.add(new Log.Entry(r.timestamp(), r.key(), r.value()));
         long base = broker.produceBatch(p.topic(), partition, entries, config.requestTimeout());
+        if (acksAll) {
+            // Acknowledge only once the high watermark passed the last record of this request.
+            TopicPartition tp = new TopicPartition(p.topic(), partition);
+            CompletableFuture<Void> hw = cluster.replicas().awaitHighWatermark(tp, base + entries.size());
+            try {
+                hw.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+            } catch (TimeoutException e) {
+                cluster.replicas().abandon(tp, hw);
+                throw e;
+            }
+        }
         return new ProduceResponse(partition, base);
     }
 
     private Response fetch(FetchRequest f) throws IOException {
-        if (cluster != null) checkLeader(f.topic(), f.partition(), f.leaderEpoch());
-        else checkEpoch(f.leaderEpoch());
-        int max = Math.min(f.maxBytes(), config.maxFetchBytes());
-        List<Record> recs = broker.fetch(f.topic(), f.partition(), f.offset(), max);
         TopicPartition tp = new TopicPartition(f.topic(), f.partition());
-        List<FetchedRecord> out = new ArrayList<>(recs.size());
-        for (Record r : recs) out.add(new FetchedRecord(r.offset(), r.timestamp(), r.key(), r.value()));
-        return new FetchResponse(broker.startOffset(tp), broker.endOffset(tp), List.copyOf(out));
+        long limit = Long.MAX_VALUE; // exclusive upper bound of what a consumer may see
+        if (cluster != null) {
+            int epoch = checkLeader(f.topic(), f.partition(), f.leaderEpoch());
+            cluster.replicas().requireLeader(tp, epoch);
+            limit = cluster.replicas().highWatermark(tp);
+        } else {
+            checkEpoch(f.leaderEpoch());
+        }
+        int max = Math.min(f.maxBytes(), config.maxFetchBytes());
+        List<FetchedRecord> out = new ArrayList<>();
+        if (f.offset() < limit) {
+            for (Record r : broker.fetch(f.topic(), f.partition(), f.offset(), max)) {
+                if (r.offset() >= limit) break; // never expose records above the high watermark
+                out.add(new FetchedRecord(r.offset(), r.timestamp(), r.key(), r.value()));
+            }
+        } else {
+            broker.fetch(f.topic(), f.partition(), f.offset(), 1); // validates the offset; throws if out of range
+        }
+        long end = cluster != null ? limit : broker.endOffset(tp);
+        return new FetchResponse(broker.startOffset(tp), end, List.copyOf(out));
     }
 
     /** Marker so commit validation failures map to INVALID_OFFSET. */

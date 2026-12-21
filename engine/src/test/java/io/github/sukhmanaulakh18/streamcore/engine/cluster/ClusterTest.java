@@ -160,6 +160,7 @@ class ClusterTest {
     @Test
     void staleElectLeaderAndChangeIsrAreRejectedThroughRaft() throws Exception {
         try (ClusterHarness h = cluster(3, 1000)) {
+            h.pauseIsrMaintenance(); // this test drives ChangeIsr by hand; a leader would re-expand the ISR at once
             createTopic(h, 0, "t", 1);
             ClusterView.PartitionInfo p = h.awaitLeader(new TopicPartition("t", 0), WAIT);
             ControllerClient c = h.node(0).controllerClient();
@@ -266,6 +267,14 @@ class ClusterTest {
                     }
                 });
                 lead.produceBatch("w", 0, List.of(new ProduceRecord(1L, null, value)), info.leaderEpoch(), (short) 1);
+                // consumers only see records below the high watermark, which follows replication
+                ClusterHarness.await("both records below the high watermark", WAIT, () -> {
+                    try {
+                        return lead.fetch("w", 0, 0, 1024, info.leaderEpoch()).records().size() == 2;
+                    } catch (StreamCoreException | IOException e) {
+                        return false;
+                    }
+                });
                 assertThatThrownBy(() -> lead.produceBatch("w", 0, List.of(new ProduceRecord(1L, null, value)), info.leaderEpoch() + 1, (short) 1))
                         .isInstanceOfSatisfying(StreamCoreException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.FENCED_LEADER_EPOCH));
                 assertThatThrownBy(() -> lead.fetch("w", 0, 0, 1024, info.leaderEpoch() + 1))

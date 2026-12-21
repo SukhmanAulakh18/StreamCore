@@ -9,6 +9,9 @@ public interface ClusterService {
     /** This node's local metadata; may lag the controller. */
     ClusterView view();
 
+    /** Data path of replication: high watermarks, replica fetch, epoch queries. */
+    ReplicaManager replicas();
+
     /** Creates a topic through the controller with the default replication factor, min(3, nodes). */
     void createTopic(String name, int partitions) throws IOException;
 }

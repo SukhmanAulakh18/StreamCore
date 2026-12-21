@@ -29,12 +29,19 @@ final class ClusterHarness implements AutoCloseable {
     private final Duration sessionTimeout;
     private final Duration heartbeat;
     private final int snapshotThreshold;
+    private final Duration replicaLag;
     private final LinkFilter filter = new LinkFilter();
     private final List<LinkProxy> proxies = new ArrayList<>();
     private final List<ClusterConfig.Peer> peers = new ArrayList<>();
     private final Map<Integer, ClusterNode> nodes = new TreeMap<>();
 
     ClusterHarness(Path root, int n, Duration sessionTimeout, int snapshotThreshold) throws IOException {
+        this(root, n, sessionTimeout, snapshotThreshold, Duration.ofSeconds(10));
+    }
+
+    ClusterHarness(Path root, int n, Duration sessionTimeout, int snapshotThreshold, Duration replicaLag)
+            throws IOException {
+        this.replicaLag = replicaLag;
         this.root = root;
         this.n = n;
         this.sessionTimeout = sessionTimeout;
@@ -62,7 +69,20 @@ final class ClusterHarness implements AutoCloseable {
 
     ClusterConfig configOf(int id) {
         return new ClusterConfig(id, peers, root.resolve("raft-" + id), sessionTimeout, heartbeat,
-                Duration.ofSeconds(10), 2, snapshotThreshold);
+                replicaLag, 2, snapshotThreshold);
+    }
+
+    /**
+     * Data-path fault: while paused, node {@code id} sends no replica fetches, so it is a slow or cut-off follower
+     * of every partition it follows (leader-side serving is unchanged). The data ports are not proxied.
+     */
+    void pauseFetch(int id, boolean paused) {
+        node(id).replicas().setFetchPaused(paused);
+    }
+
+    /** Stops every running leader from changing ISRs by itself, so a test can drive ChangeIsr by hand. */
+    void pauseIsrMaintenance() {
+        for (ClusterNode n : running()) n.replicas().setIsrMaintenancePaused(true);
     }
 
     Path raftDir(int id) {

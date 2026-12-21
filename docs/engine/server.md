@@ -15,7 +15,7 @@ The engine is experimental. It is not production-ready and not Kafka-compatible.
 
 Arguments: `--data-dir <path>` (required; defaults to `build/streamcore-data` for the Gradle task), `--port <n>` (default 7171; 0 picks a free port), `--host <h>` (default 127.0.0.1). Optional hardening flags: `--retention-bytes <n>` and `--retention-ms <n>` (log retention, off by default), `--max-total-partitions <n>` (default 4096), `--frame-timeout-ms <n>` and `--write-timeout-ms <n>` (default 30000 each). Bad arguments print a usage message and exit with code 2. On startup it prints `StreamCore engine (experimental) listening on host:port`. SIGTERM or Ctrl+C runs a shutdown hook that stops the server and then closes the broker.
 
-Cluster mode (experimental, milestone 7.2): add `--node-id <n> --peers 0=host:raftPort:dataPort,...`. See [replication.md](replication.md). Without these flags the server runs as a single node, as described here.
+Cluster mode (experimental, milestone 7.3: replication data path): add `--node-id <n> --peers 0=host:raftPort:dataPort,...`. See [replication.md](replication.md). Without these flags the server runs as a single node, as described here.
 
 ## Configuration (`ServerConfig`)
 

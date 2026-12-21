@@ -58,6 +58,7 @@ public final class ClusterNode implements ClusterService, Closeable {
     private final ControllerClient client;
     private final ControllerLogic logic;
     private final StreamCoreServer server;
+    private final ReplicaManager replicas;
     private final ScheduledExecutorService scheduler;
     private final AtomicBoolean closed = new AtomicBoolean();
     private volatile boolean registered;
@@ -65,13 +66,14 @@ public final class ClusterNode implements ClusterService, Closeable {
     private final int maxPartitions;
 
     private ClusterNode(ClusterConfig config, Broker broker, RaftServer raft, ControllerClient client,
-                        ControllerLogic logic, StreamCoreServer server, int maxPartitions) {
+                        ControllerLogic logic, StreamCoreServer server, ReplicaManager replicas, int maxPartitions) {
         this.config = config;
         this.broker = broker;
         this.raft = raft;
         this.client = client;
         this.logic = logic;
         this.server = server;
+        this.replicas = replicas;
         this.maxPartitions = maxPartitions;
         this.scheduler = Executors.newScheduledThreadPool(2, r -> {
             Thread t = new Thread(r, "streamcore-cluster-" + config.nodeId());
@@ -87,6 +89,7 @@ public final class ClusterNode implements ClusterService, Closeable {
         RaftServer raft = null;
         ControllerClient client = null;
         StreamCoreServer server = null;
+        ReplicaManager replicas = null;
         try {
             RaftProperties props = raftProperties(config);
             List<RaftPeer> peers = new ArrayList<>();
@@ -109,8 +112,10 @@ public final class ClusterNode implements ClusterService, Closeable {
                             ? org.apache.ratis.server.storage.RaftStorage.StartupOption.RECOVER
                             : org.apache.ratis.server.storage.RaftStorage.StartupOption.FORMAT)
                     .build();
-            ClusterNode node = new ClusterNode(config, broker, raft, client, logic, null, brokerConfig.maxPartitionsPerTopic());
+            replicas = new ReplicaManager(config, broker, cache, client, dataDir);
+            ClusterNode node = new ClusterNode(config, broker, raft, client, logic, null, replicas, brokerConfig.maxPartitionsPerTopic());
             node.attach(cache);
+            replicas.start(); // after attach: the local logs of a new topic exist before replicas hear about it
             node.stateMachine = sm;
             raft.start();
             server = StreamCoreServer.start(broker, serverConfig.withHost(self.host()).withPort(self.dataPort()), node);
@@ -118,6 +123,7 @@ public final class ClusterNode implements ClusterService, Closeable {
             node.startThreads();
             return node;
         } catch (IOException | RuntimeException e) {
+            if (replicas != null) replicas.close(false);
             closeQuietly(server, raft, client, broker);
             throw e;
         }
@@ -217,6 +223,11 @@ public final class ClusterNode implements ClusterService, Closeable {
         return stateMachine.loadedSnapshotIndex();
     }
 
+    @Override
+    public ReplicaManager replicas() {
+        return replicas;
+    }
+
     public MetadataCache metadata() {
         return cacheRef;
     }
@@ -290,10 +301,12 @@ public final class ClusterNode implements ClusterService, Closeable {
         StreamCoreServer s = serverRef;
         if (graceful) {
             if (s != null) s.shutdown(Duration.ofSeconds(5));
+            replicas.close(true);
             closeQuietly(null, raft, client, broker);
         } else {
             closeQuietly(null, raft, client, null);
             if (s != null) s.shutdown(Duration.ZERO);
+            replicas.close(false); // a crash writes no final checkpoint
             closeQuietly(null, null, null, broker);
         }
     }
