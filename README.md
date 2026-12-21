@@ -1,24 +1,33 @@
 <div align="center">
 
-# StreamCore
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/hero-dark.svg">
+  <img alt="StreamCore: see inside Kafka topics, recover failed events safely, prove how your consumers behave before production does" src="docs/assets/brand/hero-light.svg" width="100%">
+</picture>
 
-**See inside your Apache Kafka® topics, recover failed events safely, and prove how your consumers behave before production does.**
+<br>
+
+[Why](#why-streamcore) · [What you get](#what-you-get) · [Tour](#product-tour) · [Architecture](#architecture) · [Engineering](#engineering-highlights) · [Quick start](#quick-start) · [Docs](#documentation)
 
 [![CI](https://github.com/SukhmanAulakh18/StreamCore/actions/workflows/ci.yml/badge.svg)](https://github.com/SukhmanAulakh18/StreamCore/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 ![Java 21](https://img.shields.io/badge/Java-21-orange.svg)
 ![React 19](https://img.shields.io/badge/React-19-61dafb.svg)
 
-[Why](#why-streamcore) · [What you get](#what-you-get) · [Tour](#product-tour) · [Architecture](#architecture) · [Engineering](#engineering-highlights) · [Quick start](#quick-start) · [Docs](#documentation)
-
 </div>
 
 > [!NOTE]
 > **Status:** Phases 0 to 6 are complete. Phase 7, experimental replication, is in progress. Version 0.1 has not been released. See the [roadmap](#roadmap).
 
+### At a glance
+
+| Inspect | Recover | Prove | Measured |
+|:---:|:---:|:---:|:---:|
+| Topics, partitions and consumer lag, read-only | Dry-run, approved, audited replay of dead letter queues | **9** fault experiments against **7** seeded bugs | **6.4x** faster log scan after a profile-led fix ([method](docs/benchmarks/results/2026-12-20-read-path-optimisation.md)) |
+
 ## Why StreamCore
 
-Teams that run event-driven systems on Kafka keep running into the same three problems.
+Teams that run event-driven systems on Kafka hit the same three problems.
 
 - **Opacity.** It is hard to see what is inside a topic, or why a consumer is falling behind. People piece the answer together from command-line tools, a generic UI and ad-hoc scripts.
 - **Risky recovery.** Failed events land in a dead letter queue, and replaying them can repeat a real side effect, such as charging a customer twice.
@@ -55,32 +64,49 @@ StreamCore addresses each one in a single self-hosted tool. It is a console and 
 
 The console, from finding a failure to proving the fix. Screenshots use demo data.
 
-**1. Inspect a topic.** Partitions, in-sync replicas, and events with sensitive fields redacted.
+### 1. Inspect a topic
+
+Partitions, in-sync replicas, and a skew figure that shows when one partition carries more than its share.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/topic-dark.png">
-  <img alt="Topic page showing partitions, configuration and a redacted event list" src="docs/assets/screenshots/topic-light.png" width="900">
+  <img alt="Topic page showing six partitions, a partition skew of 1.55x and one under-replicated partition" src="docs/assets/screenshots/topic-light.png" width="100%">
 </picture>
 
-**2. Find out why an event is in the dead letter queue.** The error, the exception and the original topic, partition and offset.
+### 2. Watch consumer lag
+
+Which members own which partitions, and which partition holds most of the lag.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/dlq-event-details-dark.png">
-  <img alt="Event details panel explaining why an event is in a dead letter queue" src="docs/assets/screenshots/dlq-event-details-light.png" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/group-dark.png">
+  <img alt="Consumer group page with members, assignments and per-partition lag" src="docs/assets/screenshots/group-light.png" width="100%">
 </picture>
 
-**3. Plan a replay.** A production target is flagged, shows a redacted sample, and cannot be approved without an admin typing the topic name.
+### 3. Find out why an event is in the dead letter queue
+
+The error, the exception and the original topic, partition and offset.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/replay-plan-production-dark.png">
-  <img alt="Replay plan for a production target with a typed confirmation field" src="docs/assets/screenshots/replay-plan-production-light.png" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/dlq-event-dark.png">
+  <img alt="Event details panel explaining why an event is in a dead letter queue" src="docs/assets/screenshots/dlq-event-light.png" width="100%">
 </picture>
 
-**4. Prove the behaviour.** A lab run shows which invariants failed, the evidence, and the environment it ran in.
+### 4. Plan a replay
+
+A production target is flagged, shows a redacted sample, and cannot be approved without an admin typing the topic name.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/lab-report-failed-dark.png">
-  <img alt="Lab report where the no_duplicates invariant fails with evidence" src="docs/assets/screenshots/lab-report-failed-light.png" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/replay-prod-dark.png">
+  <img alt="Replay plan for a production target with a typed confirmation field" src="docs/assets/screenshots/replay-prod-light.png" width="100%">
+</picture>
+
+### 5. Prove the behaviour
+
+A lab run shows which invariants failed, the evidence, and the environment it ran in.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/lab-run-dark.png">
+  <img alt="Lab run where the no_loss and bounded_latency invariants fail, each with evidence" src="docs/assets/screenshots/lab-run-light.png" width="100%">
 </picture>
 
 ## Overview

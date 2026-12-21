@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320" role="img" aria-labelledby="t">
+<title id="t">StreamCore: see inside Kafka topics, recover failed events safely, prove consumer behaviour before production</title>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6faf9"/><stop offset="1" stop-color="#e6f0ee"/></linearGradient>
+<linearGradient id="fl" gradientUnits="userSpaceOnUse" x1="740" y1="0" x2="1120" y2="0"><stop offset="0" stop-color="#0b756e" stop-opacity="0"/><stop offset=".45" stop-color="#0b756e" stop-opacity=".28"/><stop offset="1" stop-color="#0b756e" stop-opacity=".95"/></linearGradient>
+<pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#0b756e" opacity=".13"/></pattern>
+<linearGradient id="fade" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#fff"/></linearGradient>
+<mask id="m"><rect width="1280" height="320" fill="url(#fade)"/></mask>
+</defs>
+<rect width="1280" height="320" rx="18" fill="url(#bg)"/>
+<rect width="1280" height="320" rx="18" fill="url(#dots)" mask="url(#m)"/>
+<rect x=".5" y=".5" width="1279" height="319" rx="17.5" fill="none" stroke="#0b756e" stroke-opacity=".22"/>
+<path d="M740 64H980C1040 64 1060 160 1120 160" stroke="url(#fl)" stroke-width="8" stroke-linecap="round" fill="none" stroke-dasharray="54 12 96 12 28 12 70 12" stroke-dashoffset="0"/>
+<path d="M740 112H980C1040 112 1060 160 1120 160" stroke="url(#fl)" stroke-width="8" stroke-linecap="round" fill="none" stroke-dasharray="30 12 120 12 48 12 40 12" stroke-dashoffset="-34"/>
+<path d="M740 160H980C1040 160 1060 160 1120 160" stroke="url(#fl)" stroke-width="8" stroke-linecap="round" fill="none" stroke-dasharray="88 12 40 12 110 12 24 12" stroke-dashoffset="-12"/>
+<path d="M740 208H980C1040 208 1060 160 1120 160" stroke="url(#fl)" stroke-width="8" stroke-linecap="round" fill="none" stroke-dasharray="22 12 70 12 84 12 52 12" stroke-dashoffset="-58"/>
+<path d="M740 256H980C1040 256 1060 160 1120 160" stroke="url(#fl)" stroke-width="8" stroke-linecap="round" fill="none" stroke-dasharray="64 12 34 12 120 12 36 12" stroke-dashoffset="-22"/>
+<path d="M1120 160H1210" stroke="#0b756e" stroke-width="8" stroke-linecap="round"/>
+<circle cx="1210" cy="160" r="22" fill="none" stroke="#0b756e" stroke-opacity=".3" stroke-width="2"/>
+<circle cx="1210" cy="160" r="11" fill="#0b756e"/>
+<g transform="translate(72 58) scale(3)"><rect width="24" height="24" rx="6.5" fill="#0b756e"/><g stroke="#ffffff" stroke-width="2" stroke-linecap="round" fill="none"><path d="M5.5 8h6" opacity=".55"/><path d="M5.5 12h9" opacity=".8"/><path d="M5.5 16h12"/></g><circle cx="18.2" cy="8" r="1.7" fill="#ffffff"/></g>
+<text x="164" y="116" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="62" font-weight="700" letter-spacing="-1.5" fill="#0e2421">Stream<tspan fill="#0b756e">Core</tspan></text>
+<text font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="22" fill="#0e2421"><tspan x="72" y="190">See inside Kafka topics. Recover failed events safely.</tspan><tspan x="72" y="222" fill="#4a6561">Prove how your consumers behave before production does.</tspan></text>
+<text x="72" y="270" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="14" letter-spacing="1.6" fill="#4a6561">CONSOLE  ·  CONTROL PLANE  ·  RELIABILITY LAB</text>
+</svg>
