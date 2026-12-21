@@ -9,6 +9,10 @@ java {
 repositories { mavenCentral() }
 
 dependencies {
+    implementation(libs.ratis.server)
+    implementation(libs.ratis.netty)
+    implementation(libs.ratis.client)
+    runtimeOnly(libs.ratis.metrics.default)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.assertj)

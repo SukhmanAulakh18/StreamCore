@@ -11,6 +11,7 @@ bouncycastle = "1.87"
 jmh = "1.37"
 jmh-plugin = "0.7.4"
 hdrhistogram = "2.2.2"
+ratis = "3.3.1"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
@@ -45,6 +46,10 @@ jmh-annprocess = { module = "org.openjdk.jmh:jmh-generator-annprocess", version.
 hdrhistogram = { module = "org.hdrhistogram:HdrHistogram", version.ref = "hdrhistogram" }
 # Version managed by the Spring Boot BOM (3.1.9 for Boot 4.2.1), as for the control plane.
 jackson-databind = { module = "tools.jackson.core:jackson-databind" }
+ratis-server = { module = "org.apache.ratis:ratis-server", version.ref = "ratis" }
+ratis-netty = { module = "org.apache.ratis:ratis-netty", version.ref = "ratis" }
+ratis-client = { module = "org.apache.ratis:ratis-client", version.ref = "ratis" }
+ratis-metrics-default = { module = "org.apache.ratis:ratis-metrics-default", version.ref = "ratis" }
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }

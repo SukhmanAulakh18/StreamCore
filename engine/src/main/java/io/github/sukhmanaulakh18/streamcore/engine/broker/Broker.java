@@ -32,13 +32,14 @@ import java.util.stream.Stream;
  * Topics made of independent partition logs. Offsets and ordering are per partition only.
  *
  * <pre>
- * &lt;dataDir&gt;/topics/&lt;topic&gt;/topic.properties   format.version=1, partitions=N (creation commit point)
- * &lt;dataDir&gt;/topics/&lt;topic&gt;/p-&lt;n&gt;/            one Log directory per partition
+ * &lt;dataDir&gt;/topics/&lt;topic&gt;/topic.properties   format.version=1, partitions=N, optional local=i,j (creation commit point)
+ * &lt;dataDir&gt;/topics/&lt;topic&gt;/p-&lt;n&gt;/            one Log directory per hosted partition
  * </pre>
  */
 public final class Broker implements Closeable {
     private static final String PROPS = "topic.properties";
 
+    /** Cluster mode: a node hosts logs only for the partitions it replicates; the others stay null. */
     private static final class Topic {
         final String name;
         final Log[] partitions;
@@ -102,9 +103,11 @@ public final class Broker implements Closeable {
             throw new CorruptLogException("topic " + name + ": invalid partitions value", e);
         }
         if (n < 1) throw new CorruptLogException("topic " + name + ": invalid partitions value " + n);
+        Set<Integer> local = parseLocal(name, p.getProperty("local"), n);
         Log[] logs = new Log[n];
         try {
             for (int i = 0; i < n; i++) {
+                if (local != null && !local.contains(i)) continue;
                 Path pd = dir.resolve("p-" + i);
                 if (!Files.isDirectory(pd)) {
                     throw new CorruptLogException("topic " + name + ": partition directory p-" + i + " is missing");
@@ -118,9 +121,26 @@ public final class Broker implements Closeable {
         return new Topic(name, logs, createWriters(name, logs));
     }
 
+    private static Set<Integer> parseLocal(String name, String value, int n) {
+        if (value == null) return null;
+        Set<Integer> out = new TreeSet<>();
+        try {
+            for (String part : value.split(",")) {
+                if (part.isBlank()) continue;
+                int i = Integer.parseInt(part.trim());
+                if (i < 0 || i >= n) throw new CorruptLogException("topic " + name + ": local partition " + i + " out of range");
+                out.add(i);
+            }
+        } catch (NumberFormatException e) {
+            throw new CorruptLogException("topic " + name + ": invalid local value", e);
+        }
+        return out;
+    }
+
     private PartitionWriter[] createWriters(String topic, Log[] logs) {
         PartitionWriter[] writers = new PartitionWriter[logs.length];
         for (int i = 0; i < logs.length; i++) {
+            if (logs[i] == null) continue;
             writers[i] = new PartitionWriter(
                     topic + "-" + i, logs[i]::append, config.maxQueuedBytesPerPartition(), config.maxBatchBytes());
         }
@@ -139,7 +159,20 @@ public final class Broker implements Closeable {
     }
 
     public synchronized void createTopic(String name, int partitions) throws IOException {
+        createTopic(name, partitions, null);
+    }
+
+    /**
+     * Creates a topic of {@code partitions} partitions but hosts logs only for {@code local} (null = all).
+     * Used in cluster mode, where a node keeps logs only for partitions it replicates.
+     */
+    public synchronized void createTopic(String name, int partitions, Set<Integer> local) throws IOException {
         ensureOpen();
+        if (local != null) {
+            for (int i : local) {
+                if (i < 0 || i >= partitions) throw new InvalidPartitionException("local partition " + i + " out of range");
+            }
+        }
         Names.validateTopic(name);
         if (partitions < 1 || partitions > config.maxPartitionsPerTopic()) {
             throw new InvalidPartitionException(
@@ -151,9 +184,12 @@ public final class Broker implements Closeable {
         Files.createDirectories(dir);
         Log[] logs = new Log[partitions];
         try {
-            for (int i = 0; i < partitions; i++) logs[i] = Log.open(dir.resolve("p-" + i), config.logConfig());
+            for (int i = 0; i < partitions; i++) {
+                if (local == null || local.contains(i)) logs[i] = Log.open(dir.resolve("p-" + i), config.logConfig());
+            }
             Path tmp = dir.resolve(PROPS + ".tmp");
-            byte[] body = ("format.version=1\npartitions=" + partitions + "\n").getBytes(StandardCharsets.UTF_8);
+            String localLine = local == null ? "" : "local=" + String.join(",", new TreeSet<>(local).stream().map(String::valueOf).toList()) + "\n";
+            byte[] body = ("format.version=1\npartitions=" + partitions + "\n" + localLine).getBytes(StandardCharsets.UTF_8);
             try (FileChannel ch = FileChannel.open(tmp, StandardOpenOption.CREATE, StandardOpenOption.WRITE,
                     StandardOpenOption.TRUNCATE_EXISTING)) {
                 ch.write(java.nio.ByteBuffer.wrap(body));
@@ -178,6 +214,11 @@ public final class Broker implements Closeable {
     public Set<String> topics() {
         ensureOpen();
         return Collections.unmodifiableSet(new TreeSet<>(topics.keySet()));
+    }
+
+    public boolean hasTopic(String topic) {
+        ensureOpen();
+        return topics.containsKey(topic);
     }
 
     public int partitionCount(String topic) {
@@ -344,6 +385,9 @@ public final class Broker implements Closeable {
             throw new InvalidPartitionException(
                     "partition " + p + " out of range [0, " + t.partitions.length + ") for topic " + t.name);
         }
+        if (t.partitions[p] == null) {
+            throw new InvalidPartitionException("partition " + p + " of topic " + t.name + " is not hosted on this node");
+        }
     }
 
     private void ensureOpen() {
@@ -356,8 +400,9 @@ public final class Broker implements Closeable {
         closed = true;
         IOException first = null;
         for (Topic t : topics.values()) {
-            for (PartitionWriter w : t.writers) w.close(); // drain before the logs close
+            for (PartitionWriter w : t.writers) if (w != null) w.close(); // drain before the logs close
             for (Log l : t.partitions) {
+                if (l == null) continue;
                 try {
                     l.close();
                 } catch (IOException e) {

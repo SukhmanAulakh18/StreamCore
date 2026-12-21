@@ -3,6 +3,13 @@ package io.github.sukhmanaulakh18.streamcore.engine.server;
 import io.github.sukhmanaulakh18.streamcore.engine.broker.Broker;
 import io.github.sukhmanaulakh18.streamcore.engine.broker.ProduceResult;
 import io.github.sukhmanaulakh18.streamcore.engine.broker.TopicPartition;
+import io.github.sukhmanaulakh18.streamcore.engine.cluster.ClusterService;
+import io.github.sukhmanaulakh18.streamcore.engine.cluster.ClusterView;
+import io.github.sukhmanaulakh18.streamcore.engine.broker.Partitioner;
+import io.github.sukhmanaulakh18.streamcore.engine.broker.UnknownTopicException;
+import io.github.sukhmanaulakh18.streamcore.engine.protocol.PartitionMetadata;
+import io.github.sukhmanaulakh18.streamcore.engine.replication.LeaderNotAvailableException;
+import io.github.sukhmanaulakh18.streamcore.engine.replication.NotLeaderException;
 import io.github.sukhmanaulakh18.streamcore.engine.log.Log;
 import io.github.sukhmanaulakh18.streamcore.engine.log.Record;
 import io.github.sukhmanaulakh18.streamcore.engine.protocol.Codec;
@@ -70,6 +77,8 @@ public final class StreamCoreServer implements Closeable {
     private static final Duration CLOSE_DEADLINE = Duration.ofSeconds(10);
 
     private final Broker broker;
+    private final ClusterService cluster; // null in single-node mode
+    private final Partitioner partitioner = new Partitioner();
     private final ServerConfig config;
     private final ServerSocket serverSocket;
     private final Semaphore permits;
@@ -79,8 +88,9 @@ public final class StreamCoreServer implements Closeable {
     private final Thread acceptor;
     private volatile boolean draining;
 
-    private StreamCoreServer(Broker broker, ServerConfig config, ServerSocket serverSocket) {
+    private StreamCoreServer(Broker broker, ClusterService cluster, ServerConfig config, ServerSocket serverSocket) {
         this.broker = broker;
+        this.cluster = cluster;
         this.config = config;
         this.serverSocket = serverSocket;
         this.permits = new Semaphore(config.maxConnections());
@@ -88,6 +98,14 @@ public final class StreamCoreServer implements Closeable {
     }
 
     public static StreamCoreServer start(Broker broker, ServerConfig config) throws IOException {
+        return start(broker, config, null);
+    }
+
+    /**
+     * Cluster mode when {@code cluster} is non-null: topics are created through the controller, metadata comes
+     * from the node's metadata cache, and produce/fetch are served only by the partition's leader.
+     */
+    public static StreamCoreServer start(Broker broker, ServerConfig config, ClusterService cluster) throws IOException {
         ServerSocket ss = new ServerSocket();
         try {
             ss.setReuseAddress(true);
@@ -96,7 +114,7 @@ public final class StreamCoreServer implements Closeable {
             ss.close();
             throw e;
         }
-        StreamCoreServer s = new StreamCoreServer(broker, config, ss);
+        StreamCoreServer s = new StreamCoreServer(broker, cluster, config, ss);
         s.acceptor.start();
         return s;
     }
@@ -321,7 +339,8 @@ public final class StreamCoreServer implements Closeable {
             case HealthRequest h -> new HealthResponse((byte) 1);
             case MetadataRequest m -> metadata(m);
             case CreateTopicRequest c -> {
-                broker.createTopic(c.topic(), c.partitions());
+                if (cluster != null) cluster.createTopic(c.topic(), c.partitions());
+                else broker.createTopic(c.topic(), c.partitions());
                 yield new CreateTopicResponse();
             }
             case ProduceRequest p -> produce(p);
@@ -349,7 +368,67 @@ public final class StreamCoreServer implements Closeable {
         };
     }
 
+    private Response clusterMetadata(MetadataRequest m) {
+        ClusterView view = cluster.view();
+        List<String> names = m.topics().isEmpty() ? new ArrayList<>(view.topics().keySet()) : m.topics();
+        List<TopicMetadata> out = new ArrayList<>(names.size());
+        for (String n : names) {
+            ClusterView.TopicInfo t = view.topics().get(n);
+            if (t == null) {
+                out.add(new TopicMetadata(n, ErrorCode.UNKNOWN_TOPIC.code(), 0, List.of()));
+                continue;
+            }
+            List<PartitionMetadata> parts = new ArrayList<>(t.partitions().size());
+            boolean leaderless = false;
+            for (int p = 0; p < t.partitions().size(); p++) {
+                ClusterView.PartitionInfo info = t.partitions().get(p);
+                leaderless |= info.leader() < 0;
+                parts.add(new PartitionMetadata(p, info.leader(), info.leaderEpoch()));
+            }
+            // The wire has no per-partition error; a topic with a leaderless partition reports it for the topic.
+            short code = leaderless ? ErrorCode.LEADER_NOT_AVAILABLE.code() : ErrorCode.NONE.code();
+            out.add(new TopicMetadata(n, code, parts.size(), List.copyOf(parts)));
+        }
+        return new MetadataResponse(List.copyOf(out));
+    }
+
+    /**
+     * Cluster mode: this node must lead the partition ({@code NOT_LEADER} otherwise, {@code LEADER_NOT_AVAILABLE}
+     * if none does) and a known request epoch ({@code >= 0}) must equal the current one.
+     */
+    private void checkLeader(String topic, int partition, int requestEpoch) {
+        ClusterView.TopicInfo t = cluster.view().topics().get(topic);
+        if (t == null) throw new UnknownTopicException("unknown topic: " + topic);
+        if (partition < 0 || partition >= t.partitions().size()) {
+            throw new io.github.sukhmanaulakh18.streamcore.engine.broker.InvalidPartitionException(
+                    "partition " + partition + " out of range [0, " + t.partitions().size() + ") for topic " + topic);
+        }
+        ClusterView.PartitionInfo info = t.partitions().get(partition);
+        if (info.leader() < 0) throw new LeaderNotAvailableException("no leader for " + topic + "-" + partition);
+        if (info.leader() != cluster.nodeId()) {
+            throw new NotLeaderException("node " + cluster.nodeId() + " is not the leader of " + topic + "-" + partition
+                    + " (leader " + info.leader() + ")");
+        }
+        if (requestEpoch >= 0 && requestEpoch != info.leaderEpoch()) {
+            throw new FencedLeaderEpochException("leader epoch " + requestEpoch + " != current " + info.leaderEpoch());
+        }
+    }
+
+    /** Partition -1 in cluster mode: a partition this node leads, by key hash or round robin. */
+    private int chooseLedPartition(String topic, byte[] key) {
+        ClusterView.TopicInfo t = cluster.view().topics().get(topic);
+        if (t == null) throw new UnknownTopicException("unknown topic: " + topic);
+        List<Integer> led = new ArrayList<>();
+        for (int p = 0; p < t.partitions().size(); p++) {
+            if (t.partitions().get(p).leader() == cluster.nodeId()) led.add(p);
+        }
+        if (led.isEmpty()) throw new NotLeaderException("node " + cluster.nodeId() + " leads no partition of " + topic);
+        int i = key != null ? Partitioner.forKey(key, led.size()) : partitioner.nextRoundRobin(led.size());
+        return led.get(i);
+    }
+
     private Response metadata(MetadataRequest m) {
+        if (cluster != null) return clusterMetadata(m);
         List<String> names = m.topics().isEmpty() ? new ArrayList<>(broker.topics()) : m.topics();
         List<TopicMetadata> out = new ArrayList<>(names.size());
         for (String n : names) {
@@ -370,8 +449,15 @@ public final class StreamCoreServer implements Closeable {
     }
 
     private Response produce(ProduceRequest p) throws Exception {
-        checkEpoch(p.leaderEpoch());
-        if (p.partition() == -1) {
+        int partition = p.partition();
+        if (cluster != null) {
+            if (partition == -1) partition = chooseLedPartition(p.topic(), p.records().get(0).key());
+            checkLeader(p.topic(), partition, p.leaderEpoch());
+            // Interim until milestone 7.3: the leader appends locally and acknowledges; nothing is replicated yet.
+        } else {
+            checkEpoch(p.leaderEpoch());
+        }
+        if (cluster == null && partition == -1) {
             ProduceRecord r = p.records().get(0);
             // Blocking get on the connection's virtual thread; never attach blocking callbacks to the future.
             ProduceResult res = broker.produceAsync(p.topic(), -1, r.key(), r.value())
@@ -380,12 +466,13 @@ public final class StreamCoreServer implements Closeable {
         }
         List<Log.Entry> entries = new ArrayList<>(p.records().size());
         for (ProduceRecord r : p.records()) entries.add(new Log.Entry(r.timestamp(), r.key(), r.value()));
-        long base = broker.produceBatch(p.topic(), p.partition(), entries);
-        return new ProduceResponse(p.partition(), base);
+        long base = broker.produceBatch(p.topic(), partition, entries);
+        return new ProduceResponse(partition, base);
     }
 
     private Response fetch(FetchRequest f) throws IOException {
-        checkEpoch(f.leaderEpoch());
+        if (cluster != null) checkLeader(f.topic(), f.partition(), f.leaderEpoch());
+        else checkEpoch(f.leaderEpoch());
         int max = Math.min(f.maxBytes(), config.maxFetchBytes());
         List<Record> recs = broker.fetch(f.topic(), f.partition(), f.offset(), max);
         TopicPartition tp = new TopicPartition(f.topic(), f.partition());
