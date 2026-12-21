@@ -16,7 +16,13 @@ export default defineConfig({
   },
   server: { proxy: { "/api": target, "/health": target } },
   preview: { proxy: { "/api": target, "/health": target } },
-  build: { outDir: "dist", sourcemap: false, modulePreload: { polyfill: false } },
+  build: {
+    outDir: "dist",
+    sourcemap: false,
+    modulePreload: { polyfill: false },
+    // Never inline fonts as data: URLs; the control plane's CSP (font-src via default-src 'self') blocks them.
+    assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined),
+  },
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],

@@ -30,7 +30,7 @@ Output goes to `console/dist`. The Gradle build copies it into the control plane
 
 ## Rules
 
-**CSP.** The control plane sends `script-src 'self'; style-src 'self'`. The build therefore must not emit inline scripts, `<style>` elements or `style=` attributes. `scripts/check-csp.mjs` runs after every build and fails it if `dist/index.html` has any. Rules that follow from this:
+**CSP.** The control plane sends `script-src 'self'; style-src 'self'`. The build therefore must not emit inline scripts, `<style>` elements or `style=` attributes. Fonts fall under `default-src 'self'`, so they must not be inlined as `data:` URLs either; `vite.config.ts` keeps font files out of Vite's asset inlining. `scripts/check-csp.mjs` runs after every build and fails it if `dist/index.html` has any inline script, style or handler, or if the built CSS embeds a `data:` font. Rules that follow from this:
 
 - No library that injects `<style>` elements at runtime. Two were found and removed: Radix Select (replaced by a native `<select>`) and `react-remove-scroll`, used by Radix Dialog (aliased in `vite.config.ts` to `src/lib/remove-scroll-shim.tsx`, which locks scroll with a CSS class). Check new dependencies the same way: open the app under the CSP in a browser and watch the console for violations.
 - Prefer Tailwind classes over `style` props. Inline `style` props set through the DOM are allowed by CSP. The one use is the width of the replay progress bar, which is a computed percentage; it was checked in a browser under the real CSP with no violations.
