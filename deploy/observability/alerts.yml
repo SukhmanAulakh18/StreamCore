@@ -1,0 +1,50 @@
+# Alert rules (docs/deploy/observability.md). No Alertmanager is configured: alerts show in Prometheus and Grafana.
+# The runbooks named here are written in M9.2.
+groups:
+  - name: streamcore
+    rules:
+      - alert: ControlPlaneDown
+        expr: up{job="control-plane"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Prometheus cannot scrape the control plane."
+          runbook: docs/runbooks/control-plane-down.md#control-plane-down
+      - alert: HighServerErrorRate
+        expr: sum(rate(http_server_requests_seconds_count{job="control-plane",status=~"5.."}[5m])) / sum(rate(http_server_requests_seconds_count{job="control-plane"}[5m])) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 5% of requests fail with a 5xx status."
+          runbook: docs/runbooks/server-errors.md#high-5xx-rate
+      - alert: KafkaAdminErrorRate
+        expr: sum(rate(streamcore_kafka_admin_seconds_count{outcome!~"success|not_found"}[5m])) / sum(rate(streamcore_kafka_admin_seconds_count[5m])) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 10% of Kafka operations fail."
+          runbook: docs/runbooks/kafka-errors.md#kafka-admin-error-rate
+      - alert: AuditChainBroken
+        expr: increase(streamcore_audit_verify_total{result="broken"}[1h]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "An audit chain verification found a broken chain."
+          runbook: docs/runbooks/audit-chain.md#audit-chain-broken
+      - alert: ReplayJobFailures
+        expr: increase(streamcore_replay_jobs_total{state="failed"}[15m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "A replay job failed."
+          runbook: docs/runbooks/replay-failures.md#replay-job-failures
+      - alert: DiagnosticsModelFailures
+        expr: increase(streamcore_diagnostics_model_calls_total{status="FAILED"}[15m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "A diagnosis model call failed; reports still carry the rule findings."
+          runbook: docs/runbooks/diagnostics-model.md#diagnostics-model-failures

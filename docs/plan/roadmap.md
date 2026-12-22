@@ -81,6 +81,7 @@ Production images, OpenTelemetry, Prometheus and Grafana dashboards, backups, se
 
 - **Design:** [ADR-0024](../adr/0024-deploy-observe-harden.md).
 - **M9.1, observability and images:** Prometheus metrics on a separate management port with fixed labels, OpenTelemetry traces over OTLP when configured, structured JSON logs with trace ids, a Compose `observability` profile (Collector, Prometheus, Grafana) with provisioned dashboards and alerts, hardened images with an SBOM and a scan in CI.
+  - Status: implemented on 2026-12-22, see [observability](../deploy/observability.md).
 - **M9.2, production stack:** a one-host Compose stack behind Caddy (HTTPS, HSTS), file-based secrets, a production profile that refuses unsafe defaults, encrypted backups with a restore drill test, and runbooks.
 - **M9.3, Terraform:** one small environment (VM, firewall, backup bucket, budget alert), validated in CI and never applied from it.
 - **M9.4, API docs, CLI and SDK:** static API docs, personal access tokens, a Java CLI and its client library.

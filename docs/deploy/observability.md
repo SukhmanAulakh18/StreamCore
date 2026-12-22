@@ -1,0 +1,112 @@
+# Observability
+
+What the control plane exports, and how to run the local monitoring stack (ADR-0024, M9.1).
+
+## What is exported
+
+| Signal | Where | Notes |
+|---|---|---|
+| Metrics | `GET :9091/actuator/prometheus` | Prometheus text format. |
+| Health, info | `GET :9091/actuator/health`, `/actuator/info` | The application port keeps `/health/live` and `/health/ready`. |
+| Traces | OTLP/HTTP to `STREAMCORE_OTLP_ENDPOINT` | Off when the variable is unset. |
+| Logs | standard output | `STREAMCORE_LOG_FORMAT=json` for JSON with `traceId` and `spanId`. |
+
+Settings are listed in the [control-plane README](../control-plane/README.md#configuration).
+
+## Security: never expose port 9091
+
+The actuator endpoints have **no authentication**. Keep the port on a private network: never publish it to the internet or put it behind the public proxy. `docker-compose.yml` does not publish it. Outside a container it listens on the same address as the application (`127.0.0.1` by default). Prometheus (9090) has no authentication either, so the profile binds it, and Grafana, to loopback.
+
+## Metrics
+
+Besides the standard Spring Boot metrics (`http_server_requests_seconds`, `jvm_*`, `process_*`, connection pool and others):
+
+| Metric | Type | Tags |
+|---|---|---|
+| `streamcore_replay_jobs_total` | counter | `state`: planned, approved, running, succeeded, failed, cancelled, rejected, expired. Counts transitions; a resumed job does not count `running` again. |
+| `streamcore_lab_runs_total` | counter | `result`: passed, failed, error. Cancelled runs are not counted. |
+| `streamcore_diagnostics_reports_total` | counter | `status`: DONE, FAILED |
+| `streamcore_diagnostics_model_calls_total` | counter | `status`: OK, REFUSED, FAILED, SKIPPED. SKIPPED includes every report made with no model configured. |
+| `streamcore_kafka_admin_seconds` | histogram | `operation`: open, describe_cluster, list_topics, describe_topics, topic_configs, list_groups, describe_groups, committed_offsets, end_offsets, scan (record reads). `outcome`: success, timeout, authentication, authorization, not_found, error. The replay producer is not timed. |
+| `streamcore_audit_verify_total` | counter | `result`: ok, broken |
+
+Counters are per process and start at zero after a restart.
+
+### Label policy
+
+Tag values come from fixed sets only: never a topic name, group id, cluster name, email, workspace id or other text from a user or a cluster. HTTP metrics carry the route template (`/api/v1/workspaces/{ws}/...`), and an unknown request method is recorded as `OTHER`. New metrics must follow the same rule.
+
+## Traces
+
+Every HTTP request and scheduled task is a span. Sampling is `1.0` by default (`STREAMCORE_TRACE_SAMPLING`). Before export, spans keep only these attributes: `method`, `status`, `outcome`, `uri` (the route template), `exception` (class name), `error`, `code.function`, `code.namespace`. The request path, span events (exception messages and stack traces) and status descriptions are removed, so no payload, record key, header, credential or invite token leaves the process. There are no spans for Kafka or database calls yet.
+
+Logs carry the trace id whether or not spans are exported. A client's W3C `traceparent` header is honoured.
+
+## Logs
+
+JSON logs use Spring Boot structured logging (ECS, or Logstash with `STREAMCORE_LOG_FORMAT=logstash`). The secret masking filter applies to log messages in every format. It does not rewrite exception stack traces, so code must keep passing exception class names rather than messages that may hold secrets.
+
+## Running the profile
+
+```bash
+export GRAFANA_ADMIN_PASSWORD="$(openssl rand -base64 24)"   # or put it in the untracked .env file
+export STREAMCORE_OTLP_ENDPOINT=http://otel-collector:4318/v1/traces
+docker compose --profile observability up -d --build --wait
+```
+
+- Grafana: <http://localhost:3000>, user `admin`, the password above. The dashboard "StreamCore overview" is provisioned. There is no default password: the Grafana container exits with a message if it is unset.
+- Prometheus: <http://localhost:9090> (targets under Status, rules under Alerts).
+- Traces: `docker compose logs otel-collector`. The collector only prints a summary per batch (debug exporter).
+
+Stop with `docker compose --profile observability down` (`-v` also deletes the metrics data). Grafana keeps no volume: dashboards come from the files, and UI changes are lost when the container is recreated.
+
+Configuration lives in `deploy/observability/`. To check it:
+
+```bash
+d="$PWD/deploy/observability"
+docker run --rm -v "$d/prometheus.yml:/etc/prometheus/prometheus.yml:ro" -v "$d/alerts.yml:/etc/prometheus/alerts.yml:ro" \
+  --entrypoint promtool prom/prometheus:v3.17.0 check config /etc/prometheus/prometheus.yml
+docker run --rm -v "$d/otel-collector.yml:/c.yml:ro" otel/opentelemetry-collector:0.167.0 validate --config=/c.yml
+```
+
+## Alerts
+
+Defined in `deploy/observability/alerts.yml`. No Alertmanager is configured, so alerts appear in the Prometheus UI only and notify nobody. The runbooks they name are written in M9.2 and do not exist yet. The thresholds are starting points, not tuned from production data.
+
+| Alert | Fires when | Runbook (M9.2) |
+|---|---|---|
+| `ControlPlaneDown` | the scrape fails for 2 minutes | `docs/runbooks/control-plane-down.md#control-plane-down` |
+| `HighServerErrorRate` | more than 5% of requests are 5xx for 10 minutes | `docs/runbooks/server-errors.md#high-5xx-rate` |
+| `KafkaAdminErrorRate` | more than 10% of Kafka operations fail for 10 minutes (not_found excluded) | `docs/runbooks/kafka-errors.md#kafka-admin-error-rate` |
+| `AuditChainBroken` | a verification found a broken chain in the last hour | `docs/runbooks/audit-chain.md#audit-chain-broken` |
+| `ReplayJobFailures` | a replay job failed in the last 15 minutes | `docs/runbooks/replay-failures.md#replay-job-failures` |
+| `DiagnosticsModelFailures` | a model call failed in the last 15 minutes | `docs/runbooks/diagnostics-model.md#diagnostics-model-failures` |
+
+The audit chain is verified only when someone asks for it (`POST .../audit-events/verification`), so `AuditChainBroken` cannot fire on its own.
+
+## Adding a trace backend
+
+Add a Tempo or Jaeger service to the `observability` profile (pinned by digest) and point the collector at it in `otel-collector.yml`:
+
+```yaml
+exporters:
+  otlp:
+    endpoint: tempo:4317   # or jaeger:4317
+    tls:
+      insecure: true       # only on the private Compose network
+service:
+  pipelines:
+    traces:
+      exporters: [otlp]
+```
+
+Then add it as a Grafana data source under `deploy/observability/grafana/provisioning/datasources/`. This has not been run here.
+
+## Images: SBOM and scan
+
+The CI `images` job builds the control-plane image and uploads an artifact with:
+
+- a CycloneDX SBOM of the jar's runtime dependencies (`./gradlew :control-plane:cyclonedxDirectBom`); it does not list the base image's OS packages;
+- a Trivy report of HIGH and CRITICAL findings in the image (OS packages and jars).
+
+**Gate:** the job fails only on a CRITICAL finding that has a fix available (`--severity CRITICAL --ignore-unfixed --exit-code 1`). HIGH findings, and CRITICAL ones without a fix, are reported and do not fail the build; review the report when updating base images and dependencies. The demo producer image is not scanned: it is not part of a deployment.

@@ -1,3 +1,29 @@
+# Actuator (health, info, prometheus) on its own port, without session authentication: never expose it publicly
+# (docs/deploy/observability.md). It listens where the application listens unless overridden.
+management:
+  server:
+    port: ${STREAMCORE_MANAGEMENT_PORT:9091}
+    address: ${STREAMCORE_MANAGEMENT_ADDRESS:${SERVER_ADDRESS:127.0.0.1}}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+      discovery:
+        enabled: false
+  metrics:
+    distribution:
+      percentiles-histogram:
+        "[http.server.requests]": true
+        "[streamcore.kafka.admin]": true
+  observations:
+    enable:
+      # Security filter observations add spans and metrics with little value here.
+      "[spring.security]": false
+  tracing:
+    # Spans give log lines their trace id. They are exported only when STREAMCORE_OTLP_ENDPOINT is set.
+    sampling:
+      probability: ${STREAMCORE_TRACE_SAMPLING:1.0}
+
 server:
   # Loopback by default. Set SERVER_ADDRESS=0.0.0.0 only inside a container network, or behind TLS you control.
   address: ${SERVER_ADDRESS:127.0.0.1}

@@ -1,5 +1,6 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.replay;
 
+import io.github.sukhmanaulakh18.streamcore.controlplane.observability.StreamcoreMetrics;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.UserView;
 import io.github.sukhmanaulakh18.streamcore.controlplane.replay.ReplayDtos.Job;
 import io.github.sukhmanaulakh18.streamcore.controlplane.replay.ReplayDtos.Options;
@@ -49,9 +50,11 @@ public class ReplayRepository {
 
     private final JdbcClient jdbc;
     private final JsonMapper json;
+    private final StreamcoreMetrics metrics;
     private final RowMapper<Stored> mapper = this::map;
 
-    public ReplayRepository(JdbcClient jdbc, JsonMapper json) {
+    public ReplayRepository(JdbcClient jdbc, JsonMapper json, StreamcoreMetrics metrics) {
+        this.metrics = metrics;
         this.jdbc = jdbc;
         this.json = json;
     }
@@ -97,6 +100,7 @@ public class ReplayRepository {
                 .param("requestedBy", requestedBy)
                 .param("createdAt", Timestamp.from(job.createdAt())).param("expiresAt", Timestamp.from(job.expiresAt()))
                 .update();
+        metrics.replayJob(job.status());
     }
 
     public Optional<Stored> find(UUID workspaceId, UUID id) {
@@ -126,40 +130,40 @@ public class ReplayRepository {
     /** planned to approved; false when the job is no longer planned or has expired. */
     public boolean approve(UUID workspaceId, UUID id, UUID approvedBy, Instant now, boolean targetSandbox,
             String targetBootstrap) {
-        return jdbc.sql("""
+        return counted(jdbc.sql("""
                 update replay_jobs set status = 'approved', approved_by = :by, updated_at = :now,
                     approved_target_sandbox = :sandbox, approved_target_bootstrap = :bootstrap
                 where workspace_id = :ws and id = :id and status = 'planned' and expires_at > :now
                 """)
                 .param("by", approvedBy).param("now", Timestamp.from(now)).param("ws", workspaceId).param("id", id)
                 .param("sandbox", targetSandbox).param("bootstrap", targetBootstrap)
-                .update() > 0;
+                .update() > 0, "approved");
     }
 
     public boolean reject(UUID workspaceId, UUID id, Instant now) {
-        return jdbc.sql("""
+        return counted(jdbc.sql("""
                 update replay_jobs set status = 'rejected', updated_at = :now
                 where workspace_id = :ws and id = :id and status = 'planned' and expires_at > :now
                 """)
-                .param("now", Timestamp.from(now)).param("ws", workspaceId).param("id", id).update() > 0;
+                .param("now", Timestamp.from(now)).param("ws", workspaceId).param("id", id).update() > 0, "rejected");
     }
 
     /** planned and past its deadline to expired. */
     public boolean expire(UUID workspaceId, UUID id, Instant now) {
-        return jdbc.sql("""
+        return counted(jdbc.sql("""
                 update replay_jobs set status = 'expired', updated_at = :now
                 where workspace_id = :ws and id = :id and status = 'planned' and expires_at <= :now
                 """)
-                .param("now", Timestamp.from(now)).param("ws", workspaceId).param("id", id).update() > 0;
+                .param("now", Timestamp.from(now)).param("ws", workspaceId).param("id", id).update() > 0, "expired");
     }
 
     /** approved (not yet picked up) to cancelled. */
     public boolean cancelApproved(UUID workspaceId, UUID id, Instant now) {
-        return jdbc.sql("""
+        return counted(jdbc.sql("""
                 update replay_jobs set status = 'cancelled', updated_at = :now
                 where workspace_id = :ws and id = :id and status = 'approved'
                 """)
-                .param("now", Timestamp.from(now)).param("ws", workspaceId).param("id", id).update() > 0;
+                .param("now", Timestamp.from(now)).param("ws", workspaceId).param("id", id).update() > 0, "cancelled");
     }
 
     /** Asks the worker that runs the job to stop at its next record. */
@@ -169,6 +173,13 @@ public class ReplayRepository {
                 where workspace_id = :ws and id = :id and status = 'running'
                 """)
                 .param("now", Timestamp.from(now)).param("ws", workspaceId).param("id", id).update() > 0;
+    }
+
+    private boolean counted(boolean changed, String state) {
+        if (changed) {
+            metrics.replayJob(state);
+        }
+        return changed;
     }
 
     // ---- worker side ------------------------------------------------------------------------------------------
@@ -252,14 +263,14 @@ public class ReplayRepository {
     /** running to a final status, releasing the lease; false when this owner no longer holds the job. */
     public boolean finish(UUID workspaceId, UUID id, String owner, String status, long recordsDone, Long lastSourceOffset,
             String error) {
-        return jdbc.sql("""
+        return counted(jdbc.sql("""
                 update replay_jobs set status = :status, records_done = :done, last_source_offset = :last, error = :error,
                     lease_owner = null, lease_until = null, updated_at = now()
                 where workspace_id = :ws and id = :id and lease_owner = :owner and status = 'running'
                 """)
                 .param("status", status).param("done", recordsDone).param("last", lastSourceOffset, java.sql.Types.BIGINT)
                 .param("error", error, java.sql.Types.VARCHAR).param("ws", workspaceId).param("id", id)
-                .param("owner", owner).update() > 0;
+                .param("owner", owner).update() > 0, status);
     }
 
     /** The user an API key's actions are attributed to: whoever created the key. */

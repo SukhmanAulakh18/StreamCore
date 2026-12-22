@@ -1,5 +1,6 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.audit;
 
+import io.github.sukhmanaulakh18.streamcore.controlplane.observability.StreamcoreMetrics;
 import io.github.sukhmanaulakh18.streamcore.controlplane.db.WorkspaceTx;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -34,8 +35,10 @@ public class AuditLog {
     private final JdbcClient jdbc;
     private final JsonMapper mapper;
     private final Clock clock;
+    private final StreamcoreMetrics metrics;
 
-    public AuditLog(JdbcClient jdbc, JsonMapper mapper, Clock clock) {
+    public AuditLog(JdbcClient jdbc, JsonMapper mapper, Clock clock, StreamcoreMetrics metrics) {
+        this.metrics = metrics;
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.clock = clock;
@@ -129,6 +132,7 @@ public class AuditLog {
                 afterId = r.id();
             }
             if (rows.size() < BATCH) {
+                metrics.auditVerified(broken == null);
                 return new Verification(broken == null, checked, broken);
             }
         }

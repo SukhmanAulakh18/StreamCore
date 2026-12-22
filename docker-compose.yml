@@ -64,6 +64,14 @@ services:
       dockerfile: control-plane/Dockerfile
     init: true
     mem_limit: 768m
+    # Hardening (ADR-0024): no writes outside /tmp, no privilege gain, no capabilities.
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     environment:
       STREAMCORE_DB_URL: jdbc:postgresql://postgres:5432/streamcore
       STREAMCORE_DB_USER: streamcore_app
@@ -92,6 +100,12 @@ services:
       STREAMCORE_LAB_TOXIPROXY_URL: http://toxiproxy:8474
       STREAMCORE_LAB_TOXIPROXY_CLIENT_HOST: toxiproxy
       STREAMCORE_LAB_TOXIPROXY_UPSTREAM_HOST: app
+      # Observability (docs/deploy/observability.md). Logs are JSON here. Traces are exported only when an endpoint is
+      # set, e.g. STREAMCORE_OTLP_ENDPOINT=http://otel-collector:4318/v1/traces with the observability profile.
+      # The actuator (health, info, prometheus) is on port 9091 inside the network and is deliberately not published.
+      STREAMCORE_LOG_FORMAT: ${STREAMCORE_LOG_FORMAT:-json}
+      STREAMCORE_OTLP_ENDPOINT: ${STREAMCORE_OTLP_ENDPOINT:-}
+      STREAMCORE_TRACE_SAMPLING: ${STREAMCORE_TRACE_SAMPLING:-1.0}
     ports:
       # Loopback only. Put TLS in front of it (and keep STREAMCORE_AUTH_SECURE_COOKIE at its default, true) before exposing it.
       - "127.0.0.1:8080:8080"
@@ -108,6 +122,14 @@ services:
       dockerfile: demo-producer/Dockerfile
     init: true
     mem_limit: 256m
+    # Hardening (ADR-0024): no writes outside /tmp, no privilege gain, no capabilities.
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     environment:
       KAFKA_BOOTSTRAP: kafka:9092
     depends_on:
@@ -131,6 +153,50 @@ services:
       - "127.0.0.1:8474:8474"
       - "127.0.0.1:8666:8666"
 
+  # Observability stack (docs/deploy/observability.md), not started by default:
+  # GRAFANA_ADMIN_PASSWORD=... docker compose --profile observability up -d --build --wait
+  otel-collector:
+    image: otel/opentelemetry-collector:0.167.0@sha256:5aa3a4501ec3748a48ec7bc1558ce8803d8250f3f859cd8fbc789f3f771dac83
+    profiles: ["observability"]
+    mem_limit: 192m
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./deploy/observability/otel-collector.yml:/etc/otelcol/config.yaml:ro
+
+  prometheus:
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    profiles: ["observability"]
+    mem_limit: 512m
+    ports:
+      # Loopback only: Prometheus has no authentication.
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./deploy/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+
+  grafana:
+    image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+    profiles: ["observability"]
+    mem_limit: 512m
+    environment:
+      # No default on purpose. The check is in the entrypoint, not ${VAR:?}, which Compose would also enforce when the
+      # profile is off.
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - 'test -n "$$GF_SECURITY_ADMIN_PASSWORD" || { echo "Set GRAFANA_ADMIN_PASSWORD (docs/deploy/observability.md)." >&2; exit 1; }; exec /run.sh'
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./deploy/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/observability/grafana/dashboards:/var/lib/grafana-dashboards:ro
+
 volumes:
+  prometheus-data:
   kafka-data:
   postgres-data:

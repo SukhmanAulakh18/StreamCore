@@ -1,5 +1,6 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics;
 
+import io.github.sukhmanaulakh18.streamcore.controlplane.observability.StreamcoreMetrics;
 import io.github.sukhmanaulakh18.streamcore.controlplane.audit.AuditActor;
 import io.github.sukhmanaulakh18.streamcore.controlplane.audit.AuditLog;
 import io.github.sukhmanaulakh18.streamcore.controlplane.cluster.ClusterService;
@@ -59,6 +60,7 @@ public class DiagnosticsService {
     private final Thresholds thresholds;
     private final SnapshotCollector collector;
     private final DiagnosisModel model;
+    private final StreamcoreMetrics metrics;
     private final Semaphore permits = new Semaphore(MAX_RUNNING_PER_PROCESS);
     private final ExecutorService executor = Executors.newFixedThreadPool(MAX_RUNNING_PER_PROCESS, r -> {
         Thread t = new Thread(r, "diagnostics");
@@ -68,7 +70,9 @@ public class DiagnosticsService {
 
     public DiagnosticsService(SessionRunner runner, ClusterService clusters, TopicSettingsRepository settings,
             DiagnosticsRepository repository, WorkspaceTx tx, AuditLog audit, StreamcoreProperties properties,
-            Clock clock, DiagnosisModel model) {
+            Clock clock, DiagnosisModel model,
+            StreamcoreMetrics metrics) {
+        this.metrics = metrics;
         this.model = model;
         this.runner = runner;
         this.clusters = clusters;
@@ -183,9 +187,12 @@ public class DiagnosticsService {
     /** A model failure never fails the report: the rule findings are the result. */
     private DiagnosticReport.ModelSection runModel(DiagnosticSnapshot snapshot, List<Finding> findings) {
         try {
-            return DiagnosticReport.ModelSection.of(model.diagnose(snapshot, findings));
+            ModelResult result = model.diagnose(snapshot, findings);
+            metrics.modelCall(result.status());
+            return DiagnosticReport.ModelSection.of(result);
         } catch (RuntimeException e) {
             log.warn("Diagnosis model failed: {}", e.getClass().getName());
+            metrics.modelCall(ModelResult.Status.FAILED);
             String error = "model request failed (unexpected failure)";
             return new DiagnosticReport.ModelSection(false, error, ModelResult.Status.FAILED, null, null, null, null,
                     null, null, null, null, null, null, null, error);

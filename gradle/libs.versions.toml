@@ -13,6 +13,7 @@ jmh-plugin = "0.7.4"
 hdrhistogram = "2.2.2"
 ratis = "3.3.1"
 anthropic = "3.26.0"
+cyclonedx = "3.6.1"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
@@ -31,6 +32,12 @@ spring-boot-starter-jdbc = { module = "org.springframework.boot:spring-boot-star
 spring-boot-starter-flyway = { module = "org.springframework.boot:spring-boot-starter-flyway" }
 spring-boot-starter-validation = { module = "org.springframework.boot:spring-boot-starter-validation" }
 spring-boot-starter-actuator = { module = "org.springframework.boot:spring-boot-starter-actuator" }
+# Observability (ADR-0024, M9.1): versions managed by the Spring Boot BOM.
+spring-boot-micrometer-tracing-opentelemetry = { module = "org.springframework.boot:spring-boot-micrometer-tracing-opentelemetry" }
+spring-boot-opentelemetry = { module = "org.springframework.boot:spring-boot-opentelemetry" }
+micrometer-registry-prometheus = { module = "io.micrometer:micrometer-registry-prometheus" }
+micrometer-tracing-bridge-otel = { module = "io.micrometer:micrometer-tracing-bridge-otel" }
+opentelemetry-exporter-otlp = { module = "io.opentelemetry:opentelemetry-exporter-otlp" }
 spring-boot-starter-security = { module = "org.springframework.boot:spring-boot-starter-security" }
 spring-boot-starter-session-jdbc = { module = "org.springframework.boot:spring-boot-starter-session-jdbc" }
 spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
@@ -58,3 +65,5 @@ ratis-metrics-default = { module = "org.apache.ratis:ratis-metrics-default", ver
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
 jmh = { id = "me.champeau.jmh", version.ref = "jmh-plugin" }
+# SBOM of the control plane jar (ADR-0024), run by the CI images job.
+cyclonedx = { id = "org.cyclonedx.bom", version.ref = "cyclonedx" }

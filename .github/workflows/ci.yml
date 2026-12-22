@@ -56,6 +56,55 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: SBOM of the control plane (CycloneDX)
+        run: ./gradlew :control-plane:cyclonedxDirectBom --no-daemon
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the control plane image
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        with:
+          source: .
+          files: docker-compose.yml
+          targets: app
+          load: true
+          set: |
+            app.cache-from=type=gha,scope=app
+      # Trivy reads a saved archive, so the scanner never gets the Docker socket.
+      - name: Save the image
+        run: |
+          mkdir -p scan reports
+          docker save -o scan/control-plane.tar streamcore/control-plane:local
+      - name: Scan the image (report HIGH and CRITICAL)
+        run: |
+          docker run --rm -v "$PWD/scan:/scan:ro" -v "$PWD/reports:/reports" -v "$HOME/.cache/trivy:/root/.cache/trivy" \
+            "$TRIVY_IMAGE" image --input /scan/control-plane.tar --scanners vuln --severity HIGH,CRITICAL \
+            --format table --output /reports/trivy.txt
+          cat reports/trivy.txt
+      - name: Gate (CRITICAL with a fix available)
+        run: |
+          docker run --rm -v "$PWD/scan:/scan:ro" -v "$HOME/.cache/trivy:/root/.cache/trivy" \
+            "$TRIVY_IMAGE" image --input /scan/control-plane.tar --scanners vuln --severity CRITICAL \
+            --ignore-unfixed --exit-code 1
+      - name: Upload the SBOM and the scan report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: control-plane-sbom-and-scan
+          path: |
+            control-plane/build/reports/cyclonedx-direct
+            reports/trivy.txt
+    env:
+      TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
   e2e:
     needs: [build, console]
     runs-on: ubuntu-latest

@@ -1,5 +1,6 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics;
 
+import io.github.sukhmanaulakh18.streamcore.controlplane.observability.StreamcoreMetrics;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -21,8 +22,10 @@ public class DiagnosticsRepository {
 
     private final JdbcClient jdbc;
     private final JsonMapper json;
+    private final StreamcoreMetrics metrics;
 
-    public DiagnosticsRepository(JdbcClient jdbc, JsonMapper json) {
+    public DiagnosticsRepository(JdbcClient jdbc, JsonMapper json, StreamcoreMetrics metrics) {
+        this.metrics = metrics;
         this.jdbc = jdbc;
         this.json = json;
     }
@@ -35,10 +38,11 @@ public class DiagnosticsRepository {
 
     /** Closes reports that are still running although they started before {@code before}: their process is gone. */
     void failStale(UUID ws, Instant before, Instant now, String error) {
-        jdbc.sql("update diagnostic_reports set status = 'FAILED', finished_at = :now, error = :error"
+        int closed = jdbc.sql("update diagnostic_reports set status = 'FAILED', finished_at = :now, error = :error"
                         + " where workspace_id = :ws and status = 'RUNNING' and started_at < :before")
                 .param("ws", ws).param("before", Timestamp.from(before)).param("now", Timestamp.from(now))
                 .param("error", error).update();
+        metrics.diagnosticReports(DiagnosticReport.FAILED, closed);
     }
 
     long running(UUID ws) {
@@ -60,7 +64,7 @@ public class DiagnosticsRepository {
     /** False when the report is no longer running (or gone). */
     boolean finish(UUID ws, UUID id, String status, DiagnosticSnapshot snapshot, List<Finding> findings, String error,
             DiagnosticReport.ModelSection model, Instant now) {
-        return jdbc.sql("update diagnostic_reports set status = :status, finished_at = :now,"
+        boolean changed = jdbc.sql("update diagnostic_reports set status = :status, finished_at = :now,"
                         + " snapshot = cast(:snapshot as jsonb), findings = cast(:findings as jsonb), error = :error,"
                         + " model = coalesce(cast(:model as jsonb), model)"
                         + " where workspace_id = :ws and id = :id and status = 'RUNNING'")
@@ -70,6 +74,10 @@ public class DiagnosticsRepository {
                 .param("error", error)
                 .param("model", model == null ? null : json.writeValueAsString(model))
                 .update() == 1;
+        if (changed) {
+            metrics.diagnosticReports(status, 1);
+        }
+        return changed;
     }
 
     Optional<DiagnosticReport> find(UUID ws, UUID clusterId, UUID id) {

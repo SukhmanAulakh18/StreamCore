@@ -1,6 +1,7 @@
 plugins {
     java
     alias(libs.plugins.spring.boot)
+    alias(libs.plugins.cyclonedx)
 }
 
 java {
@@ -15,6 +16,13 @@ dependencies {
     // Flyway, Kafka, PostgreSQL and Testcontainers are pinned explicitly in libs.versions.toml.
     implementation(platform(libs.spring.boot.bom))
     implementation(libs.spring.boot.starter.webmvc)
+    // Observability (ADR-0024): actuator on the management port, Prometheus metrics, OTLP traces.
+    implementation(libs.spring.boot.starter.actuator)
+    implementation(libs.spring.boot.micrometer.tracing.opentelemetry)
+    implementation(libs.spring.boot.opentelemetry)
+    implementation(libs.micrometer.tracing.bridge.otel)
+    implementation(libs.opentelemetry.exporter.otlp)
+    runtimeOnly(libs.micrometer.registry.prometheus)
     implementation(libs.spring.boot.starter.jdbc)
     implementation(libs.spring.boot.starter.flyway)
     implementation(libs.spring.boot.starter.security)
@@ -45,6 +53,8 @@ tasks.withType<JavaCompile> {
 
 tasks.test {
     useJUnitPlatform()
+    // Every test context gets its own management port (the default 9091 would collide between cached contexts).
+    systemProperty("management.server.port", "0")
     systemProperty("openapi.path", rootProject.file("docs/api/openapi.yaml").absolutePath)
     systemProperty("roles.script", rootProject.file("deploy/postgres/init/01-roles.sh").absolutePath)
     systemProperty("project.root", rootProject.projectDir.absolutePath)
@@ -77,4 +87,9 @@ tasks.register<JavaExec>("diagnosticsModelEval") {
     mainClass = "io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.eval.ModelEval"
     workingDir = projectDir
     args(listOf("model", "effort").map { project.findProperty(it)?.toString() ?: "" })
+}
+
+// SBOM of what the jar ships (./gradlew :control-plane:cyclonedxDirectBom, run by the CI images job).
+tasks.cyclonedxDirectBom {
+    includeConfigs.set(listOf("runtimeClasspath"))
 }

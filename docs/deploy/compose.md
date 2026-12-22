@@ -24,7 +24,7 @@ docker compose down -v
 |---|---|---|---|
 | `kafka` | `apache/kafka:4.4.0` (pinned by digest) | Single-node KRaft broker (broker and controller in one process). Topic auto-creation is off. | 1 GB |
 | `postgres` | `postgres:17-alpine` (pinned by digest) | Control-plane metadata. On the first start of an empty volume `deploy/postgres/init/01-roles.sh` creates two roles; Flyway then migrates as `streamcore_owner` and the app runs as `streamcore_app` (ADR-0018). | 256 MB |
-| `app` | built from `control-plane/Dockerfile` | Control plane API plus the bundled console. Runs as uid 10001. | 768 MB |
+| `app` | built from `control-plane/Dockerfile` | Control plane API plus the bundled console. Runs as uid 10001, read-only root filesystem. | 768 MB |
 | `demo-producer` | built from `demo-producer/Dockerfile` | Creates the three topics, writes about 20 records/s and runs three consumer groups. Restarts unless stopped. See [demo-producer/README.md](../../demo-producer/README.md). | 256 MB |
 
 The limits are `mem_limit` values, which plain `docker compose` honours. They are modest starting points, not tuned numbers.
@@ -36,7 +36,15 @@ The limits are `mem_limit` values, which plain `docker compose` honours. They ar
 | `127.0.0.1:8080` | `app:8080` | Console and API |
 | `127.0.0.1:9094` | `kafka:9094` | Kafka for tools on your machine (`localhost:9094`) |
 
-PostgreSQL is not published. Containers reach Kafka at `kafka:9092`.
+PostgreSQL is not published. Containers reach Kafka at `kafka:9092`. The control plane's management port (`app:9091`, unauthenticated) is reachable inside the Compose network only and is deliberately not published.
+
+## Hardening
+
+`app` and `demo-producer` run as uid 10001 with `read_only: true` (only `/tmp` is writable, a tmpfs that counts against the memory limit), `no-new-privileges` and all capabilities dropped. These settings do not make the stack production-ready: passwords and the keyring are still local examples.
+
+## Logs and observability
+
+The `app` service logs JSON (`STREAMCORE_LOG_FORMAT=json`); set it to `text` for readable lines. Metrics, traces and the optional `observability` profile (Collector, Prometheus, Grafana) are described in [observability.md](observability.md).
 
 ### The loopback rule
 

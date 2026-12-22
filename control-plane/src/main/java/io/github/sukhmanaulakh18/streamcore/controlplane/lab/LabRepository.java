@@ -1,5 +1,6 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.lab;
 
+import io.github.sukhmanaulakh18.streamcore.controlplane.observability.StreamcoreMetrics;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.UserView;
 import io.github.sukhmanaulakh18.streamcore.controlplane.lab.LabDtos.Create;
 import io.github.sukhmanaulakh18.streamcore.controlplane.lab.LabDtos.Run;
@@ -42,7 +43,10 @@ public class LabRepository {
     private final JsonMapper json;
     private final RowMapper<Stored> mapper = this::map;
 
-    public LabRepository(JdbcClient jdbc, JsonMapper json) {
+    private final StreamcoreMetrics metrics;
+
+    public LabRepository(JdbcClient jdbc, JsonMapper json, StreamcoreMetrics metrics) {
+        this.metrics = metrics;
         this.jdbc = jdbc;
         this.json = json;
     }
@@ -105,13 +109,17 @@ public class LabRepository {
 
     /** running to a final status; false when the run was no longer running. */
     public boolean finish(UUID workspaceId, UUID id, String status, String reportJson, String error, Instant at) {
-        return jdbc.sql("""
+        boolean changed = jdbc.sql("""
                 update lab_runs set status = :status, report = cast(:report as jsonb), error = :error, finished_at = :at
                 where workspace_id = :ws and id = :id and status = 'running'
                 """)
                 .param("status", status).param("report", reportJson, java.sql.Types.VARCHAR)
                 .param("error", error, java.sql.Types.VARCHAR).param("at", Timestamp.from(at))
                 .param("ws", workspaceId).param("id", id).update() == 1;
+        if (changed) {
+            metrics.labRun(status);
+        }
+        return changed;
     }
 
     /** Records that {@code owner} is alive; returns whether cancel was requested, empty if it no longer owns a running run. */

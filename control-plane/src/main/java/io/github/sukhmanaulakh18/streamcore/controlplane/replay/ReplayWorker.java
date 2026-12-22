@@ -1,5 +1,6 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.replay;
 
+import io.github.sukhmanaulakh18.streamcore.controlplane.observability.StreamcoreMetrics;
 import io.github.sukhmanaulakh18.streamcore.controlplane.audit.AuditActor;
 import io.github.sukhmanaulakh18.streamcore.controlplane.audit.AuditLog;
 import io.github.sukhmanaulakh18.streamcore.controlplane.cluster.ClusterService;
@@ -61,9 +62,12 @@ public class ReplayWorker implements SmartLifecycle {
     private ScheduledExecutorService heartbeats;
     private ExecutorService pool;
 
+    private final StreamcoreMetrics metrics;
+
     public ReplayWorker(ReplayRepository repository, ReplayService service, WorkspaceTx tx, AuditLog audit,
             StreamcoreProperties properties, ClusterService clusters, KafkaGateway gateway, EventMapper mapper,
-            Clock clock) {
+            Clock clock, StreamcoreMetrics metrics) {
+        this.metrics = metrics;
         this.repository = repository;
         this.service = service;
         this.tx = tx;
@@ -212,6 +216,9 @@ public class ReplayWorker implements SmartLifecycle {
             boolean resumed = Status.RUNNING.equals(locked.get().job().status());
             repository.claim(ws, c.id(), owner, leaseSeconds);
             Stored claimed = repository.find(ws, c.id()).orElseThrow();
+            if (!resumed) {
+                metrics.replayJob(Status.RUNNING);
+            }
             audit.append(ws, AuditActor.system("replay-worker"), resumed ? "replay.resumed" : "replay.started",
                     c.id().toString(), ReplayService.details(claimed.job()));
             return Optional.of(claimed);

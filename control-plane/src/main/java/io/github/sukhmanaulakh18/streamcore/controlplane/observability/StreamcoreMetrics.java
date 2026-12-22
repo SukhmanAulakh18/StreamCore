@@ -1,0 +1,106 @@
+package io.github.sukhmanaulakh18.streamcore.controlplane.observability;
+
+import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticReport;
+import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.ModelResult;
+import io.github.sukhmanaulakh18.streamcore.controlplane.replay.ReplayDtos;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import java.util.List;
+import java.util.Locale;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+/**
+ * The domain metrics (ADR-0024). Every tag value comes from a fixed set in this class: never a topic name, group id,
+ * cluster name, email, workspace id or other free text. A value outside its set is dropped, not recorded. Counters are
+ * registered at zero at startup, so an alert can see the first increase.
+ */
+@Component
+public class StreamcoreMetrics {
+
+    public static final String REPLAY_JOBS = "streamcore.replay.jobs";
+    public static final String LAB_RUNS = "streamcore.lab.runs";
+    public static final String DIAGNOSTICS_REPORTS = "streamcore.diagnostics.reports";
+    public static final String MODEL_CALLS = "streamcore.diagnostics.model.calls";
+    public static final String KAFKA_ADMIN = "streamcore.kafka.admin";
+    public static final String AUDIT_VERIFY = "streamcore.audit.verify";
+
+    private static final List<String> LAB_RESULTS = List.of("passed", "failed", "error");
+    private static final List<String> REPORT_STATUSES = List.of(DiagnosticReport.DONE, DiagnosticReport.FAILED);
+
+    /** The Kafka operations that are timed. */
+    public enum Operation {
+        OPEN, DESCRIBE_CLUSTER, LIST_TOPICS, DESCRIBE_TOPICS, TOPIC_CONFIGS, LIST_GROUPS, DESCRIBE_GROUPS,
+        COMMITTED_OFFSETS, END_OFFSETS, SCAN
+    }
+
+    /** How a Kafka operation ended. */
+    public enum Outcome { SUCCESS, TIMEOUT, AUTHENTICATION, AUTHORIZATION, NOT_FOUND, ERROR }
+
+    private final MeterRegistry registry;
+
+    public StreamcoreMetrics(MeterRegistry registry) {
+        this.registry = registry;
+        ReplayDtos.Status.ALL.forEach(v -> counter(REPLAY_JOBS, "state", v));
+        LAB_RESULTS.forEach(v -> counter(LAB_RUNS, "result", v));
+        REPORT_STATUSES.forEach(v -> counter(DIAGNOSTICS_REPORTS, "status", v));
+        for (ModelResult.Status s : ModelResult.Status.values()) {
+            counter(MODEL_CALLS, "status", s.name());
+        }
+        counter(AUDIT_VERIFY, "result", "ok");
+        counter(AUDIT_VERIFY, "result", "broken");
+    }
+
+    /** A replay job entered {@code state}. Counted when the surrounding transaction commits. */
+    public void replayJob(String state) {
+        count(ReplayDtos.Status.ALL, REPLAY_JOBS, "state", state, 1);
+    }
+
+    /** A lab run ended. Cancelled runs have no result and are not counted. */
+    public void labRun(String result) {
+        count(LAB_RESULTS, LAB_RUNS, "result", result, 1);
+    }
+
+    public void diagnosticReports(String status, int amount) {
+        count(REPORT_STATUSES, DIAGNOSTICS_REPORTS, "status", status, amount);
+    }
+
+    public void modelCall(ModelResult.Status status) {
+        counter(MODEL_CALLS, "status", status.name()).increment();
+    }
+
+    public void auditVerified(boolean ok) {
+        counter(AUDIT_VERIFY, "result", ok ? "ok" : "broken").increment();
+    }
+
+    public void kafkaAdmin(Operation operation, Outcome outcome, long nanos) {
+        Timer.builder(KAFKA_ADMIN)
+                .tag("operation", operation.name().toLowerCase(Locale.ROOT))
+                .tag("outcome", outcome.name().toLowerCase(Locale.ROOT))
+                .register(registry)
+                .record(nanos, java.util.concurrent.TimeUnit.NANOSECONDS);
+    }
+
+    private Counter counter(String name, String tag, String value) {
+        return registry.counter(name, tag, value);
+    }
+
+    private void count(List<String> allowed, String name, String tag, String value, int amount) {
+        if (amount <= 0 || !allowed.contains(value)) {
+            return;
+        }
+        Counter counter = counter(name, tag, value);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    counter.increment(amount);
+                }
+            });
+        } else {
+            counter.increment(amount);
+        }
+    }
+}

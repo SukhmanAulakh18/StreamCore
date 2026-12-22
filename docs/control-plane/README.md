@@ -103,6 +103,11 @@ Spring Boot's usual relaxed binding applies: `streamcore.events.preview-bytes` c
 | --- | --- | --- |
 | `server.address` / `SERVER_ADDRESS` | `127.0.0.1` | Listen address. Loopback only by default. |
 | `server.port` / `SERVER_PORT` | `8080` | Listen port. |
+| `management.server.port` / `STREAMCORE_MANAGEMENT_PORT` | `9091` | Actuator port (`/actuator/health`, `/actuator/info`, `/actuator/prometheus`), without authentication. Must differ from `server.port`. Never expose it publicly. See [observability](../deploy/observability.md). |
+| `management.server.address` / `STREAMCORE_MANAGEMENT_ADDRESS` | `SERVER_ADDRESS` | Actuator listen address. |
+| `STREAMCORE_OTLP_ENDPOINT` | unset | Full OTLP/HTTP traces URL, for example `http://otel-collector:4318/v1/traces`. Spans are exported only when set. |
+| `management.tracing.sampling.probability` / `STREAMCORE_TRACE_SAMPLING` | `1.0` | Share of requests that are sampled (0.0 to 1.0). |
+| `STREAMCORE_LOG_FORMAT` | unset (text) | `json` or `ecs` for Elastic Common Schema JSON, `logstash` for Logstash JSON, `text` for the readable default. Trace and span ids are included in all of them. The committed `docker-compose.yml` sets `json`. |
 | `spring.datasource.url` / `STREAMCORE_DB_URL` | `jdbc:postgresql://localhost:5432/streamcore` | PostgreSQL JDBC URL. |
 | `spring.datasource.username` / `STREAMCORE_DB_USER` | `streamcore_app` | Runtime database role (development default). Also the role Flyway grants table rights to. |
 | `spring.datasource.password` / `STREAMCORE_DB_PASSWORD` | `streamcore_app` | Runtime role password (development default). |
