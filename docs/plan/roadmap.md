@@ -76,8 +76,15 @@ Structured telemetry interface → deterministic rules (shipped in v0.1) → opt
   - Status: cases and rules gate done; model scored only when run with a key. See [evaluation](../diagnostics/evaluation.md).
 - **Status:** done on 2026-12-22 (ADR-0023). Rule-based reports with cited evidence in the API and the console; an optional model, off by default, that reads only the stored snapshot and whose answer is labelled unverified; and 31 synthetic incidents that score the rules in every build. The evaluation found one false positive in `consumer-lag-growing`, fixed by scaling it with throughput. Rules on case set v1: main cause right in 0.774 of cases, cause recall 0.880, cause precision 1.000, no false alarms on the 6 healthy cases. Not done, and listed in the evaluation docs: model scores (the model evaluation has not been run with an API key), incidents captured from real lab runs, and ranking causes in mixed incidents (the main cause is wrong in 4 of 5).
 
-## Phase 9: Deploy, observe, harden ⬜
+## Phase 9: Deploy, observe, harden 🟡
 Production images, OpenTelemetry, Prometheus and Grafana dashboards, backups, secrets, HTTPS, Terraform for one small environment with budget alerts, runbooks, SDK and CLI, API docs, a security test pass, published benchmark results.
+
+- **Design:** [ADR-0024](../adr/0024-deploy-observe-harden.md).
+- **M9.1, observability and images:** Prometheus metrics on a separate management port with fixed labels, OpenTelemetry traces over OTLP when configured, structured JSON logs with trace ids, a Compose `observability` profile (Collector, Prometheus, Grafana) with provisioned dashboards and alerts, hardened images with an SBOM and a scan in CI.
+- **M9.2, production stack:** a one-host Compose stack behind Caddy (HTTPS, HSTS), file-based secrets, a production profile that refuses unsafe defaults, encrypted backups with a restore drill test, and runbooks.
+- **M9.3, Terraform:** one small environment (VM, firewall, backup bucket, budget alert), validated in CI and never applied from it.
+- **M9.4, API docs, CLI and SDK:** static API docs, personal access tokens, a Java CLI and its client library.
+- **M9.5, security and benchmarks:** an OWASP ZAP baseline and API scan in CI, a threat-model review with a test for each control, and one page of published benchmark results.
 
 ## Phase 10: Public release and iteration ⬜
 External testers (goal: 5, then 50), feedback loop, documented known limitations.
