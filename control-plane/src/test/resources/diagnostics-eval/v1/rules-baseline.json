@@ -1,10 +1,10 @@
 {
  "cases": 31,
- "top1": 0.7419354838709677,
+ "top1": 0.7741935483870968,
  "causeRecall": 0.88,
- "causePrecision": 0.9565217391304348,
+ "causePrecision": 1.0,
  "evidenceRecall": 0.88,
- "evidencePrecision": 0.8586956521739131,
- "healthyFalsePositiveRate": 0.16666666666666666,
+ "evidencePrecision": 0.8977272727272727,
+ "healthyFalsePositiveRate": 0.0,
  "forbiddenViolations": 0
 }

@@ -83,7 +83,7 @@ class RulesTest {
 
     @Test
     void thresholdsRejectAZeroSkewMinGrowth() {
-        assertThatThrownBy(() -> new Thresholds(1000, 3.0, 100, 1000, 0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Thresholds(1000, 3.0, 100, 1000, 0, 0.05)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -100,7 +100,9 @@ class RulesTest {
     void lagGrowingNeedsBothGrowthAndSize() {
         assertThat(run(Rules.CONSUMER_LAG_GROWING, groups(group("g", "STABLE", 1, offsets(0, 0, 0, 900, 1000, "m")))))
                 .singleElement().satisfies(f -> assertThat(f.evidence()).extracting(Evidence::metric, Evidence::value)
-                        .containsExactly(org.assertj.core.groups.Tuple.tuple("total-lag-first", "900"),
+                        .containsExactlyInAnyOrder(
+                                org.assertj.core.groups.Tuple.tuple("lag-growth-share-of-produced", "1.00 (100 of 100 produced)"),
+                                org.assertj.core.groups.Tuple.tuple("total-lag-first", "900"),
                                 org.assertj.core.groups.Tuple.tuple("total-lag-growth", "100"),
                                 org.assertj.core.groups.Tuple.tuple("total-lag-second", "1000")));
         // growth 99; lag 999; large but shrinking
@@ -109,6 +111,17 @@ class RulesTest {
                 group("g", "STABLE", 1, offsets(0, 0, 4000, 9000, 9000, "m")))) {
             assertThat(run(Rules.CONSUMER_LAG_GROWING, groups(g))).isEmpty();
         }
+    }
+
+    @Test
+    void aSmallLagRiseOnABusyTopicIsNotLagGrowth() {
+        // Regression (eval case healthy-busy-balanced): lag rose 2520 -> 2730 while 54,200 messages arrived. The group
+        // kept up with over 99% of the traffic, so it is not falling behind.
+        GroupPart busy = group("g", "STABLE", 1, offsets(0, 10_000, 64_000, 12_520, 66_730, "m"));
+        assertThat(run(Rules.CONSUMER_LAG_GROWING, groups(busy))).isEmpty();
+        // The same rise with little traffic is lag growth.
+        GroupPart quiet = group("g", "STABLE", 1, offsets(0, 10_000, 10_000, 12_520, 12_730, "m"));
+        assertThat(run(Rules.CONSUMER_LAG_GROWING, groups(quiet))).singleElement();
     }
 
     @Test
@@ -202,6 +215,6 @@ class RulesTest {
 
     @Test
     void thresholdsAreValidated() {
-        assertThatThrownBy(() -> new Thresholds(1, 1.0, 1, 1, 1)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Thresholds(1, 1.0, 1, 1, 1, 0.05)).isInstanceOf(IllegalArgumentException.class);
     }
 }

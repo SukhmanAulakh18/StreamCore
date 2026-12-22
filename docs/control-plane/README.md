@@ -141,7 +141,7 @@ Spring Boot's usual relaxed binding applies: `streamcore.events.preview-bytes` c
 | `streamcore.stream.keep-alive-seconds` | `15` | Interval of SSE keep-alive comments. |
 | `streamcore.diagnostics.window` | `15s` | Time between the two samples of a diagnostic report; above 0, at most 30s ([diagnostics](../diagnostics/README.md)). |
 | `streamcore.diagnostics.max-topics` / `.max-groups` | `500` / `200` | Most topics and consumer groups read into a snapshot. |
-| `streamcore.diagnostics.thresholds.skew-min-messages` / `.skew-ratio` / `.lag-growth-min` / `.lag-min` / `.skew-min-growth` | `1000` / `3.0` / `100` / `1000` / `100` | Rule thresholds. |
+| `streamcore.diagnostics.thresholds.skew-min-messages` / `.skew-ratio` / `.lag-growth-min` / `.lag-min` / `.skew-min-growth` / `.lag-growth-share-min` | `1000` / `3.0` / `100` / `1000` / `100` / `0.05` | Rule thresholds. |
 | `streamcore.diagnostics.model.provider` | `none` | `none` or `anthropic`; `anthropic` needs the environment variable `ANTHROPIC_API_KEY` ([optional model](../diagnostics/README.md#optional-model)). |
 | `streamcore.diagnostics.model.model` / `.effort` | `claude-opus-5-6` / `medium` | Model id and effort. |
 | `streamcore.diagnostics.model.max-turns` / `.max-tokens` | `8` (at most 16) / `16000` | Most requests per report; output limit per request. |

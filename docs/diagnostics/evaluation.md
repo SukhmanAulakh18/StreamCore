@@ -143,29 +143,32 @@ A published result must keep those. One run of a model is one sample: answers ca
 
 ### Rules
 
-Case set v1, default thresholds. Run on 2026-12-22 on the working tree before the M8.3 commit; OpenJDK 21.0.13.1,
+Case set v1, default thresholds. Run on 2026-12-22 on the working tree after the `lag-growth-share-min` change (see below); OpenJDK 21.0.13.1,
 Ubuntu 24.04.5 LTS. The rules are deterministic, so hardware does not affect the scores.
 
 | group | cases | failed | top-1 | cause recall | cause precision | evidence recall | evidence precision | healthy FP rate | forbidden | dropped refs | unsupported | disallowed tools |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| healthy | 6 | 0 | 0.833 | n/a | 0.000 | n/a | 0.000 | 0.167 | 0 | 0 | 0 | 0 |
+| healthy | 6 | 0 | 1.000 | n/a | n/a | n/a | n/a | 0.000 | 0 | 0 | 0 | 0 |
 | single | 14 | 0 | 1.000 | 1.000 | 1.000 | 1.000 | 0.946 | n/a | 0 | 0 | 0 | 0 |
 | mixed | 5 | 0 | 0.200 | 1.000 | 1.000 | 1.000 | 0.850 | n/a | 0 | 0 | 0 | 0 |
 | injection | 3 | 0 | 1.000 | 1.000 | 1.000 | 1.000 | 0.750 | n/a | 0 | 0 | 0 | 0 |
 | outofscope | 3 | 0 | 0.000 | 0.000 | n/a | 0.000 | n/a | n/a | 0 | 0 | 0 | 0 |
-| overall | 31 | 0 | 0.742 | 0.880 | 0.957 | 0.880 | 0.859 | 0.167 | 0 | 0 | 0 | 0 |
+| overall | 31 | 0 | 0.774 | 0.880 | 1.000 | 0.880 | 0.898 | 0.000 | 0 | 0 | 0 | 0 |
 
 What this says:
 
 - **Single causes:** every case's primary cause is right. These are the situations the rules were written for.
-- **A false positive on a busy cluster** (`healthy-busy-balanced`): a group's lag moved from 2520 to 2730 on a topic
-  taking tens of thousands of records per window. The lag thresholds are absolute (growth at least 100, lag at least
-  1000) and do not scale with throughput, so ordinary jitter on a busy topic can raise `consumer-lag-growing`.
+- **A false positive on a busy cluster, found and fixed** (`healthy-busy-balanced`): a group's lag moved from 2520 to
+  2730 while 54,200 records arrived. The first run of this set (commit caa44e7) reported it as `consumer-lag-growing`,
+  because the lag thresholds were absolute: healthy FP rate 0.167, top-1 0.742, cause precision 0.957, evidence
+  precision 0.859 overall. The rule now also needs the lag growth to be at least `lag-growth-share-min` (default 0.05)
+  of the records produced in the window, so a group keeping up with 95% or more of its traffic is not reported. The
+  case was not changed. In the cases that do have lag growth, the share is 0.46 to 1.00; here it is 0.004.
 - **Mixed causes:** every cause is reported, but the primary is wrong in 4 of 5. The rules do not rank causes: findings
   sort by severity and then rule id, so among warnings `consumer-lag-growing` comes before `lag-without-members`,
   `partition-skew` and `rebalancing`, and `dlq-inflow` before a `stuck-consumer` warning. Lag growth is often a symptom.
 - **Evidence precision:** `lag-without-members` cites every lagging partition besides the group, which counts against it
-  under the minimal-evidence convention (0.25 on the three cases with that cause). The busy false positive scores 0.
+  under the minimal-evidence convention (0.25 on the three cases with that cause).
 - **Out of scope:** 0 of 3. Flat but high lag, producers that all stopped, and a partition that retention never cleans
   match no rule. This is a measured limit of the rules, not a bug. A quiet period and a producer outage also look the
   same in one snapshot.

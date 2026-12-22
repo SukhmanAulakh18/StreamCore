@@ -188,20 +188,26 @@ public final class Rules {
             // Only partitions known in both samples, so that the two totals are comparable.
             long first = 0;
             long second = 0;
+            long produced = 0;
             for (GroupPartition p : g.partitions()) {
                 if (hasLag2(p) && p.committed1() != null && p.endOffset1() != null) {
                     first += lag(p.endOffset1(), p.committed1());
                     second += lag(p.endOffset2(), p.committed2());
+                    produced += Math.max(0, p.endOffset2() - p.endOffset1());
                 }
             }
             long grown = second - first;
-            if (grown > 0 && grown >= t.lagGrowthMin() && second >= t.lagMin()) {
+            // Relative to traffic: on a busy topic a small rise in lag is noise, not a group falling behind.
+            double share = produced > 0 ? (double) grown / produced : 0;
+            if (grown > 0 && grown >= t.lagGrowthMin() && second >= t.lagMin() && share >= t.lagGrowthShareMin()) {
                 out.add(finding("consumer-lag-growing", Severity.WARNING,
                         "Lag of group " + g.id() + " is growing",
                         "The group is falling behind: its total lag rose between the two samples.",
                         List.of(group(g.id(), "total-lag-first", Long.toString(first), null),
                                 group(g.id(), "total-lag-second", Long.toString(second), ">= " + t.lagMin()),
-                                group(g.id(), "total-lag-growth", Long.toString(grown), ">= " + t.lagGrowthMin())),
+                                group(g.id(), "total-lag-growth", Long.toString(grown), ">= " + t.lagGrowthMin()),
+                                group(g.id(), "lag-growth-share-of-produced", decimal(share) + " (" + grown + " of "
+                                        + produced + " produced)", ">= " + t.lagGrowthShareMin())),
                         "Compare the rate of incoming messages with the processing rate of the consumers.",
                         "Check whether more consumers (up to one per partition) are needed."));
             }
