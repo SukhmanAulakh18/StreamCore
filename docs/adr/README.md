@@ -26,3 +26,4 @@ One file per decision, never edited after it is accepted (supersede it with a ne
 | [0020](0020-reliability-lab.md) | The reliability lab checks invariants from recorded effects against a sandbox | Accepted |
 | [0021](0021-benchmarks-and-profiling.md) | Benchmarks with JMH and an open-loop load generator; optimise only what a profile shows | Accepted |
 | [0022](0022-experimental-replication.md) | Experimental replication: Ratis controller, pull-based followers, leader epochs and a high watermark | Accepted |
+| [0023](0023-diagnostics.md) | Diagnostics: a telemetry snapshot, deterministic rules, an optional model and a scored evaluation set | Accepted |

@@ -66,8 +66,13 @@ JMH suites (FileChannel vs mmap, batch sizes, buffer reuse, index vs scan); an e
 Leader and followers, leader epochs, high watermark, fencing stale leaders, divergent-log truncation; Ratis for election. Fault tests: partitions, kills, slow disks. A document lists the faults tolerated and the faults not tolerated.
 - **Status:** done on 2026-12-21 (ADR-0022). A Ratis controller, pull-based replication with leader epochs, a high watermark and truncation of divergent logs, and a seeded fault test (`FaultTest`: kills including leader and controller, Raft partitions, fetch stalls, slow disks, with a history checker) that runs 5 seeds in the normal build and any number in `./gradlew :engine:faultSoak`. The final runs (320 seeds, 1565 faults, 113,404 acknowledged `acks=all` records) found no violation; the tolerated and not tolerated faults, the results and the environment are in `docs/engine/faults.md`. Not done, and listed there: real process crashes with lost page cache, network faults on the data ports, clock faults, retention with lagging followers, replicated consumer offsets, idempotent producers, and one unexplained non-convergence of a restarted follower in an earlier run (seed 1020, not reproduced). Experimental: not production-ready and not Kafka-compatible.
 
-## Phase 8: Diagnostics ⬜
+## Phase 8: Diagnostics 🟡
 Structured telemetry interface → deterministic rules (shipped in v0.1) → optional LLM behind an interface with read-only allowlisted tools → evaluation set of seeded incidents with known causes, scored for diagnosis accuracy and evidence citation.
+
+- **Design:** [ADR-0023](../adr/0023-diagnostics.md).
+- **M8.1, telemetry and rules:** a two-sample `DiagnosticSnapshot` (no payloads, no credentials), pure deterministic rules with cited evidence, stored reports (Flyway V8, row-level security, audit), the REST API and a console Diagnostics page.
+- **M8.2, optional model:** the `DiagnosisModel` interface, `none` by default; an Anthropic Messages implementation enabled only by configuration; tools that read only the stored snapshot; untrusted names fenced; evidence references validated; output labelled as unverified.
+- **M8.3, evaluation set:** seeded incident fixtures (healthy, single cause, mixed causes, prompt injection) with known causes and required evidence; accuracy and citation scores; a CI gate for the rules; model scores published only from real runs, with their settings.
 
 ## Phase 9: Deploy, observe, harden ⬜
 Production images, OpenTelemetry, Prometheus and Grafana dashboards, backups, secrets, HTTPS, Terraform for one small environment with budget alerts, runbooks, SDK and CLI, API docs, a security test pass, published benchmark results.
