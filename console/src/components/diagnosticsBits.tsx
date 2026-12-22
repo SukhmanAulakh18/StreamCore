@@ -1,4 +1,5 @@
-import type { DiagnosticCounts, DiagnosticSeverity, DiagnosticStatus } from "@/api/types";
+import { Link } from "react-router";
+import type { DiagnosticCounts, DiagnosticEvidenceRef, DiagnosticSeverity, DiagnosticStatus } from "@/api/types";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 
 export const DIAGNOSTIC_POLL_MS = 1500;
@@ -36,6 +37,28 @@ export function SeverityCounts({ counts }: { counts: DiagnosticCounts }) {
           <span className="num">{counts[s.count]}</span> {s.label.toLowerCase()}
         </Badge>
       ))}
+    </span>
+  );
+}
+
+const linkClass = "font-medium text-accent underline-offset-4 hover:underline";
+
+/** What an evidence reference points at. Names are untrusted: they are only ever text and encoded path segments. */
+export function Reference({ e, base }: { e: Omit<DiagnosticEvidenceRef, "kind">; base: string }) {
+  return (
+    <span className="font-mono text-xs break-all">
+      {e.group !== null ? (
+        <Link to={`${base}/groups/${encodeURIComponent(e.group)}`} className={linkClass}>
+          {e.group}
+        </Link>
+      ) : null}
+      {e.group !== null && e.topic !== null ? " · " : null}
+      {e.topic !== null ? (
+        <Link to={`${base}/topics/${encodeURIComponent(e.topic)}`} className={linkClass}>
+          {e.topic}
+        </Link>
+      ) : null}
+      {e.partition !== null ? <span className="text-muted"> partition {e.partition}</span> : null}
     </span>
   );
 }

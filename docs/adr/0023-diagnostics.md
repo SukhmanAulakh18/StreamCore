@@ -74,11 +74,11 @@ Option 3. Option 1 breaks T-12: a model with live tools can be steered by a topi
 - `DiagnosisModel` is an interface. The default is `none`: no network call is made, and the report says that no model was used.
 - An implementation for the Anthropic Messages API is enabled only by configuration. The API key comes from an environment variable. It is never logged, stored or put in a report.
 - The model input is:
-  - the snapshot as structured JSON;
-  - the rule findings;
+  - a summary of the snapshot as structured JSON (counts, window, whether it was capped);
+  - the rule findings with their evidence;
   - fixed instructions.
 
-  Every name from the cluster is fenced and labelled as untrusted data.
+  The model reads the rest of the snapshot through its tools. All cluster data is JSON inside a fence labelled as untrusted, with `<` and `>` escaped so no name can close the fence.
 - The model's tools read only the stored snapshot: `get_topic`, `get_group`, `list_findings`. They make no live cluster calls, run no commands and change nothing.
 - The output must be structured JSON: hypotheses, each with a cause, a confidence and evidence references. Validation drops any evidence reference that is not in the snapshot, and the report shows that it was dropped.
 - The report labels the model's output as unverified and model-generated, beside the rule findings, which stay the primary result. Nothing in the output is ever executed.

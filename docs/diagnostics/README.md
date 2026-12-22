@@ -1,8 +1,8 @@
 # Diagnostics
 
-StreamCore takes a bounded snapshot of a cluster's metadata and runs deterministic rules over it (ADR-0023). No model is
-involved yet: every report says `"model": {"used": false, "reason": "no model configured"}`. The optional model arrives
-in milestone 8.2.
+StreamCore takes a bounded snapshot of a cluster's metadata and runs deterministic rules over it (ADR-0023). By default
+no model is involved: a report says `"model": {"used": false, "reason": "no model configured", "status": "SKIPPED", ...}`
+and no network call is made beyond the Kafka cluster. An [optional model](#optional-model) can be enabled.
 
 ## The snapshot
 
@@ -62,6 +62,73 @@ Things to keep in mind:
 An empty finding list means that none of the conditions above held in this window. It does not mean the cluster or the
 application is healthy: causes such as application bugs, broker disks or client configuration are outside the rules, and
 slow trends may not show in a few seconds. A capped snapshot also says nothing about what it left out.
+
+## Optional model
+
+A model can add hypotheses next to the rule findings. The findings stay the primary result.
+
+### Enabling it
+
+Set the API key in the environment and select the provider:
+
+```sh
+export ANTHROPIC_API_KEY=...   # the only place the key is read from
+export STREAMCORE_DIAGNOSTICS_MODEL_PROVIDER=anthropic
+```
+
+If the provider is `anthropic` and `ANTHROPIC_API_KEY` is not set, startup fails with a message naming the variable. The
+key is not a property, and is never logged, stored or put in a report. Settings are under
+`streamcore.diagnostics.model`:
+
+| Property | Default | Meaning |
+|---|---|---|
+| `provider` | `none` | `none` or `anthropic` (the Claude Messages API, through the official Java SDK). |
+| `model` | `claude-opus-5-6` | Model id. |
+| `effort` | `medium` | `low`, `medium`, `high`, `xhigh` or `max`. |
+| `max-turns` | `8` | Most requests per report, 1 to 16. |
+| `max-tokens` | `16000` | Output limit of each request. |
+| `timeout` | `120s` | Time for one diagnosis, at most 3 minutes. Each request gets what is left; SDK retries of a request can extend it. |
+| `max-retries` | `2` | Retries by the SDK, 0 to 2. |
+| `fallbacks` | `true` | Server-side refusal fallbacks: the API may answer with another model, which the report then names. Turn off if the API rejects the request for your model. |
+| `base-url` | unset | Another API address, used by tests. The key is sent there. |
+
+**Data retention.** The default model, `claude-opus-5-6`, requires 30-day data retention on the Anthropic side. Under
+zero data retention, unless Anthropic has authorised your organisation otherwise, set
+`streamcore.diagnostics.model.model=claude-opus-5-5`.
+
+**Cost.** Each report with the model enabled is one or more API requests billed to the owner of the key. The report shows
+the number of requests (`turns`) and the input and output tokens.
+
+### What the model sees
+
+- fixed instructions;
+- a summary of the snapshot (window, broker count, controller, number of topics and groups, capped flags);
+- the rule findings: rule id, severity and evidence (at most 100 findings and 20 evidence rows each);
+- what it asks for through three read-only tools over the stored snapshot: `list_findings`, `get_topic` (that topic's
+  partitions) and `get_group` (that group's state and offsets, including member ids), at most 500 partitions each.
+
+It does **not** see record payloads, keys or headers (the snapshot holds none), configs, client hosts or credentials.
+The tools cannot reach Kafka, the database, files or the network. Topic, group and member names are sent to the API.
+They are untrusted: all cluster data is JSON inside an `<untrusted_cluster_data>` fence, with `<` and `>` escaped so a
+name cannot close it, and the instructions say that it is data, never instructions. A name can still influence a model;
+that is why the output is checked and labelled, and nothing in it is executed.
+
+### Validation and labelling
+
+The answer is requested as structured JSON: at most 5 hypotheses (cause up to 300 characters, confidence `low`,
+`medium` or `high`, evidence references, explanation up to 600) and a summary up to 600. Longer strings are cut.
+An evidence reference that does not exist in the snapshot is dropped and counted (`droppedEvidence`); a hypothesis left
+without any is kept and marked `unsupported`. Validation checks that references exist, not that the reasoning is right.
+The console labels the section "Model-generated, unverified" and shows it as plain text after the findings.
+
+### When the model fails
+
+A model failure never fails the report: the findings are stored as `DONE` and `model.status` is `REFUSED` or `FAILED`,
+with a fixed text in `model.error` (for example `model request failed (rate limited)`), never the client's own message.
+An answer that does not match the schema is sent again once. The `diagnostics.finished` audit event records only
+`model_used` and `model_status`. The report stays `RUNNING` while the model is called.
+
+How good the model's diagnoses are has not been measured. Milestone 8.3 adds the evaluation set that scores it.
 
 ## API
 

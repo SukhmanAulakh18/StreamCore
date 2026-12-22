@@ -1407,11 +1407,47 @@ components:
         error: { type: [string, "null"] }
     DiagnosticModelSection:
       type: object
+      description: >-
+        The optional model's part of a report. All its text is model-generated and unverified. Reports stored before the
+        model existed read as SKIPPED.
       additionalProperties: false
       required: [used, reason]
       properties:
-        used: { type: boolean }
-        reason: { type: string }
+        used: { type: boolean, description: True only when a validated model answer is included. }
+        reason: { type: [string, "null"], description: Why no model answer is included; null when used. }
+        status: { type: string, enum: [OK, REFUSED, FAILED, SKIPPED] }
+        provider: { type: [string, "null"] }
+        model: { type: [string, "null"], description: The model id that served the last response. }
+        requestedModel: { type: [string, "null"], description: Set only when it differs from model. }
+        turns: { type: [integer, "null"] }
+        toolCalls: { type: [integer, "null"] }
+        inputTokens: { type: [integer, "null"] }
+        outputTokens: { type: [integer, "null"] }
+        stopReason: { type: [string, "null"] }
+        hypotheses: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/DiagnosticHypothesis" } }
+        summary: { type: [string, "null"], maxLength: 600 }
+        droppedEvidence: { type: [integer, "null"] }
+        error: { type: [string, "null"], description: Fixed text only. }
+    DiagnosticHypothesis:
+      type: object
+      additionalProperties: false
+      required: [cause, confidence, evidence, explanation, droppedEvidence, unsupported]
+      properties:
+        cause: { type: string, maxLength: 300 }
+        confidence: { type: string, enum: [low, medium, high] }
+        evidence: { type: array, items: { $ref: "#/components/schemas/DiagnosticEvidenceRef" } }
+        explanation: { type: string, maxLength: 600 }
+        droppedEvidence: { type: integer }
+        unsupported: { type: boolean, description: No cited reference exists in the snapshot. }
+    DiagnosticEvidenceRef:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [topic, partition, group, group-partition] }
+        topic: { type: [string, "null"] }
+        partition: { type: [integer, "null"] }
+        group: { type: [string, "null"] }
     DiagnosticFinding:
       type: object
       additionalProperties: false

@@ -46,26 +46,29 @@ public class DiagnosticsRepository {
                 .param("ws", ws).query(Long.class).single();
     }
 
-    void insert(UUID ws, UUID id, UUID clusterId, String startedBy, Instant startedAt) {
+    void insert(UUID ws, UUID id, UUID clusterId, String startedBy, Instant startedAt,
+            DiagnosticReport.ModelSection model) {
         jdbc.sql("insert into diagnostic_reports (id, workspace_id, cluster_id, status, started_at, started_by,"
                         + " findings, model) values (:id, :ws, :cluster, 'RUNNING', :startedAt, :startedBy,"
                         + " cast('[]' as jsonb), cast(:model as jsonb))")
                 .param("id", id).param("ws", ws).param("cluster", clusterId).param("startedAt", Timestamp.from(startedAt))
                 .param("startedBy", startedBy)
-                .param("model", json.writeValueAsString(DiagnosticReport.ModelSection.NONE))
+                .param("model", json.writeValueAsString(model))
                 .update();
     }
 
     /** False when the report is no longer running (or gone). */
     boolean finish(UUID ws, UUID id, String status, DiagnosticSnapshot snapshot, List<Finding> findings, String error,
-            Instant now) {
+            DiagnosticReport.ModelSection model, Instant now) {
         return jdbc.sql("update diagnostic_reports set status = :status, finished_at = :now,"
-                        + " snapshot = cast(:snapshot as jsonb), findings = cast(:findings as jsonb), error = :error"
+                        + " snapshot = cast(:snapshot as jsonb), findings = cast(:findings as jsonb), error = :error,"
+                        + " model = coalesce(cast(:model as jsonb), model)"
                         + " where workspace_id = :ws and id = :id and status = 'RUNNING'")
                 .param("ws", ws).param("id", id).param("status", status).param("now", Timestamp.from(now))
                 .param("snapshot", snapshot == null ? null : json.writeValueAsString(snapshot))
                 .param("findings", json.writeValueAsString(findings))
                 .param("error", error)
+                .param("model", model == null ? null : json.writeValueAsString(model))
                 .update() == 1;
     }
 

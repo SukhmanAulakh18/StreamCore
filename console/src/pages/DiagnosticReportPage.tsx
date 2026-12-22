@@ -1,37 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { api } from "@/api/client";
-import type { DiagnosticEvidence, DiagnosticFinding, DiagnosticReport } from "@/api/types";
+import type { DiagnosticFinding, DiagnosticReport } from "@/api/types";
 import { Stat, StatStrip } from "@/components/Bars";
-import { DIAGNOSTIC_POLL_MS, DiagnosticStatusBadge, SEVERITIES } from "@/components/diagnosticsBits";
+import { DIAGNOSTIC_POLL_MS, DiagnosticStatusBadge, Reference, SEVERITIES } from "@/components/diagnosticsBits";
+import { ModelPanel } from "@/components/ModelPanel";
 import { IconBack } from "@/components/icons";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { fmtInt, fmtTime } from "@/lib/utils";
 import { useWs } from "@/lib/workspace";
-
-const linkClass = "font-medium text-accent underline-offset-4 hover:underline";
-
-/** What an evidence row points at. Names are untrusted: they are only ever text and encoded path segments. */
-function Reference({ e, base }: { e: DiagnosticEvidence; base: string }) {
-  return (
-    <span className="font-mono text-xs break-all">
-      {e.group !== null ? (
-        <Link to={`${base}/groups/${encodeURIComponent(e.group)}`} className={linkClass}>
-          {e.group}
-        </Link>
-      ) : null}
-      {e.group !== null && e.topic !== null ? " · " : null}
-      {e.topic !== null ? (
-        <Link to={`${base}/topics/${encodeURIComponent(e.topic)}`} className={linkClass}>
-          {e.topic}
-        </Link>
-      ) : null}
-      {e.partition !== null ? <span className="text-muted"> partition {e.partition}</span> : null}
-    </span>
-  );
-}
 
 function Finding({ f, base }: { f: DiagnosticFinding; base: string }) {
   return (
@@ -168,12 +147,7 @@ export function DiagnosticReportPage() {
         </p>
       ) : null}
       {report.status === "DONE" ? <Results report={report} base={base} /> : null}
-      <section aria-labelledby="model-h">
-        <h3 id="model-h" className="text-base font-semibold">
-          Model
-        </h3>
-        <p className="mt-1 text-sm text-muted">{report.model.used ? "A model was used for this report." : `No model used: ${report.model.reason}`}</p>
-      </section>
+      <ModelPanel model={report.model} base={base} />
     </div>
   );
 }

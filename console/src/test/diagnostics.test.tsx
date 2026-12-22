@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { DiagnosticFinding, DiagnosticReport, DiagnosticReportSummary } from "@/api/types";
+import type { DiagnosticFinding, DiagnosticModelSection, DiagnosticReport, DiagnosticReportSummary } from "@/api/types";
 import { DiagnosticReportPage } from "@/pages/DiagnosticReportPage";
 import { DiagnosticsPage } from "@/pages/DiagnosticsPage";
 import { calls, json, mockApi, problem, renderAs, renderRoute } from "./helpers";
@@ -23,9 +23,29 @@ const finding = (ruleId: string, severity: DiagnosticFinding["severity"], over: 
   ...over,
 });
 
+const modelSection = (over: Partial<DiagnosticModelSection> = {}): DiagnosticModelSection => ({
+  used: false, reason: "no model configured", status: "SKIPPED", provider: null, model: null, requestedModel: null,
+  turns: null, toolCalls: null, inputTokens: null, outputTokens: null, stopReason: null, hypotheses: [], summary: null,
+  droppedEvidence: null, error: null, ...over,
+});
+
+const answered = (over: Partial<DiagnosticModelSection> = {}) =>
+  modelSection({
+    used: true, reason: null, status: "OK", provider: "anthropic", model: "claude-opus-5-6", turns: 2, toolCalls: 3,
+    inputTokens: 1200, outputTokens: 80, stopReason: "end_turn", summary: "Billing stopped.", droppedEvidence: 1,
+    hypotheses: [
+      {
+        cause: "Consumer stopped", confidence: "high", explanation: "No commits.", droppedEvidence: 0, unsupported: false,
+        evidence: [{ kind: "group-partition", topic: "orders", partition: 1, group: "billing" }],
+      },
+      { cause: "Broker trouble", confidence: "low", explanation: "A guess.", droppedEvidence: 1, unsupported: true, evidence: [] },
+    ],
+    ...over,
+  });
+
 const report = (findings: DiagnosticFinding[], over: Partial<DiagnosticReport> = {}, capped = false): DiagnosticReport => ({
   id: "r-1", workspaceId: "w", clusterId: "c", status: "DONE", startedAt: "2026-12-22T10:00:00Z", finishedAt: "2026-12-22T10:00:16Z",
-  startedBy: "ada@example.com", findings, model: { used: false, reason: "no model configured" }, error: null,
+  startedBy: "ada@example.com", findings, model: modelSection(), error: null,
   snapshot: {
     firstAt: "2026-12-22T10:00:00Z", secondAt: "2026-12-22T10:00:15Z", windowMillis: 15000, topics: [{}, {}], groups: [{}],
     limits: { maxTopics: 500, maxGroups: 200, topicsCapped: capped, groupsCapped: false },
@@ -62,6 +82,39 @@ describe("diagnostic report", () => {
     expect(document.querySelector("img")).toBeNull();
     expect(screen.getByText("No model used: no model configured")).toBeInTheDocument();
     expect(screen.queryByText(/snapshot was capped/)).not.toBeInTheDocument();
+  });
+
+  it("labels a model answer as unverified, after the findings, with evidence links and stats", async () => {
+    showReport(report([finding("lag", "WARNING")], { model: answered() }));
+    const panel = await screen.findByRole("region", { name: "Model" });
+    expect(within(panel).getByText("Model-generated, unverified")).toBeInTheDocument();
+    expect(within(panel).getByText("claude-opus-5-6")).toBeInTheDocument();
+    expect(within(panel).getByText("Billing stopped.")).toBeInTheDocument();
+    expect(within(panel).getByText("high confidence")).toBeInTheDocument();
+    expect(within(panel).getByRole("link", { name: "billing" })).toHaveAttribute("href", "/w/local/clusters/c/groups/billing");
+    expect(within(panel).getByRole("link", { name: "orders" })).toHaveAttribute("href", "/w/local/clusters/c/topics/orders");
+    expect(within(panel).getByText("unsupported: no valid evidence")).toBeInTheDocument();
+    expect(within(panel).getByText(/1 cited reference\(s\) not in the snapshot were dropped/)).toBeInTheDocument();
+    expect(within(panel).getByText(/2 turns · 3 tool calls · 1,200 input tokens · 80 output tokens/)).toBeInTheDocument();
+    const headings = screen.getAllByRole("heading").map((h) => h.textContent);
+    expect(headings.indexOf("Model")).toBeGreaterThan(headings.indexOf("Title of lag"));
+  });
+
+  it("shows model text as plain text, never as markup or markdown", async () => {
+    const evil = '<img src=x onerror=alert(1)> **bold** [x](javascript:alert(1))';
+    const hypotheses = [{ cause: evil, confidence: "low" as const, explanation: evil, droppedEvidence: 0, unsupported: true, evidence: [] }];
+    showReport(report([], { model: answered({ summary: evil, hypotheses }) }));
+    const panel = await screen.findByRole("region", { name: "Model" });
+    expect(within(panel).getAllByText(evil)).toHaveLength(3);
+    expect(panel.querySelector("img, a, strong")).toBeNull();
+  });
+
+  it.each(["FAILED", "REFUSED"] as const)("shows only a muted message when the model %s", async (status) => {
+    const reason = status === "FAILED" ? "model request failed (rate limited)" : "the model declined to answer";
+    showReport(report([finding("lag", "WARNING")], { model: modelSection({ status, reason, error: reason, provider: "anthropic" }) }));
+    expect(await screen.findByText(`No model used: ${reason}`)).toHaveClass("text-muted");
+    expect(screen.queryByText("Model-generated, unverified")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Title of lag" })).toBeInTheDocument();
   });
 
   it("says that no rule matched, not that the cluster is healthy", async () => {

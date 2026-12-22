@@ -1,0 +1,70 @@
+import type { DiagnosticHypothesis, DiagnosticModelSection } from "@/api/types";
+import { Reference } from "@/components/diagnosticsBits";
+import { Badge } from "@/components/ui/badge";
+import { fmtInt } from "@/lib/utils";
+
+function Hypothesis({ h, base }: { h: DiagnosticHypothesis; base: string }) {
+  return (
+    <li className="card space-y-2 p-4">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h4 className="font-semibold break-words">{h.cause}</h4>
+        <Badge>{h.confidence} confidence</Badge>
+        {h.unsupported ? <Badge tone="warn">unsupported: no valid evidence</Badge> : null}
+      </div>
+      <p className="text-sm break-words">{h.explanation}</p>
+      {h.evidence.length > 0 ? (
+        <ul aria-label="Cited evidence" className="space-y-1">
+          {h.evidence.map((e, i) => (
+            <li key={i}>
+              <span className="text-xs text-muted">{e.kind} </span>
+              <Reference e={e} base={base} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {h.droppedEvidence > 0 ? (
+        <p className="text-xs text-muted">
+          {fmtInt(h.droppedEvidence)} cited reference(s) not in the snapshot were dropped.
+        </p>
+      ) : null}
+    </li>
+  );
+}
+
+/** The optional model's answer, shown after and apart from the rule findings. Its text is only ever plain text. */
+export function ModelPanel({ model, base }: { model: DiagnosticModelSection; base: string }) {
+  return (
+    <section aria-labelledby="model-h" className="space-y-3">
+      <h3 id="model-h" className="text-base font-semibold">
+        Model
+      </h3>
+      {!model.used ? (
+        <p className="text-sm text-muted">No model used: {model.reason}</p>
+      ) : (
+        <>
+          <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
+            <Badge tone="warn">Model-generated, unverified</Badge>
+            <span>
+              {model.provider} / <code className="font-mono text-xs">{model.model}</code>
+              {model.requestedModel ? ` (requested ${model.requestedModel})` : null}
+            </span>
+          </p>
+          <p className="text-sm break-words">{model.summary}</p>
+          {model.hypotheses.length === 0 ? (
+            <p className="text-sm text-muted">The model gave no hypotheses.</p>
+          ) : (
+            <ol aria-label="Hypotheses" className="space-y-3">
+              {model.hypotheses.map((h, i) => (
+                <Hypothesis key={i} h={h} base={base} />
+              ))}
+            </ol>
+          )}
+          <p className="num text-xs text-muted">
+            {fmtInt(model.turns ?? 0)} turns · {fmtInt(model.toolCalls ?? 0)} tool calls ·{" "}
+            {fmtInt(model.inputTokens ?? 0)} input tokens · {fmtInt(model.outputTokens ?? 0)} output tokens
+          </p>
+        </>
+      )}
+    </section>
+  );
+}

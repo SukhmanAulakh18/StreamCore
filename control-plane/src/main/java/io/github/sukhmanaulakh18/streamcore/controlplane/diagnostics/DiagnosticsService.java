@@ -5,6 +5,9 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.audit.AuditLog;
 import io.github.sukhmanaulakh18.streamcore.controlplane.cluster.ClusterService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.config.StreamcoreProperties;
 import io.github.sukhmanaulakh18.streamcore.controlplane.db.WorkspaceTx;
+import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.DiagnosisModel;
+import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.ModelResult;
+import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.NoModel;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.ConnectionService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.SessionRunner;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.TopicSettingsRepository;
@@ -32,7 +35,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * Starts and reads diagnostic reports (ADR-0023). A report is a row in {@code diagnostic_reports} plus a task on a
- * bounded executor that collects a snapshot, runs the rules and records the outcome.
+ * bounded executor that collects a snapshot, runs the rules and the optional model, and records the outcome.
  */
 @Service
 public class DiagnosticsService {
@@ -55,6 +58,7 @@ public class DiagnosticsService {
     private final Clock clock;
     private final Thresholds thresholds;
     private final SnapshotCollector collector;
+    private final DiagnosisModel model;
     private final Semaphore permits = new Semaphore(MAX_RUNNING_PER_PROCESS);
     private final ExecutorService executor = Executors.newFixedThreadPool(MAX_RUNNING_PER_PROCESS, r -> {
         Thread t = new Thread(r, "diagnostics");
@@ -64,7 +68,8 @@ public class DiagnosticsService {
 
     public DiagnosticsService(SessionRunner runner, ClusterService clusters, TopicSettingsRepository settings,
             DiagnosticsRepository repository, WorkspaceTx tx, AuditLog audit, StreamcoreProperties properties,
-            Clock clock) {
+            Clock clock, DiagnosisModel model) {
+        this.model = model;
         this.runner = runner;
         this.clusters = clusters;
         this.settings = settings;
@@ -101,7 +106,8 @@ public class DiagnosticsService {
                     throw ApiException.conflict("This workspace already has " + MAX_RUNNING_PER_WORKSPACE
                             + " diagnostic reports running. Wait for one to finish.");
                 }
-                repository.insert(ws, id, cluster, startedBy, now);
+                repository.insert(ws, id, cluster, startedBy, now, DiagnosticReport.ModelSection.skipped(
+                        model instanceof NoModel ? "no model configured" : "the model was not run"));
                 audit.append(ws, "diagnostics.started", id.toString(), Map.of("clusterId", cluster.toString()));
             });
             executor.execute(() -> execute(ws, id, cluster));
@@ -156,32 +162,51 @@ public class DiagnosticsService {
             if (snapshot == null) {
                 // Shutting down: clear the flag so the outcome can still be written.
                 Thread.interrupted();
-                finish(ws, id, DiagnosticReport.FAILED, null, List.of(), UNFINISHED_ERROR);
+                finish(ws, id, DiagnosticReport.FAILED, null, List.of(), UNFINISHED_ERROR, null);
             } else {
-                finish(ws, id, DiagnosticReport.DONE, snapshot, Rules.evaluate(snapshot, thresholds), null);
+                List<Finding> findings = Rules.evaluate(snapshot, thresholds);
+                DiagnosticReport.ModelSection section = runModel(snapshot, findings);
+                // The model call may have been interrupted by a shutdown: the findings are still written.
+                Thread.interrupted();
+                finish(ws, id, DiagnosticReport.DONE, snapshot, findings, null, section);
             }
         } catch (RuntimeException e) {
             // Exception messages can name hosts and internals (T-3): store and log no more than a fixed text and type.
             log.warn("Diagnostic report {} failed: {}", id, e.getClass().getName());
             String error = e instanceof KafkaException ? ConnectionService.publicMessage(e) : FAILED_ERROR;
-            finish(ws, id, DiagnosticReport.FAILED, null, List.of(), error);
+            finish(ws, id, DiagnosticReport.FAILED, null, List.of(), error, null);
         } finally {
             permits.release();
         }
     }
 
+    /** A model failure never fails the report: the rule findings are the result. */
+    private DiagnosticReport.ModelSection runModel(DiagnosticSnapshot snapshot, List<Finding> findings) {
+        try {
+            return DiagnosticReport.ModelSection.of(model.diagnose(snapshot, findings));
+        } catch (RuntimeException e) {
+            log.warn("Diagnosis model failed: {}", e.getClass().getName());
+            String error = "model request failed (unexpected failure)";
+            return new DiagnosticReport.ModelSection(false, error, ModelResult.Status.FAILED, null, null, null, null,
+                    null, null, null, null, null, null, null, error);
+        }
+    }
+
     private void finish(UUID ws, UUID id, String status, DiagnosticSnapshot snapshot, List<Finding> findings,
-            String error) {
+            String error, DiagnosticReport.ModelSection section) {
         try {
             Instant now = now();
             tx.inWorkspace(ws, () -> {
-                if (repository.finish(ws, id, status, snapshot, findings, error, now)) {
+                if (repository.finish(ws, id, status, snapshot, findings, error, section, now)) {
                     Map<String, Object> details = new LinkedHashMap<>();
                     details.put("status", status);
                     details.put("findings", findings.size());
                     if (error != null) {
                         details.put("error", error);
                     }
+                    details.put("model_used", section != null && section.used());
+                    details.put("model_status",
+                            (section == null ? ModelResult.Status.SKIPPED : section.status()).name());
                     audit.append(ws, RUNNER, "diagnostics.finished", id.toString(), details);
                 }
             });

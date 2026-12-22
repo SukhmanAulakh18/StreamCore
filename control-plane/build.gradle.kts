@@ -23,6 +23,7 @@ dependencies {
     implementation(libs.flyway.core)
     implementation(libs.flyway.postgresql)
     implementation(libs.kafka.clients)
+    implementation(libs.anthropic.java)
     runtimeOnly(libs.postgresql)
 
     testImplementation(platform(libs.spring.boot.bom))

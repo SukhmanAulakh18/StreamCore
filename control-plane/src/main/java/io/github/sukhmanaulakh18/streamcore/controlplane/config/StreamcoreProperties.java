@@ -125,7 +125,49 @@ public record StreamcoreProperties(
             @DefaultValue("15s") Duration window,
             @DefaultValue("500") int maxTopics,
             @DefaultValue("200") int maxGroups,
-            @DefaultValue Thresholds thresholds) {
+            @DefaultValue Thresholds thresholds,
+            @DefaultValue Model model) {
+
+        /**
+         * The optional model (ADR-0023). The API key is not a property: it is read from {@code ANTHROPIC_API_KEY}.
+         * {@code timeout} bounds one diagnosis; an unset {@code baseUrl} means the Claude API.
+         */
+        public record Model(
+                @DefaultValue("none") Provider provider,
+                @DefaultValue("claude-opus-5-6") String model,
+                @DefaultValue("medium") String effort,
+                @DefaultValue("8") int maxTurns,
+                @DefaultValue("16000") int maxTokens,
+                @DefaultValue("120s") Duration timeout,
+                @DefaultValue("true") boolean fallbacks,
+                String baseUrl,
+                @DefaultValue("2") int maxRetries) {
+
+            public enum Provider { NONE, ANTHROPIC }
+
+            public Model {
+                if (model.isBlank()) {
+                    throw new IllegalArgumentException("streamcore.diagnostics.model.model must not be blank.");
+                }
+                if (!List.of("low", "medium", "high", "xhigh", "max").contains(effort)) {
+                    throw new IllegalArgumentException(
+                            "streamcore.diagnostics.model.effort must be low, medium, high, xhigh or max.");
+                }
+                if (maxTurns < 1 || maxTurns > 16) {
+                    throw new IllegalArgumentException("streamcore.diagnostics.model.max-turns must be 1 to 16.");
+                }
+                if (maxTokens < 1 || maxRetries < 0 || maxRetries > 2) {
+                    throw new IllegalArgumentException(
+                            "streamcore.diagnostics.model.max-tokens must be at least 1 and max-retries 0 to 2.");
+                }
+                // A report still RUNNING after 10 minutes counts as abandoned, and SDK retries repeat the timeout.
+                if (!timeout.isPositive() || timeout.compareTo(Duration.ofMinutes(3)) > 0) {
+                    throw new IllegalArgumentException(
+                            "streamcore.diagnostics.model.timeout must be above 0 and at most 3m.");
+                }
+            }
+        }
+
         public Diagnostics {
             if (window.isNegative() || window.isZero() || window.compareTo(Duration.ofSeconds(30)) > 0) {
                 throw new IllegalArgumentException("streamcore.diagnostics.window must be above 0 and at most 30s.");

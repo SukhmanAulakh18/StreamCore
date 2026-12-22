@@ -12,6 +12,7 @@ jmh = "1.37"
 jmh-plugin = "0.7.4"
 hdrhistogram = "2.2.2"
 ratis = "3.3.1"
+anthropic = "3.26.0"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
@@ -19,6 +20,9 @@ junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 assertj = { module = "org.assertj:assertj-core", version.ref = "assertj" }
 jqwik = { module = "net.jqwik:jqwik", version.ref = "jqwik" }
+
+# Official Claude API client (optional diagnosis model, ADR-0023).
+anthropic-java = { module = "com.anthropic:anthropic-java", version.ref = "anthropic" }
 
 # Control plane (Spring Boot). Entries without a version are managed by the Spring Boot BOM.
 spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }

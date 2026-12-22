@@ -532,6 +532,45 @@ export interface DiagnosticFinding {
   nextChecks: string[];
 }
 
+export type DiagnosticModelStatus = "OK" | "REFUSED" | "FAILED" | "SKIPPED";
+
+export interface DiagnosticEvidenceRef {
+  kind: DiagnosticEvidence["kind"];
+  topic: string | null;
+  partition: number | null;
+  group: string | null;
+}
+
+export interface DiagnosticHypothesis {
+  cause: string;
+  confidence: "low" | "medium" | "high";
+  evidence: DiagnosticEvidenceRef[];
+  explanation: string;
+  droppedEvidence: number;
+  unsupported: boolean;
+}
+
+/** The optional model's part of a report. All its text is model-generated and unverified. */
+export interface DiagnosticModelSection {
+  used: boolean;
+  /** Why no model result is shown; null when used. */
+  reason: string | null;
+  status: DiagnosticModelStatus;
+  provider: string | null;
+  model: string | null;
+  /** Set only when another model than the requested one served the response. */
+  requestedModel: string | null;
+  turns: number | null;
+  toolCalls: number | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  stopReason: string | null;
+  hypotheses: DiagnosticHypothesis[];
+  summary: string | null;
+  droppedEvidence: number | null;
+  error: string | null;
+}
+
 /** Only the parts of the snapshot that the console shows. */
 export interface DiagnosticSnapshot {
   firstAt: string;
@@ -553,6 +592,6 @@ export interface DiagnosticReport {
   /** Set only when DONE. */
   snapshot: DiagnosticSnapshot | null;
   findings: DiagnosticFinding[];
-  model: { used: boolean; reason: string };
+  model: DiagnosticModelSection;
   error: string | null;
 }
