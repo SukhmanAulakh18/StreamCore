@@ -1,5 +1,6 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.config;
 
+import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Thresholds;
 import java.time.Duration;
 import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -18,7 +19,8 @@ public record StreamcoreProperties(
         String keyringFile,
         @DefaultValue Crypto crypto,
         @DefaultValue Replay replay,
-        @DefaultValue Lab lab) {
+        @DefaultValue Lab lab,
+        @DefaultValue Diagnostics diagnostics) {
 
     /**
      * {@code devKey} generates an in-memory key (local development only, never a default). {@code rewrap} re-wraps
@@ -112,6 +114,25 @@ public record StreamcoreProperties(
         @Override
         public String toString() {
             return "Lab[***]";
+        }
+    }
+
+    /**
+     * Diagnostics (ADR-0023). A report takes two samples {@code window} apart (above 0, at most 30 s) and reads at most
+     * {@code maxTopics} topics and {@code maxGroups} consumer groups.
+     */
+    public record Diagnostics(
+            @DefaultValue("15s") Duration window,
+            @DefaultValue("500") int maxTopics,
+            @DefaultValue("200") int maxGroups,
+            @DefaultValue Thresholds thresholds) {
+        public Diagnostics {
+            if (window.isNegative() || window.isZero() || window.compareTo(Duration.ofSeconds(30)) > 0) {
+                throw new IllegalArgumentException("streamcore.diagnostics.window must be above 0 and at most 30s.");
+            }
+            if (maxTopics < 1 || maxGroups < 1) {
+                throw new IllegalArgumentException("streamcore.diagnostics.max-topics and max-groups must be at least 1.");
+            }
         }
     }
 

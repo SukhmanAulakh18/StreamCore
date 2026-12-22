@@ -117,8 +117,11 @@ final class AdminKafkaSession implements KafkaSession {
         Map<TopicPartition, OffsetSpec> latest = new LinkedHashMap<>();
         descriptions.forEach((name, d) -> d.partitions().forEach(p -> {
             TopicPartition tp = new TopicPartition(name, p.partition());
-            earliest.put(tp, OffsetSpec.earliest());
-            latest.put(tp, OffsetSpec.latest());
+            // A leaderless partition has no offsets to ask for: the request would only time out. It reports 0.
+            if (p.leader() != null && !p.leader().isEmpty()) {
+                earliest.put(tp, OffsetSpec.earliest());
+                latest.put(tp, OffsetSpec.latest());
+            }
         }));
         Map<TopicPartition, Long> startOffsets = offsets(admin.listOffsets(earliest), earliest.keySet());
         Map<TopicPartition, Long> endOffsets = offsets(admin.listOffsets(latest), latest.keySet());

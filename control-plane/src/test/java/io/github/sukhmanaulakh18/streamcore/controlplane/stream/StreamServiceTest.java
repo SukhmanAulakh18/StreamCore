@@ -28,7 +28,7 @@ class StreamServiceTest {
         when(gateway.open(any())).thenAnswer(i -> mock(KafkaSession.class));
         StreamcoreProperties props = new StreamcoreProperties(null, null, null,
                 new StreamcoreProperties.Stream(global, 15, perWorkspace, timeoutSeconds),
-                null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null);
         return new StreamService(clusters, gateway, mock(ScheduledExecutorService.class), JsonMapper.builder().build(), props);
     }
 

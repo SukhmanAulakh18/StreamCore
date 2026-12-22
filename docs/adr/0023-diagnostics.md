@@ -36,7 +36,7 @@ Option 3. Option 1 breaks T-12: a model with live tools can be steered by a topi
   - cluster: broker count and controller;
   - per topic: partitions, leader, replicas, ISR, end offsets, and whether it is a DLQ;
   - per consumer group: state, members, assignments, committed offset and lag per partition.
-- It holds **two samples**, taken a bounded interval apart: 5 s by default, with a hard cap of 30 s. Rates and trends come from the difference between them: lag growth, a committed offset that does not move, a DLQ end offset that grows.
+- It holds **two samples**, taken a bounded interval apart: 15 s by default (three times Kafka's default 5 s auto-commit interval, so a healthy consumer is not mistaken for a stuck one), with a hard cap of 30 s. Rates and trends come from the difference between them: lag growth, a committed offset that does not move, a DLQ end offset that grows.
 - **No record payloads, keys or headers, and no credentials**, ever. Topic, group and client names are the only free text, and they are treated as untrusted.
 - The collector reads through the existing read-only Kafka gateway, with the same timeouts and limits as the inspect API. Large clusters are capped by the number of topics and groups; the snapshot records that it was capped, so it never claims to be complete when it is not.
 

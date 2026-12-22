@@ -32,7 +32,7 @@ class LabServiceFinishTest {
         LabRepository repository = mock(LabRepository.class);
         LabService service = new LabService(mock(LabGateway.class), repository, tx, mock(AuditLog.class),
                 JsonMapper.builder().build(), new StreamcoreProperties(null, null, null, null, null, null, null, null, null,
-                        null, new StreamcoreProperties.Lab(1, null, 8666, "127.0.0.1", 0, "h", null, null, null)),
+                        null, new StreamcoreProperties.Lab(1, null, 8666, "127.0.0.1", 0, "h", null, null, null), null),
                 Clock.systemUTC());
         service.finishBackoffMillis = 1;
         UUID ws = UUID.randomUUID();

@@ -1,0 +1,194 @@
+package io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics;
+
+import static io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Snapshots.dlq;
+import static io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Snapshots.group;
+import static io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Snapshots.groups;
+import static io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Snapshots.offsets;
+import static io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Snapshots.partition;
+import static io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Snapshots.still;
+import static io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Snapshots.topic;
+import static io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Snapshots.topics;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticSnapshot.GroupPart;
+import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Finding.Evidence;
+import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Finding.Severity;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class RulesTest {
+
+    private static final Thresholds T = Thresholds.DEFAULTS;
+
+    private static List<Finding> run(Rule rule, DiagnosticSnapshot s) {
+        return rule.evaluate(s, T);
+    }
+
+    @Test
+    void aHealthyClusterHasNoFindings() {
+        DiagnosticSnapshot s = Snapshots.of(
+                List.of(topic("orders", partition(0, 1000, 1100), partition(1, 1000, 1100)), dlq("orders.dlq", partition(0, 0, 0))),
+                List.of(group("g", "STABLE", 1, offsets(0, 1000, 1095, 1000, 1100, "m"),
+                        offsets(1, 1000, 1100, 1000, 1100, "m"))));
+        assertThat(Rules.evaluate(s, T)).isEmpty();
+    }
+
+    @Test
+    void offlinePartitions() {
+        DiagnosticSnapshot s = topics(topic("orders", partition(0, 1, List.of(1, 2, 3)), partition(1, null, List.of())));
+        assertThat(run(Rules.OFFLINE_PARTITIONS, s)).singleElement().satisfies(f -> {
+            assertThat(f.severity()).isEqualTo(Severity.CRITICAL);
+            assertThat(f.evidence()).containsExactly(
+                    new Evidence("partition", "orders", 1, null, "leader", "none", "a leader is required"));
+        });
+        assertThat(run(Rules.OFFLINE_PARTITIONS, topics(still("orders", 10, 10)))).isEmpty();
+        // A leaderless partition is offline, not also under-replicated.
+        assertThat(run(Rules.UNDER_REPLICATED, s)).isEmpty();
+    }
+
+    @Test
+    void underReplicatedPartitions() {
+        DiagnosticSnapshot s = topics(topic("orders", partition(0, 1, List.of(1, 2))));
+        assertThat(run(Rules.UNDER_REPLICATED, s)).singleElement().satisfies(f -> {
+            assertThat(f.severity()).isEqualTo(Severity.WARNING);
+            assertThat(f.evidence()).containsExactly(
+                    new Evidence("partition", "orders", 0, null, "isr-size", "2", "replicas = 3"));
+        });
+        assertThat(run(Rules.UNDER_REPLICATED, topics(topic("orders", partition(0, 1, List.of(1, 2, 3)))))).isEmpty();
+    }
+
+    @Test
+    void skewByGrowthAtTheRatioBoundary() {
+        // Growth 300, 0, 0: mean 100, ratio 3.0.
+        DiagnosticSnapshot s = topics(topic("orders", partition(0, 500, 800), partition(1, 500, 500),
+                partition(2, 500, 500)));
+        assertThat(run(Rules.PARTITION_SKEW, s)).singleElement().satisfies(f -> assertThat(f.evidence())
+                .containsExactly(new Evidence("partition", "orders", 0, null, "growth-over-mean",
+                        "3.00 (300 vs mean 100.00)", ">= 3.0")));
+        // Growth 290, 10, 0: ratio 2.9.
+        assertThat(run(Rules.PARTITION_SKEW, topics(topic("orders", partition(0, 500, 790), partition(1, 500, 510),
+                partition(2, 500, 500))))).isEmpty();
+    }
+
+    @Test
+    void aFewNewMessagesOnAnEvenTopicAreNotSkew() {
+        // Regression: one message in the window made growth 1, 0, 0 (ratio 3.0) and raised a warning. Growth below
+        // skewMinGrowth is ignored and the even end offsets are judged instead.
+        assertThat(run(Rules.PARTITION_SKEW, topics(topic("orders", partition(0, 500, 501), partition(1, 500, 500),
+                partition(2, 500, 500))))).isEmpty();
+        assertThat(run(Rules.PARTITION_SKEW, topics(topic("orders", partition(0, 500, 599), partition(1, 500, 500),
+                partition(2, 500, 500))))).isEmpty();
+    }
+
+    @Test
+    void thresholdsRejectAZeroSkewMinGrowth() {
+        assertThatThrownBy(() -> new Thresholds(1000, 3.0, 100, 1000, 0)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void skewByEndOffsetWhenNothingGrew() {
+        assertThat(run(Rules.PARTITION_SKEW, topics(still("orders", 1000, 0, 0, 0))))
+                .singleElement().satisfies(f -> assertThat(f.evidence().get(0).metric()).isEqualTo("end-offset-over-mean"));
+        assertThat(run(Rules.PARTITION_SKEW, topics(still("orders", 300, 300, 400)))).isEmpty();
+        // Below skewMinMessages, and with a single partition, nothing is judged.
+        assertThat(run(Rules.PARTITION_SKEW, topics(still("orders", 999, 0, 0, 0)))).isEmpty();
+        assertThat(run(Rules.PARTITION_SKEW, topics(still("orders", 100_000)))).isEmpty();
+    }
+
+    @Test
+    void lagGrowingNeedsBothGrowthAndSize() {
+        assertThat(run(Rules.CONSUMER_LAG_GROWING, groups(group("g", "STABLE", 1, offsets(0, 0, 0, 900, 1000, "m")))))
+                .singleElement().satisfies(f -> assertThat(f.evidence()).extracting(Evidence::metric, Evidence::value)
+                        .containsExactly(org.assertj.core.groups.Tuple.tuple("total-lag-first", "900"),
+                                org.assertj.core.groups.Tuple.tuple("total-lag-growth", "100"),
+                                org.assertj.core.groups.Tuple.tuple("total-lag-second", "1000")));
+        // growth 99; lag 999; large but shrinking
+        for (GroupPart g : List.of(group("g", "STABLE", 1, offsets(0, 0, 0, 901, 1000, "m")),
+                group("g", "STABLE", 1, offsets(0, 0, 0, 800, 999, "m")),
+                group("g", "STABLE", 1, offsets(0, 0, 4000, 9000, 9000, "m")))) {
+            assertThat(run(Rules.CONSUMER_LAG_GROWING, groups(g))).isEmpty();
+        }
+    }
+
+    @Test
+    void stuckConsumer() {
+        DiagnosticSnapshot s = groups(group("g", "STABLE", 1, offsets(0, 50, 50, 60, 70, "m"),
+                offsets(1, 50, 60, 60, 70, "m")));
+        assertThat(run(Rules.STUCK_CONSUMER, s)).singleElement().satisfies(f -> {
+            assertThat(f.severity()).isEqualTo(Severity.CRITICAL);
+            assertThat(f.evidence()).singleElement().satisfies(e -> {
+                assertThat(e.partition()).isZero();
+                assertThat(e.value()).isEqualTo("20 (committed 50 unchanged, end 60 -> 70)");
+            });
+        });
+        // No members; no new messages; no lag.
+        for (GroupPart g : List.of(group("g", "EMPTY", 0, offsets(0, 50, 50, 60, 70, null)),
+                group("g", "STABLE", 1, offsets(0, 50, 50, 70, 70, "m")),
+                group("g", "STABLE", 1, offsets(0, 80, 80, 60, 70, "m")))) {
+            assertThat(run(Rules.STUCK_CONSUMER, groups(g))).isEmpty();
+        }
+    }
+
+    @Test
+    void lagWithoutMembers() {
+        assertThat(run(Rules.LAG_WITHOUT_MEMBERS, groups(group("g", "EMPTY", 0, offsets(0, 4, 4, 10, 10, null)))))
+                .singleElement().satisfies(f -> assertThat(f.evidence()).contains(
+                        new Evidence("group", null, null, "g", "total-lag", "6", "> 0"),
+                        new Evidence("group-partition", "orders", 0, "g", "lag", "6", "> 0")));
+        assertThat(run(Rules.LAG_WITHOUT_MEMBERS, groups(group("g", "EMPTY", 0, offsets(0, 10, 10, 10, 10, null)))))
+                .isEmpty();
+        assertThat(run(Rules.LAG_WITHOUT_MEMBERS, groups(group("g", "STABLE", 1, offsets(0, 4, 4, 10, 10, "m")))))
+                .isEmpty();
+    }
+
+    @Test
+    void rebalancingOnlyWhenItLasts() {
+        GroupPart both = new GroupPart("g", "PREPARING_REBALANCE", "COMPLETING_REBALANCE", 2, List.of());
+        GroupPart once = new GroupPart("g", "PREPARING_REBALANCE", "STABLE", 2, List.of());
+        assertThat(run(Rules.REBALANCING_GROUP, groups(both))).hasSize(1);
+        assertThat(run(Rules.REBALANCING_GROUP, groups(once))).isEmpty();
+        assertThat(run(Rules.REBALANCING_GROUP, groups(group("g", "STABLE", 2)))).isEmpty();
+    }
+
+    @Test
+    void unassignedPartitions() {
+        assertThat(run(Rules.UNASSIGNED_PARTITIONS, groups(group("g", "STABLE", 1, offsets(0, 1, 1, 1, 1, "m"),
+                offsets(1, 1, 1, 1, 1, null))))).singleElement()
+                .satisfies(f -> assertThat(f.evidence()).extracting(Evidence::partition).containsExactly(1));
+        assertThat(run(Rules.UNASSIGNED_PARTITIONS, groups(group("g", "EMPTY", 0, offsets(0, 1, 1, 1, 1, null)))))
+                .isEmpty();
+        assertThat(run(Rules.UNASSIGNED_PARTITIONS, groups(group("g", "STABLE", 1, offsets(0, 1, 1, 1, 1, "m")))))
+                .isEmpty();
+    }
+
+    @Test
+    void dlqInflowAndBacklog() {
+        assertThat(run(Rules.DLQ_INFLOW, topics(dlq("orders.dlq", partition(0, 10, 20))))).singleElement()
+                .satisfies(f -> {
+                    assertThat(f.severity()).isEqualTo(Severity.WARNING);
+                    assertThat(f.evidence()).extracting(Evidence::value).containsExactly("10", "2.00");
+                });
+        assertThat(run(Rules.DLQ_INFLOW, topics(dlq("orders.dlq", partition(0, 10, 10))))).singleElement()
+                .satisfies(f -> assertThat(f.severity()).isEqualTo(Severity.INFO));
+        assertThat(run(Rules.DLQ_INFLOW, topics(dlq("orders.dlq", partition(0, 0, 0))))).isEmpty();
+        assertThat(run(Rules.DLQ_INFLOW, topics(topic("orders", partition(0, 10, 20))))).isEmpty();
+    }
+
+    @Test
+    void findingsAreOrderedBySeverityRuleAndReference() {
+        DiagnosticSnapshot s = Snapshots.of(
+                List.of(topic("b", partition(0, 1, List.of(1))), topic("a", partition(0, 1, List.of(1))),
+                        topic("z", partition(0, null, List.of()))),
+                List.of(group("g", "EMPTY", 0, offsets(0, 0, 0, 1, 1, null))));
+        assertThat(Rules.evaluate(s, T)).extracting(Finding::ruleId).containsExactly("offline-partitions",
+                "lag-without-members", "under-replicated-partitions", "under-replicated-partitions");
+        assertThat(Rules.evaluate(s, T)).filteredOn(f -> f.ruleId().startsWith("under"))
+                .extracting(f -> f.evidence().get(0).topic()).containsExactly("a", "b");
+    }
+
+    @Test
+    void thresholdsAreValidated() {
+        assertThatThrownBy(() -> new Thresholds(1, 1.0, 1, 1, 1)).isInstanceOf(IllegalArgumentException.class);
+    }
+}

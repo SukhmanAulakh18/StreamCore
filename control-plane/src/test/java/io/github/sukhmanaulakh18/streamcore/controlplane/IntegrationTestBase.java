@@ -91,6 +91,8 @@ public abstract class IntegrationTestBase {
         registry.add("streamcore.replay.checkpoint-records", () -> "200");
         registry.add("streamcore.replay.checkpoint-interval", () -> "1s");
         registry.add("streamcore.replay.sweep-interval", () -> "1h");
+        // A short diagnostics window: long enough to observe a running report, short enough for tests (default 5s).
+        registry.add("streamcore.diagnostics.window", () -> "1s");
         registry.add("streamcore.clusters.allowed-hosts", () -> "localhost,127.0.0.1,kafka," + KAFKA.getHost());
     }
 

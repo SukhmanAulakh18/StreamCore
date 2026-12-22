@@ -139,6 +139,9 @@ Spring Boot's usual relaxed binding applies: `streamcore.events.preview-bytes` c
 | `streamcore.stream.max-streams-per-workspace` | `4` | Maximum concurrent SSE streams per workspace; more get 503. |
 | `streamcore.stream.timeout-seconds` | `300` | A stream ends after this long; the client reconnects. |
 | `streamcore.stream.keep-alive-seconds` | `15` | Interval of SSE keep-alive comments. |
+| `streamcore.diagnostics.window` | `15s` | Time between the two samples of a diagnostic report; above 0, at most 30s ([diagnostics](../diagnostics/README.md)). |
+| `streamcore.diagnostics.max-topics` / `.max-groups` | `500` / `200` | Most topics and consumer groups read into a snapshot. |
+| `streamcore.diagnostics.thresholds.skew-min-messages` / `.skew-ratio` / `.lag-growth-min` / `.lag-min` / `.skew-min-growth` | `1000` / `3.0` / `100` / `1000` / `100` | Rule thresholds. |
 | `spring.threads.virtual.enabled` | `true` | Request threads are virtual threads. |
 
 ## Cluster credentials (milestone 4.2, ADR-0017)
@@ -244,6 +247,11 @@ The lab operations (`docs/api/openapi.yaml`, tag `lab`) run the `lab` library in
 - Limitation: redaction applies to text that parses as a JSON object or array. A secret inside plain text, malformed
   JSON, or an encoding the control plane does not parse (Avro, Protobuf, base64) is shown as is. Event payloads are
   never logged and never stored.
+
+## Diagnostics (ADR-0023)
+
+`/clusters/{clusterId}/diagnostics` collects a metadata snapshot and runs deterministic rules over it. See
+[docs/diagnostics](../diagnostics/README.md).
 
 ## Errors
 

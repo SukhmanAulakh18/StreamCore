@@ -54,7 +54,7 @@ public class ConnectionService {
     }
 
     /** A fixed message for the caller: authentication failed, timed out, or could not connect. */
-    static String publicMessage(Throwable e) {
+    public static String publicMessage(Throwable e) {
         for (Throwable t = e; t != null; t = t.getCause()) {
             if (t instanceof org.apache.kafka.common.errors.AuthenticationException
                     || t instanceof org.apache.kafka.common.errors.AuthorizationException) {

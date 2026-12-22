@@ -33,6 +33,7 @@ dependencies {
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.testcontainers.kafka)
     testImplementation(libs.testcontainers.junit)
+    testImplementation(libs.jqwik)
     testRuntimeOnly(libs.junit.launcher)
 }
 
