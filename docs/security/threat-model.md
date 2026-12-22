@@ -32,5 +32,16 @@ Kafka cluster credentials · event payloads (may contain personal data) · API k
 | T-13 | Audit log tampering | Append-only table; the application role cannot update or delete it; hash-chained entries | `AuditTest` (app role cannot update or delete; triggers reject changes; chain verification finds the first broken row) |
 | T-14 | Supply chain: malicious dependency | Pinned versions, lockfiles, Dependabot, `gradle dependency verification` metadata, CodeQL | CI |
 
+### AWS environment (M9.3)
+
+[deploy/terraform/aws](../../deploy/terraform/aws/README.md) adds a boundary: internet ↔ the single host, and host ↔ AWS APIs. It has not been applied in a real account. "Static scan" below means `scripts/terraform-check.sh` (Terraform validate and checkov), which checks the configuration, not a running account.
+
+| ID | Threat | Mitigation | Verified by |
+|---|---|---|---|
+| T-15 | Attack on the public host (open ports, stolen or guessed SSH access) | Security group opens only TCP 80 and 443; no key pair and no SSH, operators use SSM Session Manager; default security group emptied; encrypted root volume. Egress is open, and OS patching is the operator's job | Static scan. Ports and session access not verified on a live host |
+| T-16 | A compromised host or operator path reaches other AWS data, or destroys the backups | Instance role: SSM managed policy, list one bucket, put and get under one prefix, no delete; own Parameter Store values denied (the managed policy would allow them). Bucket private, versioned, TLS only. The host can still overwrite a backup; the older version is kept only for `backup_noncurrent_days` | Static scan and review of `iam.tf`. IAM behaviour not verified in AWS |
+| T-17 | Instance role credentials stolen through SSRF or a compromised container (see T-2) | IMDSv2 required with a hop limit of 1, so bridge-network containers cannot get a token. A host-network container or a host process still can | Static scan (`http_tokens`). Not verified on a live host |
+| T-18 | Unexpected cost: traffic flood, CPU credit surcharge, or abused account credentials | AWS Budgets email at 80% actual and 100% forecast. Alerts only, with a delay; nothing is stopped. No rate limiting or DDoS protection is added in front of the host | Variable validation (positive limit, at least one address). Alert delivery not verified |
+
 ## Out of scope (for now)
 A compromised host OS, malicious operators of a self-hosted install, and side-channel attacks.

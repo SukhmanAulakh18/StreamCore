@@ -84,6 +84,7 @@ Production images, OpenTelemetry, Prometheus and Grafana dashboards, backups, se
   - Status: implemented on 2026-12-22, see [observability](../deploy/observability.md).
 - **M9.2, production stack:** a one-host Compose stack behind Caddy (HTTPS, HSTS), file-based secrets, a production profile that refuses unsafe defaults, encrypted backups with a restore drill test, and runbooks.
 - **M9.3, Terraform:** one small environment (VM, firewall, backup bucket, budget alert), validated in CI and never applied from it.
+  - Status: written and checked statically (format, validate, checkov); not applied in a real AWS account. Stack install steps wait for M9.2. See [deploy on AWS](../deploy/aws.md).
 - **M9.4, API docs, CLI and SDK:** static API docs, personal access tokens, a Java CLI and its client library.
 - **M9.5, security and benchmarks:** an OWASP ZAP baseline and API scan in CI, a threat-model review with a test for each control, and one page of published benchmark results.
 

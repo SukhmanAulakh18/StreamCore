@@ -1,0 +1,48 @@
+#!/bin/bash
+# First-boot setup for Amazon Linux 2023 (arm64). Safe to run again.
+# It writes no secret: the operator adds secrets over SSM (see README.md).
+set -euo pipefail
+
+retry() {
+  local i
+  for i in 1 2 3 4 5; do
+    "$@" && return 0
+    sleep $((i * 10))
+  done
+  return 1
+}
+
+retry dnf install -y docker
+systemctl enable --now docker
+
+# Amazon Linux has no Compose package. Take the binary from Docker's compose-bin
+# image, pinned by digest (v5.8.1, linux/arm64), and check the file as well.
+plugin=/usr/local/lib/docker/cli-plugins/docker-compose
+plugin_sha256=e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce
+image=docker/compose-bin@sha256:666af0d13847241ae602116d0c41eb9ef1fbda0243d0f7609cccfc88de2c382c
+if ! echo "$plugin_sha256  $plugin" | sha256sum --check --status 2>/dev/null; then
+  retry docker pull "$image"
+  container=$(docker create "$image" /docker-compose)
+  tmp=$(mktemp -d)
+  docker cp "$container:/docker-compose" "$tmp/docker-compose"
+  docker rm "$container" >/dev/null
+  echo "$plugin_sha256  $tmp/docker-compose" | sha256sum --check --status
+  install -D -m 0755 "$tmp/docker-compose" "$plugin"
+  rm -rf "$tmp"
+  docker image rm "$image" >/dev/null
+fi
+docker compose version
+
+install -d -m 0750 /opt/streamcore /opt/streamcore/app
+install -d -m 0700 /opt/streamcore/secrets
+
+# Non-secret values for the production stack.
+cat >/opt/streamcore/deploy.env <<'ENV'
+DOMAIN_NAME=${domain_name}
+AWS_REGION=${region}
+BACKUP_BUCKET=${backup_bucket}
+BACKUP_PREFIX=${backup_prefix}
+STREAMCORE_COMPOSE_DIR=/opt/streamcore/app
+STREAMCORE_SECRETS_DIR=/opt/streamcore/secrets
+ENV
+chmod 0640 /opt/streamcore/deploy.env

@@ -1,0 +1,159 @@
+# StreamCore on AWS (Terraform)
+
+One small environment for the single-host deployment of [ADR-0024](../../../docs/adr/0024-deploy-observe-harden.md), milestone M9.3.
+
+**Status: validated statically. Not applied in a real AWS account.** See [What was checked](#what-was-checked).
+
+## What it creates
+
+- A VPC with one public subnet, an internet gateway and a route table. The default security group is emptied.
+- A security group: inbound TCP 80 and 443 from `allowed_ingress_cidrs` (default: anywhere), all outbound.
+- One Graviton EC2 instance (default `t4g.small`) on the latest Amazon Linux 2023 arm64 AMI, with an encrypted gp3 root volume, IMDSv2 required (hop limit 1) and no SSH key pair. First boot installs Docker and Compose.
+- An Elastic IP.
+- A private, versioned, encrypted S3 bucket `<name>-backups-<account>-<region>` that refuses non-TLS requests and expires objects.
+- An IAM role for the instance: Session Manager access, list the backup bucket, read and write objects under `streamcore-backups/`. No delete.
+- A monthly AWS Budgets cost budget with email alerts.
+
+Design notes:
+
+- **Public IP, no NAT gateway.** There is one host and it serves HTTPS itself. A NAT gateway is billed by the hour and would not remove the public entry point. The security group is the inbound control.
+- **Open egress.** The host needs SSM, S3, package and image registries, a certificate authority and your Kafka brokers, whose addresses are not known here. Restrict it if yours are fixed.
+- **Kafka is not created.** The control plane connects to your own cluster. Make sure it is reachable from the Elastic IP, or add your own private connectivity.
+- **No high availability.** One host and one root volume, which holds the database. Backups are the recovery path.
+- **The AMI does not move on its own.** Changes to the latest AMI are ignored, so that `apply` never replaces the host and its volume by surprise. Patch with `dnf` on the host, or replace it deliberately with `-replace=aws_instance.host` after a tested backup.
+
+## Prerequisites
+
+- Terraform 1.9 or newer (checked with 1.17.3). S3 state locking with `use_lockfile` needs 1.11 or newer.
+- An AWS account and credentials allowed to manage VPC, EC2, IAM, S3 and Budgets resources.
+- A domain name you control.
+- For shell access: the AWS CLI and its Session Manager plugin.
+
+## Apply
+
+```sh
+cd deploy/terraform/aws
+cp terraform.tfvars.example terraform.tfvars   # edit it; it is ignored by git
+terraform init
+terraform plan -out=tfplan
+terraform apply tfplan
+```
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `region` | none | AWS region |
+| `domain_name` | none | Name Caddy will serve |
+| `budget_monthly_usd` | none | Monthly budget in USD |
+| `budget_alert_emails` | none | 1 to 10 alert recipients |
+| `name` | `streamcore` | Resource name prefix |
+| `instance_type` | `t4g.small` | Graviton types only |
+| `root_volume_gb` | `20` | Root volume size |
+| `backup_retention_days` | `30` | Days before a backup object expires |
+| `backup_noncurrent_days` | `30` | Days an expired or overwritten version is kept |
+| `backup_kms_key_arn` | `null` | Use a KMS key instead of SSE-S3; the role then gets `kms:GenerateDataKey` and `kms:Decrypt` on it |
+| `allowed_ingress_cidrs` | `["0.0.0.0/0"]` | Who may reach 80 and 443 |
+| `tags` | `{}` | Extra tags |
+
+Then create a DNS `A` record for `domain_name` pointing at the `public_ip` output. If you narrow `allowed_ingress_cidrs`, Caddy's HTTP and TLS certificate challenges will fail unless the certificate authority can still reach the host; you then need another way to get a certificate.
+
+Whether 2 GiB of memory (`t4g.small`) is enough for the production stack, with or without the observability profile, has not been measured.
+
+## Connect
+
+```sh
+terraform output -raw ssm_session_command   # prints: aws ssm start-session --region ... --target i-...
+```
+
+First boot takes a few minutes. Check it with `sudo cloud-init status --wait` and `sudo tail -n 50 /var/log/cloud-init-output.log`, then `docker compose version`.
+
+## Install the stack
+
+> **To be completed by M9.2.** `deploy/production/` does not exist yet, so the file names and commands for the stack are not defined here.
+
+What the instance already provides:
+
+| Path or variable | Meaning |
+|---|---|
+| `/opt/streamcore/app` (`STREAMCORE_COMPOSE_DIR`) | Where the production Compose project goes |
+| `/opt/streamcore/secrets` (`STREAMCORE_SECRETS_DIR`) | Root-only directory for secret files |
+| `/opt/streamcore/deploy.env` | Non-secret values: `DOMAIN_NAME`, `AWS_REGION`, `BACKUP_BUCKET`, `BACKUP_PREFIX` and the two directories |
+
+`deploy.env` is written on first boot only. If you later change `domain_name`, edit the file on the host.
+
+Terraform and first boot write no secret, so none is in user data or state. Put secrets on the host yourself, in a session, one file per secret, without putting values on a command line:
+
+```sh
+sudo -i
+umask 077
+cd /opt/streamcore/secrets
+openssl rand -base64 32 > example-secret   # generate on the host
+cat > example-password                     # or paste, then press Ctrl-D
+```
+
+If Session Manager logging is enabled in your account, what you type or print in a session may be recorded. Keep a copy of the keyring somewhere else, apart from the database backups.
+
+**Backups must be uploaded from the host, not from a bridge-network container:** the hop limit of 1 keeps such containers from getting the instance's AWS credentials. For example `aws s3 cp dump.enc "s3://$BACKUP_BUCKET/$BACKUP_PREFIX"`.
+
+## State
+
+State is local (`terraform.tfstate`, ignored by git). It holds resource details such as the alert email addresses: protect it and keep a copy, because Terraform cannot manage the resources without it.
+
+To move it to S3 with locking, create a separate private, versioned bucket, uncomment the `backend "s3"` block in [versions.tf](versions.tf), set the bucket name and run `terraform init -migrate-state`. `use_lockfile = true` locks with an object in the same bucket, so no DynamoDB table is needed.
+
+## Budget alerts
+
+AWS Budgets emails `budget_alert_emails` when actual cost passes 80% of `budget_monthly_usd`, and when the forecast for the month passes 100%.
+
+- The budget covers **the whole account**, not only these resources.
+- It **only alerts**. Nothing is stopped or deleted.
+- Billing data is not real time, so an alert can lag the spend by hours or more, and a forecast needs some usage history before it exists. Neither behaviour has been observed for this setup.
+
+## Cost
+
+Estimate for `us-east-1`, default sizes, on-demand, 730 hours a month, before tax, credits or free tier. Unit prices were read on 2026-12-22 from the AWS Price List bulk files (`https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/<service>/current/us-east-1/index.csv` for `AmazonEC2`, `AmazonVPC`, `AmazonS3` and `AWSDataTransfer`). Prices change and differ by region.
+
+| Item | Unit price | Monthly |
+|---|---|---|
+| `t4g.small` Linux instance | $0.0168 per hour | $12.26 |
+| Root volume, 20 GB gp3 | $0.08 per GB-month | $1.60 |
+| Public IPv4 address (Elastic IP, in use or idle) | $0.005 per hour | $3.65 |
+| **Fixed total** | | **$17.51** |
+
+Not in the total, because they depend on use:
+
+| Item | Unit price |
+|---|---|
+| S3 Standard storage, first 50 TB (includes old versions) | $0.023 per GB-month |
+| S3 PUT, COPY, POST, LIST | $0.005 per 1,000 |
+| S3 GET and other requests | $0.004 per 10,000 |
+| Data transfer out to the internet, first 10 TB, beyond the free tier | $0.09 per GB |
+| T4g surplus CPU credits (T4g runs in unlimited mode by default) | $0.04 per vCPU-hour |
+
+Data transfer to your Kafka cluster, KMS (if used) and any Session Manager logging are not estimated.
+
+## Destroy
+
+`terraform destroy` removes everything, **including the root volume and the database on it**. Take a backup first. The bucket is deliberately not force-destroyed, so destroy fails while it holds any object version. Either empty it first (the S3 console's "Empty" action removes all versions), or keep the bucket by removing `aws_s3_bucket.backups` and the `aws_s3_bucket_*.backups` resources from state with `terraform state rm` before destroying.
+
+## What was checked
+
+```sh
+scripts/terraform-check.sh   # from the repository root
+```
+
+It runs `terraform fmt -check`, `terraform init -backend=false`, `terraform validate` and, if installed, `checkov` (3.4.15 used; set `REQUIRE_CHECKOV=1` to fail without it). On 2026-12-22 with Terraform 1.17.3 and provider `hashicorp/aws` 6.75.0: format and validate passed; checkov reported 85 passed, 0 failed, 8 skipped. The lock file covers `linux_amd64`, `linux_arm64` and `darwin_arm64`.
+
+Skipped checks, each marked in the code:
+
+| Check | Reason |
+|---|---|
+| `CKV2_AWS_11` VPC flow logs | Log storage cost and no consumer for them on a one-host environment |
+| `CKV_AWS_260` port 80 open | ACME HTTP challenge and the redirect to HTTPS |
+| `CKV_AWS_88` instance has a public IP | The host serves HTTPS itself; no load balancer or NAT |
+| `CKV_AWS_126` detailed monitoring | Billed extra and nothing alarms on it |
+| `CKV_AWS_18` S3 access logging | Needs a second bucket; use CloudTrail data events if access must be audited |
+| `CKV_AWS_144` cross-region replication | Doubles storage for a one-host environment |
+| `CKV_AWS_145` KMS encryption | SSE-S3 by default; `backup_kms_key_arn` selects KMS |
+| `CKV2_AWS_62` S3 event notifications | Nothing consumes them |
+
+**Not verified**, because nothing has been applied: that `plan` and `apply` succeed against AWS, the first-boot script on a real instance, Session Manager access, the IAM permissions in practice, budget emails, and certificate issuance.

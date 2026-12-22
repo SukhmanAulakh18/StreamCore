@@ -74,7 +74,7 @@ Option 2. The target is a small team on one host. Kubernetes is more to run and 
 
 ### M9.5: Security test pass and benchmark publication
 - **Dynamic scan.** OWASP ZAP runs a baseline and an API scan against the production stack in CI, on a throwaway database. Each finding is fixed or recorded with a reason.
-- **Manual review.** A pass over the threat model (T-1 to T-14), with a test reference for each control. The pass checks authentication, CSRF, the session, row-level security bypass attempts, the replay confirmation, and secrets in logs, metrics and traces.
+- **Manual review.** A pass over the threat model (T-1 to T-18), with a test reference for each control. The pass checks authentication, CSRF, the session, row-level security bypass attempts, the replay confirmation, and secrets in logs, metrics and traces.
 - **Benchmarks.** One page collects the benchmark results already measured in Phase 6 and Phase 7, each with its environment and date. New numbers are added only from new runs.
 
 ## Consequences

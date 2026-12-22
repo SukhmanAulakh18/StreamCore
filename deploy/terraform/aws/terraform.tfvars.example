@@ -1,0 +1,15 @@
+# Copy to terraform.tfvars and edit. terraform.tfvars is ignored by git.
+region              = "us-east-1"
+domain_name         = "streamcore.example.com"
+budget_monthly_usd  = 30
+budget_alert_emails = ["ops@example.com"]
+
+# Optional, shown with their defaults.
+# name                   = "streamcore"
+# instance_type          = "t4g.small"
+# root_volume_gb         = 20
+# backup_retention_days  = 30
+# backup_noncurrent_days = 30
+# backup_kms_key_arn     = null
+# allowed_ingress_cidrs  = ["0.0.0.0/0"]
+# tags                   = {}

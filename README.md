@@ -213,7 +213,7 @@ At 40,000 req/s the uncorrected p99 looks healthy while requests wait seconds be
 
 ### Security baseline
 
-The threat model ([T-1 to T-14](docs/security/threat-model.md)) names each risk and the test that verifies its control.
+The threat model ([T-1 to T-18](docs/security/threat-model.md)) names each risk and the test that verifies its control.
 
 | Threat | Control | Decision |
 |---|---|---|
