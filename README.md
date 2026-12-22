@@ -17,7 +17,7 @@
 </div>
 
 > [!NOTE]
-> **Status:** Phases 0 to 7 are complete, including experimental replication. The engine is experimental: not production-ready and not Kafka-compatible. Version 0.1 has not been released. See the [roadmap](#roadmap).
+> **Status:** Phases 0 to 8 are complete, including experimental replication and rule-based diagnostics. The engine is experimental: not production-ready and not Kafka-compatible. Version 0.1 has not been released. See the [roadmap](#roadmap).
 
 ### At a glance
 
@@ -41,6 +41,7 @@ StreamCore addresses each one in a single self-hosted tool. It is a console and 
 |---|---|
 | **Inspect** | Browse topics, partitions and configuration. Read events with sensitive fields redacted. Watch consumer group lag live. |
 | **Recover** | Find failed events in dead letter queues. Replay them with a dry run, an approval step and an audit entry. |
+| **Diagnose** | Ask why a cluster is unhealthy. Rules report each finding with the offsets and metadata behind it. An optional model, off by default, adds hypotheses labelled as unverified. |
 | **Prove** | Run 9 fault experiments against a sample consumer and get a report of invariants passed or failed, with the evidence behind each. |
 | **Secure by default** | Read-only access to your Kafka clusters, tenant isolation, encrypted cluster credentials and a hash-chained audit log. |
 | **Learn** | An experimental engine built from first principles: durable log, partitions, group commit, wire protocol. Benchmarks are published with their environment. |
@@ -248,6 +249,12 @@ A leader that is partitioned from the majority cannot acknowledge: removing a sl
 
 **Evidence.** A seeded fault test runs producers and consumers on a 3-node cluster while a nemesis kills followers, leaders and the controller, cuts Raft links, stalls fetches and slows disks. An offline checker then compares the history with every replica's log. Across 320 seeds and 1,565 injected faults it found no violation: all 113,404 acknowledged `acks=all` records were in the final log, offsets were contiguous, and replicas were byte-identical up to the high watermark. `acks=1` writes can be lost, as designed (5.3% in the same runs). One earlier run had a restarted follower that did not catch up in time; it has not reproduced and is still open. The tolerated and not tolerated faults, all numbers and the test environment are in [faults.md](docs/engine/faults.md); the design details are in [replication.md](docs/engine/replication.md).
 
+### Diagnostics you can check
+
+**Problem.** A diagnosis tool that guesses is worse than none: on call, a confident wrong answer costs more time than no answer.
+**Decision.** Rules come first ([ADR-0023](docs/adr/0023-diagnostics.md)). A report takes two samples of the cluster, 15 seconds apart, with no payloads, keys or credentials. Pure rules turn them into findings, each citing the offsets or metadata it relied on. An optional model, off by default, reads only that stored snapshot through three read-only tools. Its evidence is checked against the snapshot, cluster names are fenced as untrusted data, and its answer is labelled "Model-generated, unverified". A model failure never fails the report.
+**Evidence.** 31 synthetic incidents with known causes score the rules in every build, and CI fails if a score drops. On that set the rules find the main cause in 0.774 of cases, report no wrong causes (precision 1.000) and raise no false alarms on healthy clusters. The set caught one real false positive, lag growth on a busy topic, which was fixed by scaling the rule with throughput. The rules miss causes they do not encode (0 of 3 out-of-scope cases) and do not rank causes in mixed incidents. No model results are published: the model has not been evaluated with an API key. See the [evaluation](docs/diagnostics/evaluation.md).
+
 ## Quick start
 
 Prerequisites: Git and Docker with Compose v2.
@@ -309,10 +316,11 @@ docker-compose.yml  local stack: Kafka, PostgreSQL, control plane, demo producer
 |---|---|
 | Product | [PRD](docs/product/PRD.md) |
 | Architecture | [Architecture](docs/architecture/ARCHITECTURE.md), [technology selection](docs/architecture/technology.md), [data model and API](docs/architecture/data-model-and-api.md) |
-| Decisions | [ADR index](docs/adr/README.md) (ADR-0001 to ADR-0022) |
+| Decisions | [ADR index](docs/adr/README.md) (ADR-0001 to ADR-0023) |
 | Engine | [Storage format](docs/engine/storage-format.md), [write path](docs/engine/write-path.md), [consumer offsets](docs/engine/consumer-offsets.md), [wire protocol](docs/engine/protocol.md), [server and client](docs/engine/server.md) |
 | Control plane and console | [Control plane](docs/control-plane/README.md), [OpenAPI](docs/api/openapi.yaml), [console](docs/console/README.md), [Docker Compose](docs/deploy/compose.md), [demo producer](demo-producer/README.md) |
 | Reliability lab | [Lab guide](docs/lab/README.md) |
+| Diagnostics | [Rules and API](docs/diagnostics/README.md), [evaluation](docs/diagnostics/evaluation.md) |
 | Benchmarks | [Method and results](docs/benchmarks/README.md) |
 | Security | [Threat model](docs/security/threat-model.md), [SECURITY.md](SECURITY.md) |
 | Plan and review | [Roadmap](docs/plan/roadmap.md), [Audit](docs/AUDIT.md) |
@@ -333,7 +341,7 @@ A phase is done only when its software works end to end, its tests pass in CI an
 | 5 | Reliability lab, replay, dead letter queue | ✅ |
 | 6 | Benchmarks, profiling, measured optimisation | ✅ |
 | 7 | Experimental replication | ✅ |
-| 8 | Diagnostics (rules first, optional LLM later) | ⬜ |
+| 8 | Diagnostics (rules first, optional LLM later) | ✅ |
 | 9 | Deploy, observe, harden | ⬜ |
 | 10 | Public release and iteration | ⬜ |
 
