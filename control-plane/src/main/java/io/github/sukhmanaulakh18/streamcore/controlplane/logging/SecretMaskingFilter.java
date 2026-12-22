@@ -24,6 +24,8 @@ public final class SecretMaskingFilter extends TurboFilter {
     private static final Pattern KEYED = Pattern.compile(
             "(?i)((?:ssl\\.key\\.password|ssl\\.keystore\\.key|ssl\\.keystore\\.certificate\\.chain|ssl\\.truststore\\.certificates"
                     + "|clientKeyPassword|clientKeyPem|password)\\s*[=:]\\s*)(\"[^\"]*\"|\\[[^\\]]*\\]|[^\\s,;}]+)");
+    // A whole personal access token; the 8-character display prefix is left readable.
+    private static final Pattern ACCESS_TOKEN = Pattern.compile("sct_[A-Za-z0-9_-]{20,}");
     private static final Pattern PEM_KEY = Pattern.compile(
             "-----BEGIN ([A-Z ]*PRIVATE KEY)-----.*?-----END \\1-----", Pattern.DOTALL);
 
@@ -53,6 +55,7 @@ public final class SecretMaskingFilter extends TurboFilter {
             return null;
         }
         String s = PEM_KEY.matcher(text).replaceAll("-----BEGIN $1-----" + MASK + "-----END $1-----");
+        s = ACCESS_TOKEN.matcher(s).replaceAll("sct_" + MASK);
         s = JAAS.matcher(s).replaceAll("$1" + MASK);
         s = QUOTED.matcher(s).replaceAll("$1" + MASK + "$3");
         s = KEYED.matcher(s).replaceAll("$1" + MASK);

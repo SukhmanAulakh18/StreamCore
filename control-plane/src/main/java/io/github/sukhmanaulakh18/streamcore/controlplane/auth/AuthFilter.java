@@ -1,11 +1,15 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.auth;
 
 import io.github.sukhmanaulakh18.streamcore.controlplane.apikey.ApiKeyService;
+import io.github.sukhmanaulakh18.streamcore.controlplane.token.AccessTokenService;
+import io.github.sukhmanaulakh18.streamcore.controlplane.token.AccessTokens;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.security.core.context.SecurityContext;
@@ -13,7 +17,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Authenticates a request as an API key ({@code Authorization: Bearer sc_...}) or as a console session cookie.
+ * Authenticates a request as a personal access token ({@code Authorization: Bearer sct_...}), an API key
+ * ({@code Bearer sc_...}) or a console session cookie. A request with both an access token and the cookie is refused.
  * A bearer header is the only credential considered when present: a bad key never falls back to the cookie, which
  * is also why bearer requests are exempt from CSRF checks. Not a Spring bean on purpose, so Boot does not also
  * register it as a servlet filter; it is added to the security chain in {@link SecurityConfig}.
@@ -23,11 +28,30 @@ final class AuthFilter extends OncePerRequestFilter {
     private final ApiKeyService apiKeys;
     private final SessionService sessions;
     private final UserRepository users;
+    private final AccessTokenService accessTokens;
+    private final LoginRateLimiter limiter;
+    private final ProblemWriter problems;
 
-    AuthFilter(ApiKeyService apiKeys, SessionService sessions, UserRepository users) {
+    AuthFilter(ApiKeyService apiKeys, AccessTokenService accessTokens, SessionService sessions, UserRepository users,
+            LoginRateLimiter limiter, ProblemWriter problems) {
         this.apiKeys = apiKeys;
+        this.accessTokens = accessTokens;
+        this.limiter = limiter;
+        this.problems = problems;
         this.sessions = sessions;
         this.users = users;
+    }
+
+    private static boolean hasSessionCookie(HttpServletRequest request) {
+        Cookie[] cookies = request.getCookies();
+        if (cookies != null) {
+            for (Cookie c : cookies) {
+                if (SecurityConfig.SESSION_COOKIE.equals(c.getName())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     static boolean hasBearer(HttpServletRequest request) {
@@ -40,7 +64,32 @@ final class AuthFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         Optional<? extends Caller> caller;
         if (hasBearer(request)) {
-            caller = apiKeys.authenticate(request.getHeader("Authorization").substring(7).strip());
+            String address = request.getRemoteAddr();
+            Optional<Duration> wait = limiter.bearerBlockedFor(address);
+            if (wait.isPresent()) {
+                response.setHeader("Retry-After", Long.toString(Math.max(1, wait.get().toSeconds())));
+                problems.write(request, response, 429, "too-many-requests", "Too many requests",
+                        "Too many failed credentials from this address. Try again later.");
+                return;
+            }
+            String credential = request.getHeader("Authorization").substring(7).strip();
+            boolean personal = credential.startsWith(AccessTokens.PREFIX);
+            if (personal && hasSessionCookie(request)) {
+                // API keys keep their older rule (the header wins, the cookie is ignored).
+                problems.write(request, response, 400, "bad-request", "Bad request",
+                        "Send either a session cookie or an access token, not both.");
+                return;
+            }
+            caller = personal ? accessTokens.authenticate(credential) : apiKeys.authenticate(credential);
+            if (caller.isEmpty()) {
+                limiter.recordBearerFailure(address);
+                if (personal) {
+                    // Refused here, also on public routes: a bad token is never silently ignored.
+                    problems.write(request, response, 401, "unauthorized", "Unauthorized",
+                            "Authentication is required or the credentials are not valid.");
+                    return;
+                }
+            }
         } else {
             caller = sessions.userOf(request.getSession(false)).flatMap(this::user);
         }

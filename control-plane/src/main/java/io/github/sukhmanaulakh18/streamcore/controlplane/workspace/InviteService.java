@@ -87,6 +87,7 @@ public class InviteService {
             }
             UUID creator = switch (ctx.caller()) {
                 case Caller.User u -> u.id();
+                case Caller.Token t -> t.userId();
                 case Caller.Key k -> keys.find(ctx.id(), k.id()).orElseThrow(() -> ApiException.notFound("API key")).createdBy();
             };
             UUID id = invites.insert(ctx.id(), hashToken(token), role.value(), note, creator, now, now.plus(VALIDITY));

@@ -1,0 +1,1 @@
+{"groupId":"billing","state":"EMPTY","members":[],"partitions":[{"topic":"orders","partition":0,"committedOffset":20,"endOffset":20,"lag":0,"memberId":null},{"topic":"orders","partition":1,"committedOffset":0,"endOffset":10,"lag":10,"memberId":null}],"totalLag":10}

@@ -310,7 +310,31 @@ export interface ApiKeyCreated extends ApiKey {
   key: string;
 }
 
-export type AuditActorType = "user" | "api_key" | "system";
+export interface AccessToken {
+  id: string;
+  name: string;
+  prefix: string;
+  role: Role;
+  user: User;
+  createdAt: string;
+  expiresAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}
+export type AccessTokenPage = Page<AccessToken>;
+
+export interface AccessTokenCreate {
+  name: string;
+  role: ApiKeyRole;
+  expiresInDays: number;
+}
+
+/** `token` is returned once; never persist it. */
+export interface AccessTokenCreated extends AccessToken {
+  token: string;
+}
+
+export type AuditActorType = "user" | "api_key" | "access_token" | "system";
 
 export interface AuditEvent {
   id: number;

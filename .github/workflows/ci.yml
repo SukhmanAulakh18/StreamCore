@@ -55,6 +55,13 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: API reference (lint the spec and render static HTML)
+        working-directory: .
+        run: ./scripts/build-api-docs.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: api-docs
+          path: build/api-docs/
 
   images:
     runs-on: ubuntu-latest

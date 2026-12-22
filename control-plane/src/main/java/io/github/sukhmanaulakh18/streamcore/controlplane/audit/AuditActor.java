@@ -4,7 +4,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Caller;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.CallerAuthentication;
 import java.util.UUID;
 
-/** Who an audit event is attributed to. {@code type} is {@code user}, {@code api_key} or {@code system}. */
+/** Who an audit event is attributed to. {@code type} is {@code user}, {@code api_key}, {@code access_token} or {@code system}. */
 public record AuditActor(String type, UUID id, String label) {
 
     public static AuditActor of(Caller caller) {

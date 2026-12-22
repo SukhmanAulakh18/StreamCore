@@ -2,6 +2,9 @@ import { notifyUnauthorized, readCookie } from "./session";
 import type {
   ApiKeyCreate,
   ApiKeyCreated,
+  AccessTokenCreate,
+  AccessTokenCreated,
+  AccessTokenPage,
   ApiKeyPage,
   AuditEventPage,
   AuditVerification,
@@ -194,6 +197,10 @@ export const api = {
   listApiKeys: (ws: string, q: Q = {}, signal?: AbortSignal) => request<ApiKeyPage>(`${wsBase(ws)}/api-keys`, { query: q, ...sig(signal) }),
   createApiKey: (ws: string, body: ApiKeyCreate) => request<ApiKeyCreated>(`${wsBase(ws)}/api-keys`, { method: "POST", body }),
   revokeApiKey: (ws: string, id: string) => request<void>(`${wsBase(ws)}/api-keys/${seg(id)}`, { method: "DELETE" }),
+  listAccessTokens: (ws: string, q: Q = {}, signal?: AbortSignal) =>
+    request<AccessTokenPage>(`${wsBase(ws)}/tokens`, { query: q, ...sig(signal) }),
+  createAccessToken: (ws: string, body: AccessTokenCreate) => request<AccessTokenCreated>(`${wsBase(ws)}/tokens`, { method: "POST", body }),
+  revokeAccessToken: (ws: string, id: string) => request<void>(`${wsBase(ws)}/tokens/${seg(id)}`, { method: "DELETE" }),
   listAuditEvents: (ws: string, q: Q = {}, signal?: AbortSignal) =>
     request<AuditEventPage>(`${wsBase(ws)}/audit-events`, { query: q, ...sig(signal) }),
   verifyAuditChain: (ws: string) => request<AuditVerification>(`${wsBase(ws)}/audit-events/verification`, { method: "POST" }),

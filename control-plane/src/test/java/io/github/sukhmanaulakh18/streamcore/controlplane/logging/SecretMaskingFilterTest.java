@@ -33,6 +33,14 @@ class SecretMaskingFilterTest {
     }
 
     @Test
+    void masksAWholeAccessTokenButKeepsItsDisplayPrefix() {
+        LoggerFactory.getLogger("test.masking").warn("bad header Bearer sct_{}", "A".repeat(43));
+        LoggerFactory.getLogger("test.masking").info("token sct_abcd1234 revoked");
+        String all = String.join("\n", lines());
+        assertThat(all).doesNotContain("A".repeat(20)).contains("sct_***").contains("sct_abcd1234");
+    }
+
+    @Test
     void masksKnownSecretKeysInAnyMessage() {
         var log = LoggerFactory.getLogger("test.masking");
         log.info("config sasl.jaas.config = org.apache.kafka.common.security.scram.ScramLoginModule required username=\"u\" password=\"p\\\"w\";");

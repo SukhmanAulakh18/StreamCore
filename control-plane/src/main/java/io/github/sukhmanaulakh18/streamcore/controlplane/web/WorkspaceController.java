@@ -7,7 +7,9 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.InviteService
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.Member;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.Membership;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.MinRole;
+import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.NoAccessToken;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.SessionOnly;
+import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.TokenAllowed;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.Workspace;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceContext;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceService;
@@ -48,6 +50,7 @@ public class WorkspaceController {
     }
 
     @GetMapping("/workspaces")
+    @TokenAllowed
     public Paging.Page<Membership> list(@RequestParam(required = false) Integer limit,
             @RequestParam(required = false) String cursor) {
         return workspaces.list(CallerAuthentication.current().orElseThrow(ApiException::unauthorized), limit, cursor);
@@ -79,12 +82,14 @@ public class WorkspaceController {
         return workspaces.members(ctx, limit, cursor);
     }
 
+    @NoAccessToken
     @PatchMapping("/workspaces/{ws}/members/{userId}")
     @MinRole(Role.ADMIN)
     public Member updateMember(WorkspaceContext ctx, @PathVariable String userId, @RequestBody RoleBody body) {
         return workspaces.updateMember(ctx, uuid(userId, "Member"), body.role());
     }
 
+    @NoAccessToken
     @DeleteMapping("/workspaces/{ws}/members/{userId}")
     @MinRole(Role.ADMIN)
     public ResponseEntity<Void> removeMember(WorkspaceContext ctx, @PathVariable String userId) {
@@ -98,6 +103,7 @@ public class WorkspaceController {
         return Map.of("items", invites.list(ctx.id()));
     }
 
+    @NoAccessToken
     @PostMapping("/workspaces/{ws}/invites")
     @MinRole(Role.ADMIN)
     public ResponseEntity<InviteCreated> createInvite(WorkspaceContext ctx, @RequestBody InviteBody body) {

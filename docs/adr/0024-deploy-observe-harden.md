@@ -72,6 +72,11 @@ Option 2. The target is a small team on one host. Kubernetes is more to run and 
 - A Java CLI (`streamcore`, built with picocli) covers clusters, topics, consumer lag, diagnostics and replay plans. It never handles a production replay confirmation non-interactively.
 - The Java SDK is the CLI's own client library, published as a module. Other languages are left to OpenAPI generators and are not maintained here.
 
+Implementation notes (M9.4):
+- Tokens are refused more than account and token endpoints: also API-key creation, invites, member changes, and changes that decide whether a replay target is a sandbox, because each would be a way around the rule that a person confirms a production replay. Workspace API keys (ADR-0016) behave as before, including that an admin key can approve a production replay.
+- The API reference is rendered by a small script in this repository. Redocly CLI lints and bundles the contract; its `build-docs` page loads its renderer from a CDN.
+- The CLI and client accept plain `http` only for loopback addresses, so a token is not sent in clear over a network.
+
 ### M9.5: Security test pass and benchmark publication
 - **Dynamic scan.** OWASP ZAP runs a baseline and an API scan against the production stack in CI, on a throwaway database. Each finding is fixed or recorded with a reason.
 - **Manual review.** A pass over the threat model (T-1 to T-18), with a test reference for each control. The pass checks authentication, CSRF, the session, row-level security bypass attempts, the replay confirmation, and secrets in logs, metrics and traces.

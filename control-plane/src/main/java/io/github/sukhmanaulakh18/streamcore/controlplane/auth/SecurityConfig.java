@@ -1,10 +1,14 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.auth;
 
 import io.github.sukhmanaulakh18.streamcore.controlplane.apikey.ApiKeyService;
+import io.github.sukhmanaulakh18.streamcore.controlplane.token.AccessTokenService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.config.StreamcoreProperties;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfToken;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -60,9 +64,10 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(
             HttpSecurity http, CookieCsrfTokenRepository csrfTokenRepository, ApiKeyService apiKeys,
-            SessionService sessions, UserRepository users, ProblemWriter problems) {
+            SessionService sessions, UserRepository users, ProblemWriter problems,
+            AccessTokenService accessTokens, LoginRateLimiter limiter) {
         http
-                .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokenRepository)
+                .csrf(csrf -> csrf.spa().csrfTokenRepository(notForBearer(csrfTokenRepository))
                         .requireCsrfProtectionMatcher(SecurityConfig::needsCsrfCheck))
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .headers(AbstractHttpConfigurer::disable)
@@ -87,8 +92,30 @@ public class SecurityConfig {
                                         ? "The CSRF token is missing or wrong. Send the XSRF-TOKEN cookie value in the X-XSRF-TOKEN header."
                                         : "Access is denied.")))
                 .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
-                .addFilterBefore(new AuthFilter(apiKeys, sessions, users), AuthorizationFilter.class);
+                .addFilterBefore(new AuthFilter(apiKeys, accessTokens, sessions, users, limiter, problems), AuthorizationFilter.class);
         return http.build();
+    }
+
+    /** A bearer request gets no CSRF cookie: it never uses one, and a token client should receive no cookies. */
+    private static CsrfTokenRepository notForBearer(CsrfTokenRepository cookies) {
+        return new CsrfTokenRepository() {
+            @Override
+            public CsrfToken generateToken(HttpServletRequest request) {
+                return cookies.generateToken(request);
+            }
+
+            @Override
+            public void saveToken(CsrfToken token, HttpServletRequest request, HttpServletResponse response) {
+                if (!AuthFilter.hasBearer(request)) {
+                    cookies.saveToken(token, request, response);
+                }
+            }
+
+            @Override
+            public CsrfToken loadToken(HttpServletRequest request) {
+                return cookies.loadToken(request);
+            }
+        };
     }
 
     /**

@@ -155,6 +155,19 @@ public class LoginRateLimiter {
         }
     }
 
+    /** How long this address must wait before another bearer credential is looked at, after too many bad ones. */
+    public synchronized Optional<Duration> bearerBlockedFor(String address) {
+        Instant now = clock.instant();
+        Entry e = entries.get("bearer-ip:" + address);
+        return e != null && e.blockedUntil() != null && e.blockedUntil().isAfter(now)
+                ? Optional.of(Duration.between(now, e.blockedUntil())) : Optional.empty();
+    }
+
+    /** A bearer credential that did not authenticate. */
+    public synchronized void recordBearerFailure(String address) {
+        recordFailureKeys(new String[] {"bearer-ip:" + address});
+    }
+
     /** Forgets everything. For tests. */
     public synchronized void reset() {
         entries.clear();

@@ -1,6 +1,7 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.workspace;
 
 import io.github.sukhmanaulakh18.streamcore.controlplane.apikey.ApiKeyService;
+import io.github.sukhmanaulakh18.streamcore.controlplane.token.AccessTokenService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.audit.AuditLog;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Caller;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Role;
@@ -25,12 +26,15 @@ public class WorkspaceService {
     private final WorkspaceTx tx;
     private final AuditLog audit;
     private final ApiKeyService apiKeys;
+    private final AccessTokenService accessTokens;
 
-    public WorkspaceService(WorkspaceRepository repository, WorkspaceTx tx, AuditLog audit, ApiKeyService apiKeys) {
+    public WorkspaceService(WorkspaceRepository repository, WorkspaceTx tx, AuditLog audit, ApiKeyService apiKeys,
+            AccessTokenService accessTokens) {
         this.repository = repository;
         this.tx = tx;
         this.audit = audit;
         this.apiKeys = apiKeys;
+        this.accessTokens = accessTokens;
     }
 
     public Workspace create(Caller.User user, String slug, String name) {
@@ -76,16 +80,24 @@ public class WorkspaceService {
         int limit = Paging.limit(limitParam);
         String after = cursor == null ? null : Cursors.decodeText(cursor);
         if (caller instanceof Caller.Key key) {
-            if (after != null) {
-                return new Paging.Page<>(List.of(), null);
-            }
-            List<Membership> one = repository.findById(key.workspaceId()).stream()
-                    .map(w -> new Membership(w, key.role().value())).toList();
-            return new Paging.Page<>(one, null);
+            return only(key.workspaceId(), key.role(), after);
+        }
+        if (caller instanceof Caller.Token token) {
+            return only(token.workspaceId(), token.role(), after);
         }
         List<WorkspaceRepository.Resolved> rows = repository.membershipsOf(((Caller.User) caller).id(), after, limit + 1);
         List<Membership> items = rows.stream().limit(limit).map(r -> new Membership(r.workspace(), r.role())).toList();
         return new Paging.Page<>(items, rows.size() > limit ? Cursors.encodeText(items.get(limit - 1).workspace().slug()) : null);
+    }
+
+    /** The one workspace a key or token is bound to. */
+    private Paging.Page<Membership> only(UUID workspaceId, Role role, String after) {
+        if (after != null) {
+            return new Paging.Page<>(List.of(), null);
+        }
+        List<Membership> one = repository.findById(workspaceId).stream()
+                .map(w -> new Membership(w, role.value())).toList();
+        return new Paging.Page<>(one, null);
     }
 
     public List<Membership> allOf(UUID userId) {
@@ -144,6 +156,7 @@ public class WorkspaceService {
             }
             repository.removeMember(ctx.id(), userId);
             apiKeys.revokeCreatedBy(ctx.id(), userId, "creator removed from workspace");
+            accessTokens.revokeForMember(ctx.id(), userId, "owner removed from workspace");
             audit.append(ctx.id(), "member.removed", userId.toString(),
                     Map.of("email", target.user().email(), "role", current.value()));
             return null;

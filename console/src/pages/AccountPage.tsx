@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { api } from "@/api/client";
 import { clearLastWorkspace } from "@/api/session";
+import { AccessTokensSection } from "@/components/AccessTokensSection";
 import { Field, FormError, toApiError } from "@/components/form";
 import { ErrorState, Loading, PageHeader } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -91,6 +92,7 @@ export function AccountPage() {
       </dl>
       <h2 className="mb-3 text-base font-semibold">Change password</h2>
       <PasswordForm />
+      <AccessTokensSection workspaces={me.data.workspaces} />
     </div>
   );
 }

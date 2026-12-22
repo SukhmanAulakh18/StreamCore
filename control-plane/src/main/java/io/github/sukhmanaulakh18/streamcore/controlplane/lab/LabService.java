@@ -306,6 +306,7 @@ public class LabService {
     private UUID requester(UUID ws, Caller caller) {
         return switch (caller) {
             case Caller.User u -> u.id();
+            case Caller.Token t -> t.userId();
             case Caller.Key k -> tx.inWorkspace(ws, () -> repository.keyCreator(ws, k.id()))
                     .orElseThrow(ApiException::unauthorized);
         };

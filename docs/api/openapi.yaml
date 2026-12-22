@@ -1,11 +1,14 @@
 openapi: 3.1.0
 info:
   title: StreamCore control plane API
-  version: 0.5.1
-  summary: Accounts, workspaces, Kafka inspection, replay and the reliability lab.
+  version: 0.6.0
+  summary: Accounts, workspaces, access tokens, Kafka inspection, replay, diagnostics and the reliability lab.
   description: |
-    Phase 4 contract. Every `/api/v1` operation needs a console session cookie or an API key,
-    except registration, login and invite lookup (ADR-0016). Cookie-authenticated mutations
+    Every `/api/v1` operation needs a console session cookie, a personal access token or a
+    workspace API key, except registration, login and invite lookup (ADR-0016, ADR-0024). A
+    request with both the session cookie and an access token gets 400 (with an API key the
+    header wins and the cookie is ignored).
+    Cookie-authenticated mutations
     must send the `X-XSRF-TOKEN` header with the value of the `XSRF-TOKEN` cookie.
     Each workspace operation declares `x-streamcore-min-role` (`viewer` < `operator` < `admin`
     < `owner`); a member below it gets 403, and a non-member gets 404 for the whole workspace
@@ -19,6 +22,15 @@ info:
       responses are `{items, nextCursor}`, with `nextCursor: null` on the last page.
     - Timestamps are RFC 3339 strings in UTC.
 
+    Personal access tokens (`sct_...`) work only on the workspace they were created in (403
+    elsewhere) and on `GET /api/v1/workspaces`, with the lower of the token's role and the
+    user's current role. They are refused (403) by the auth, account, token, API-key and
+    member-management operations, by approval of a production replay, and when they would set a
+    cluster's sandbox flag or repoint a sandbox cluster. After repeated bad bearer credentials an
+    address gets 429.
+
+    0.6.0: personal access tokens (`/workspaces/{ws}/tokens`); audit `actorType` gains `access_token`.
+
     0.5.1: `TopicDetail` gains `dlq` (same values as `TopicSummary.dlq`); `LabRun` gains the optional
     `progress` (last progress line of a running run) and `error` (why a run ended as `error`).
   license:
@@ -28,8 +40,11 @@ servers:
   - url: http://localhost:8080
 security:
   - session: []
+  - accessToken: []
   - apiKey: []
 tags:
+  - name: tokens
+    description: Personal access tokens. Console session only.
   - name: auth
     description: Registration, login, sessions and the current user.
   - name: workspaces
@@ -543,6 +558,78 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Problem" }
 
+  /api/v1/workspaces/{ws}/tokens:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      tags: [tokens]
+      operationId: listAccessTokens
+      summary: Your personal access tokens in this workspace (or everyone's, for admins). Never includes secrets.
+      x-streamcore-min-role: viewer
+      security:
+        - session: []
+      parameters:
+        - name: scope
+          in: query
+          required: false
+          description: '`own` (default) or `all`; `all` needs the admin role.'
+          schema: { type: string, enum: [own, all] }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: A page of tokens, newest first, including revoked and expired ones.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccessTokenPage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [tokens]
+      operationId: createAccessToken
+      summary: Create a personal access token. The token is in this response only.
+      description: The role may not exceed your own. Sessions only; no token or API key can create a token.
+      x-streamcore-min-role: viewer
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccessTokenCreate" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccessTokenCreated" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/workspaces/{ws}/tokens/{tokenId}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - name: tokenId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [tokens]
+      operationId: revokeAccessToken
+      summary: Revoke your own token (admins may revoke any token in the workspace). Takes effect on the next request.
+      x-streamcore-min-role: viewer
+      security:
+        - session: []
+      responses:
+        "204": { description: Revoked (also when it was already revoked). }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+
   /api/v1/workspaces/{ws}/audit-events:
     parameters:
       - $ref: "#/components/parameters/Workspace"
@@ -1007,7 +1094,8 @@ paths:
       description: |
         An operator may approve a replay whose target cluster is a sandbox. A production replay
         (non-sandbox target) needs an admin and `confirmTopic` equal to the target topic name;
-        otherwise 403. The plan is re-validated; if the source range is gone, 409.
+        otherwise 403. A production job cannot be approved with a personal access token (403), whatever
+        its role or confirmTopic. The plan is re-validated; if the source range is gone, 409.
       x-streamcore-min-role: operator
       requestBody:
         required: false
@@ -1342,10 +1430,17 @@ components:
       scheme: bearer
       bearerFormat: sc_<id>_<secret>
       description: Workspace API key. Valid only for its own workspace and role.
+    accessToken:
+      type: http
+      scheme: bearer
+      bearerFormat: sct_<43 base64url characters>
+      description: >-
+        Personal access token. Valid only for its own workspace, with the lower of its role and the user's current
+        membership role, until it expires or is revoked.
 
   responses:
     Unauthorized:
-      description: Not signed in, the session expired, or the API key is invalid, expired or revoked.
+      description: Not signed in, the session expired, or the API key or access token is invalid, expired or revoked.
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
@@ -1947,6 +2042,39 @@ components:
         workspaceName: { type: string }
         role: { $ref: "#/components/schemas/Role" }
         expiresAt: { type: string, format: date-time }
+    AccessToken:
+      type: object
+      required: [id, name, prefix, role, user, createdAt, expiresAt, lastUsedAt, revokedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        prefix: { type: string, description: '`sct_` and the first 8 characters of the secret, to recognise the token.' }
+        role: { $ref: "#/components/schemas/Role" }
+        user: { $ref: "#/components/schemas/User" }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        lastUsedAt: { type: [string, "null"], format: date-time, description: 'Updated at most once a minute.' }
+        revokedAt: { type: [string, "null"], format: date-time }
+    AccessTokenCreate:
+      type: object
+      required: [name, role]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        role: { type: string, enum: [viewer, operator, admin] }
+        expiresInDays: { type: [integer, "null"], minimum: 1, maximum: 365, description: 'Default 30.' }
+    AccessTokenCreated:
+      allOf:
+        - $ref: "#/components/schemas/AccessToken"
+        - type: object
+          required: [token]
+          properties:
+            token: { type: string, description: 'The full token. Shown only here.' }
+    AccessTokenPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AccessToken" } }
+        nextCursor: { type: [string, "null"] }
     ApiKey:
       type: object
       required: [id, name, prefix, role, createdBy, createdAt, expiresAt, lastUsedAt, revokedAt]
@@ -1990,7 +2118,7 @@ components:
       properties:
         id: { type: integer, format: int64 }
         at: { type: string, format: date-time }
-        actorType: { type: string, enum: [user, api_key, system] }
+        actorType: { type: string, enum: [user, api_key, access_token, system] }
         actorId: { type: [string, "null"], format: uuid }
         actorLabel: { type: string, description: 'Email or key prefix at the time of the event.' }
         action: { type: string, examples: ["cluster.created", "api_key.revoked", "member.role_changed"] }

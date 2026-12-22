@@ -17,7 +17,8 @@ import org.springframework.web.servlet.HandlerMapping;
 /**
  * The single place that resolves {@code {ws}} (a slug) to a workspace id and the caller's effective role, and enforces
  * {@link MinRole} and {@link SessionOnly} before any controller runs (ADR-0016). A caller that is not a member, or an
- * API key of another workspace, gets 404 so slugs cannot be probed; a member below the minimum gets 403.
+ * API key of another workspace, gets 404 so slugs cannot be probed; a member below the minimum gets 403. A personal
+ * access token used on another workspace gets 403.
  */
 @Component
 public class WorkspaceAccessInterceptor implements HandlerInterceptor {
@@ -37,6 +38,7 @@ public class WorkspaceAccessInterceptor implements HandlerInterceptor {
             return true;
         }
         MinRole minRole = method.getMethodAnnotation(MinRole.class);
+        refuseTokens(request, method, minRole);
         boolean sessionOnly = method.hasMethodAnnotation(SessionOnly.class);
         if (minRole == null && !sessionOnly) {
             return true;
@@ -62,6 +64,21 @@ public class WorkspaceAccessInterceptor implements HandlerInterceptor {
         return true;
     }
 
+    /**
+     * Access tokens are default-deny outside a workspace: they reach handlers with a {@link MinRole}, plus those marked
+     * {@link TokenAllowed}, and never a {@link SessionOnly} or {@link NoAccessToken} one.
+     */
+    private static void refuseTokens(HttpServletRequest request, HandlerMethod method, MinRole minRole) {
+        if (!(CallerAuthentication.current().orElse(null) instanceof Caller.Token)
+                || !request.getRequestURI().startsWith("/api/")) {
+            return;
+        }
+        if (method.hasMethodAnnotation(SessionOnly.class) || method.hasMethodAnnotation(NoAccessToken.class)
+                || (minRole == null && !method.hasMethodAnnotation(TokenAllowed.class))) {
+            throw ApiException.forbidden("This operation is not available to access tokens.");
+        }
+    }
+
     private WorkspaceContext resolve(String slug, Caller caller) {
         switch (caller) {
             case Caller.User user -> {
@@ -70,6 +87,12 @@ public class WorkspaceAccessInterceptor implements HandlerInterceptor {
                     throw ApiException.notFound("Workspace");
                 }
                 return new WorkspaceContext(found.get().workspace().id(), slug, Role.parse(found.get().role()), caller);
+            }
+            case Caller.Token token -> {
+                // 403 whether or not the slug exists, so a token cannot probe for workspaces.
+                Workspace ws = workspaces.findBySlug(slug).filter(w -> w.id().equals(token.workspaceId()))
+                        .orElseThrow(() -> ApiException.forbidden("The access token is for another workspace."));
+                return new WorkspaceContext(ws.id(), slug, token.role(), caller);
             }
             case Caller.Key key -> {
                 Workspace ws = workspaces.findBySlug(slug).orElseThrow(() -> ApiException.notFound("Workspace"));

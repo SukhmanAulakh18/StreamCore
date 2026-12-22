@@ -128,6 +128,7 @@ public class ReplayService {
     private UUID requester(UUID ws, Caller caller) {
         return switch (caller) {
             case Caller.User u -> u.id();
+            case Caller.Token t -> t.userId();
             case Caller.Key k -> tx.inWorkspace(ws, () -> repository.keyCreator(ws, k.id()))
                     .orElseThrow(ApiException::unauthorized);
         };
@@ -261,6 +262,11 @@ public class ReplayService {
         }
         boolean production = job.plan().production() || !target.isSandbox();
         if (production) {
+            if (ctx.caller() instanceof Caller.Token) {
+                // The typed confirmation is a human step; a token may plan a production replay but never approve it.
+                throw ApiException.forbidden("A production replay cannot be approved with an access token; "
+                        + "an admin approves it in the console.");
+            }
             if (!ctx.role().atLeast(Role.ADMIN)) {
                 throw ApiException.forbidden("A production replay (the target cluster is not a sandbox) needs an admin.");
             }

@@ -87,6 +87,7 @@ Production images, OpenTelemetry, Prometheus and Grafana dashboards, backups, se
 - **M9.3, Terraform:** one small environment (VM, firewall, backup bucket, budget alert), validated in CI and never applied from it.
   - Status: written and checked statically (format, validate, checkov); not applied in a real AWS account. See [deploy on AWS](../deploy/aws.md).
 - **M9.4, API docs, CLI and SDK:** static API docs, personal access tokens, a Java CLI and its client library.
+  - Status: implemented on 2026-12-22; API docs build, tokens, CLI and Java client checked locally. See [CLI](../cli/README.md) and [API reference](../api/README.md).
 - **M9.5, security and benchmarks:** an OWASP ZAP baseline and API scan in CI, a threat-model review with a test for each control, and one page of published benchmark results.
 
 ## Phase 10: Public release and iteration ⬜

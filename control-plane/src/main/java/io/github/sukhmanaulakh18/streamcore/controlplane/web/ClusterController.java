@@ -1,5 +1,6 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.web;
 
+import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Caller;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Role;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.MinRole;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceContext;
@@ -44,6 +45,9 @@ public class ClusterController {
     @PostMapping
     @MinRole(Role.ADMIN)
     public ResponseEntity<Cluster> create(WorkspaceContext ctx, @RequestBody ClusterCreate body) {
+        if (ctx.caller() instanceof Caller.Token && Boolean.TRUE.equals(body.isSandbox())) {
+            throw sandboxNeedsSession();
+        }
         Cluster created = clusters.create(ctx.id(), body);
         return ResponseEntity.created(URI.create("/api/v1/workspaces/" + ctx.slug() + "/clusters/" + created.id())).body(created);
     }
@@ -57,7 +61,25 @@ public class ClusterController {
     @PatchMapping("/{clusterId}")
     @MinRole(Role.ADMIN)
     public Cluster update(WorkspaceContext ctx, @PathVariable String clusterId, @RequestBody ClusterUpdate body) {
+        if (ctx.caller() instanceof Caller.Token && (body.isSandbox() != null
+                || changesConnection(body) && clusters.get(ctx.id(), clusterId).isSandbox())) {
+            throw sandboxNeedsSession();
+        }
         return clusters.update(ctx.id(), clusterId, body);
+    }
+
+    private static boolean changesConnection(ClusterUpdate body) {
+        return body.bootstrapServers() != null || body.securityProtocol() != null || body.credentials() != null
+                || body.clearCredentials() != null;
+    }
+
+    /**
+     * The sandbox flag decides whether a replay needs a human confirmation, so a token may neither set it nor repoint
+     * a sandbox cluster at other brokers (ADR-0024).
+     */
+    private static ApiException sandboxNeedsSession() {
+        return ApiException.forbidden("Marking a cluster as a sandbox, or changing the connection of a sandbox cluster, "
+                + "is not available to access tokens.");
     }
 
     @DeleteMapping("/{clusterId}")

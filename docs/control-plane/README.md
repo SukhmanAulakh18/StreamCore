@@ -11,7 +11,8 @@ demand.
 ## Authentication, roles and tenancy (milestone 4.1)
 
 Design: ADR-0016 (identity, sessions, keys, roles) and ADR-0018 (tenant isolation, audit log). Every `/api/v1` call except
-register, login and the invite preview needs a caller.
+register, login and the invite preview needs a caller: a session, an API key or a
+[personal access token](#personal-access-tokens).
 
 - **Sessions.** `POST /api/v1/auth/login` sets the `SC_SESSION` cookie (HttpOnly, SameSite=Lax, `Secure` by default, no
   max-age). Sessions are stored in PostgreSQL (Spring Session JDBC): idle timeout 12 h, absolute timeout 7 days. Cookie
@@ -64,6 +65,37 @@ grant all on schema public to streamcore_owner;
 
 A Phase 3 Compose volume has no such roles: run `docker compose down -v` (loses the registered clusters) or run the SQL
 above.
+
+## Personal access tokens
+
+A token lets the [`streamcore` CLI](../cli/README.md) and your own scripts act as you in one workspace (ADR-0024,
+threat T-22). Create and revoke tokens in the console, on the Account page, or with the session-only API:
+`POST`, `GET` and `DELETE /api/v1/workspaces/{ws}/tokens` (`GET ?scope=all` lists everyone's, for admins).
+
+- **Format.** `sct_` followed by 32 random bytes in base64url (43 characters). Secret scanners can match
+  `sct_[A-Za-z0-9_-]{43}`. The list shows the first 8 characters after `sct_`.
+- **Storage.** Only the SHA-256 of the whole token. A fast hash is enough because the token has 256 random bits;
+  slow password hashes protect guessable secrets. The token is shown once, in the answer to the create request.
+- **Role.** viewer, operator or admin, never owner, and never above your own when you create it. Each request gets the
+  lower of the token's role and your membership role at that moment. Removing you from the workspace revokes your
+  tokens there; they stay revoked if you rejoin.
+- **Expiry.** Required: 1 to 365 days, default 30. Changing your password does not revoke tokens.
+- **Requests.** `Authorization: Bearer sct_...`. No session, no cookie, no CSRF token. Sending the session cookie as
+  well is a 400. An unknown, expired or revoked token is a 401 with one message for all cases. Another workspace is
+  a 403. Failed bearer credentials count against the client address and then answer 429.
+- **Refused to tokens (403).** Everything under `/api/v1/auth` and `/api/v1/me`, creating a workspace, accepting or
+  creating invites, changing or removing members, the token and API-key creation endpoints, approving a production
+  replay, and setting a cluster's sandbox flag or changing the connection of a sandbox cluster. Each of these could
+  mint more access or get around the human confirmation of a production replay.
+- **Replays.** A token with the operator role may plan any replay (planning is a dry run) and approve a sandbox replay.
+  It can never approve a production replay; an admin does that in the console by typing the topic name. Reject and
+  cancel work as for any caller. Workspace API keys are unchanged by this: an admin API key can still approve a
+  production replay with `confirmTopic`.
+- **Audit.** `access_token.created`, `access_token.first_used` and `access_token.revoked`. Actions taken with a token
+  have actor type `access_token`. Neither the token nor its hash is logged. `lastUsedAt` is written at most once a
+  minute per token.
+
+If a token leaks, see the [leaked token runbook](../runbooks/leaked-token.md).
 
 ## Run locally
 

@@ -1,0 +1,1 @@
+{"items":[{"name":"orders","partitionCount":2,"replicationFactor":1,"internal":false,"messageCount":30,"dlq":"no"},{"name":"orders-copy","partitionCount":1,"replicationFactor":1,"internal":false,"messageCount":0,"dlq":"no"}],"nextCursor":null}

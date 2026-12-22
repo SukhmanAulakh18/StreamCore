@@ -1,0 +1,6 @@
+# Lint rules for docs/api/openapi.yaml, run by scripts/build-api-docs.sh.
+extends:
+  - recommended
+rules:
+  # The server is self-hosted: the only address the contract can name is the local default.
+  no-server-example.com: off

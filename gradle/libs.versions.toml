@@ -14,6 +14,7 @@ hdrhistogram = "2.2.2"
 ratis = "3.3.1"
 anthropic = "3.26.0"
 cyclonedx = "3.6.1"
+picocli = "4.7.7"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
@@ -61,6 +62,11 @@ ratis-server = { module = "org.apache.ratis:ratis-server", version.ref = "ratis"
 ratis-netty = { module = "org.apache.ratis:ratis-netty", version.ref = "ratis" }
 ratis-client = { module = "org.apache.ratis:ratis-client", version.ref = "ratis" }
 ratis-metrics-default = { module = "org.apache.ratis:ratis-metrics-default", version.ref = "ratis" }
+
+# CLI (ADR-0024, M9.4).
+picocli = { module = "info.picocli:picocli", version.ref = "picocli" }
+# Contract tests read openapi.yaml; version managed by the Spring Boot BOM.
+snakeyaml = { module = "org.yaml:snakeyaml" }
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
