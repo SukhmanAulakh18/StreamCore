@@ -121,9 +121,21 @@ These are kept because they found problems, not hidden because they were not cle
 
 - **Seeds 1000 to 1119, before the test harness picked ports from a fixed range**: one aborted seed (1079): a node's Ratis server could not lock its storage directory when the harness started it. This is a test-harness limitation: a Raft server whose start fails (for example on a port clash) keeps its storage lock for the life of the JVM. The harness now picks ports from 20000 to 29999 (below the ephemeral range) and never hands one port out twice. The other 119 seeds had no violation.
 - **Seeds 1000 to 1119, with the port range but not yet the "never twice" rule**: one failure, seed 1020: after the fault phase one follower (node 2, restarted at the end of the phase) stayed at log end 746 and HW 676 while the leader was at 1053, outside the ISR, for the full 25 s settle deadline. Nothing was lost; the cluster did not converge. It did **not** reproduce in 3 reruns of the seed, nor in the 320 seeds of the final runs above, which include seeds 1000 to 1119 again. The cause is not known and it is not fixed. This run still had the harness bug described in the next item (a port could be handed to two listeners), which cannot be ruled out as the cause, but nothing shows that it was; the settle failure message now prints each node's fetch state and the stacks of the follower fetcher threads, so the next occurrence will be diagnosable. Treat it as an open liveness question: a restarted follower may, rarely, fail to catch up for a long time.
+
+  **Follow-up investigation (2026-12-22).** What the saved report shows: node 2 had the current view (leader 0, epoch 2, ISR [0, 1]) and was not failed, so it had heard of the leader but fetched nothing for 25 s. It had been restarted at 5014 ms while its Raft links were still cut; they healed 30 ms later. Code paths checked and ruled out:
+  - a missed metadata change: listeners are registered before the Raft server starts, and loading a snapshot also notifies them;
+  - a replica restored into a role that skips the fetcher: a restarted replica starts with no role;
+  - a read that blocks forever: replica clients have 3 s connect and read timeouts;
+  - a loop between the leader's divergence check and the follower's reconcile: both use the same epoch lookup.
+
+  Tests:
+  - A new test, `ReplicationTest.aFollowerRestartedWhileItsRaftLinksAreCutCatchesUpAfterTheHeal`, replays the pattern (kill, ISR shrink without the follower, restart behind cut Raft links, heal after 0 to 2000 ms). It converged in 80 rounds: 70 plain restarts, plus 10 where the old data port was taken so the harness had to restart the node on new ports. A 4-round version runs in the normal build.
+  - Seed 1020 itself passed 20 more reruns, 24 in total.
+
+  Not reproduced and not explained. Leading suspect: the old harness's port handling, but no evidence ties it to this run. Still open.
 - A seed (2032) in an interrupted run aborted at cluster start; that was a bug in the new port allocation of the harness (the same random port handed out twice, so the node could not bind), fixed before the final runs.
 
 ### Bugs found in the engine
 
-None that was confirmed. The one unexplained event is seed 1020 above. The HW observation in the not-tolerated list is a behaviour, not a violation of the checked properties.
+None that was confirmed. The one unexplained event is seed 1020 above, investigated further but not reproduced. The HW observation in the not-tolerated list is a behaviour, not a violation of the checked properties.
 

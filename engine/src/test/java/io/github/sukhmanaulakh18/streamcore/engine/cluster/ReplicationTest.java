@@ -455,6 +455,45 @@ class ReplicationTest {
         }
     }
 
+    /**
+     * The pattern of fault-test seed 1020: a follower is killed, the ISR shrinks without it, and it restarts while its
+     * Raft links are still cut; the links heal a moment later. Every other round, its old data port is taken so the
+     * harness restarts it on new ports. It must catch up and rejoin the ISR each time.
+     */
+    @Test
+    void aFollowerRestartedWhileItsRaftLinksAreCutCatchesUpAfterTheHeal() throws Exception {
+        try (ClusterHarness h = cluster()) {
+            int leader = info(h).leader();
+            int follower = (leader + 1) % 3;
+            int end = 0;
+            long[] heals = {30, 0, 30, 1000};
+            for (int round = 0; round < heals.length; round++) {
+                produce(h, leader, recs("r" + round + "-", end, 10), -1, ProduceRequest.ACKS_ALL);
+                end += 10;
+                awaitLogsEqual(h, List.of(0, 1, 2), end);
+                h.kill(follower);
+                produce(h, leader, recs("d" + round + "-", end, 10), -1, ProduceRequest.ACKS_ALL);
+                end += 10;
+                h.awaitPartition(TP, WAIT, p -> !p.isr().contains(follower));
+                for (int other = 0; other < 3; other++) if (other != follower) h.links().partition(follower, other);
+                if (round % 2 == 0) {
+                    // Force the harness's bind-retry path: the old data port is taken, so it picks new ports.
+                    try (java.net.ServerSocket squat = new java.net.ServerSocket(h.dataPort(follower))) {
+                        assertThat(squat.isBound()).isTrue();
+                        h.start(follower);
+                        assertThat(h.dataPort(follower)).isNotEqualTo(squat.getLocalPort());
+                    }
+                } else {
+                    h.start(follower);
+                }
+                Thread.sleep(heals[round]);
+                h.links().healAll();
+                awaitLogsEqual(h, List.of(0, 1, 2), end);
+                h.awaitPartition(TP, WAIT, p -> p.isr().size() == 3);
+            }
+        }
+    }
+
     // ---- unit level: restart state of one replica ----
 
     @Test
