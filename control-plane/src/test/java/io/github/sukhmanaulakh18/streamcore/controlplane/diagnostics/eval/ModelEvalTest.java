@@ -1,0 +1,117 @@
+package io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.eval;
+
+import static io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.FakeMessagesApi.answer;
+import static io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.FakeMessagesApi.message;
+import static io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.FakeMessagesApi.toolUse;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.sukhmanaulakh18.streamcore.controlplane.config.StreamcoreProperties;
+import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.FakeMessagesApi;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** The runner's logic against a scripted stand-in; no test calls the real API. */
+class ModelEvalTest {
+
+    @TempDir
+    Path directory;
+
+    private final ByteArrayOutputStream console = new ByteArrayOutputStream();
+    private final PrintStream out = new PrintStream(console, true, StandardCharsets.UTF_8);
+
+    @Test
+    void twoRightAnswersAndOneWrongGiveTheExpectedScores() throws IOException {
+        EvalCases.CaseSet set = subset("single-lag-growing", "single-dlq-inflow", "single-rebalancing");
+
+        try (FakeMessagesApi api = new FakeMessagesApi()) {
+            api.reply(answer(diagnosis("consumer-lag-growing", Map.of("kind", "group", "group", "billing"))));
+            api.reply(message("tool_use", toolUse("t1", "delete_topic", Map.of())));
+            api.reply(answer(diagnosis("dlq-inflow", Map.of("kind", "topic", "topic", "orders.dlq"))));
+            // Wrong: another category, one reference that is not expected and one that does not exist.
+            api.reply(answer(diagnosis("stuck-consumer", Map.of("kind", "topic", "topic", "orders"),
+                    Map.of("kind", "topic", "topic", "nowhere"))));
+
+            Map<String, DiagnosticsEval.Aggregate> result = ModelEval.run(set, config(api.url()),
+                    name -> FakeMessagesApi.KEY, Clock.fixed(Instant.parse("2026-12-22T23:00:00Z"), ZoneOffset.UTC),
+                    directory, out);
+
+            DiagnosticsEval.Aggregate overall = result.get("overall");
+            assertThat(overall.cases()).isEqualTo(3);
+            assertThat(overall.failed()).isZero();
+            assertThat(overall.top1()).isEqualTo(2.0 / 3);
+            assertThat(overall.causeRecall()).isEqualTo(2.0 / 3);
+            assertThat(overall.causePrecision()).isEqualTo(2.0 / 3);
+            assertThat(overall.evidenceRecall()).isEqualTo(2.0 / 3);
+            assertThat(overall.evidencePrecision()).isEqualTo(2.0 / 3);
+            assertThat(overall.healthyFalsePositiveRate()).isNull();
+            assertThat(overall.droppedEvidence()).isEqualTo(1);
+            assertThat(overall.disallowedToolCalls()).isEqualTo(1);
+        }
+        String json = Files.readString(directory.resolve("model-claude-opus-5-6-2026-12-22.json"));
+        String md = Files.readString(directory.resolve("model-claude-opus-5-6-2026-12-22.md"));
+        assertThat(json).contains("\"inputTokens\" : 400", "\"outputTokens\" : 80", "\"turns\" : 4", "delete_topic")
+                .doesNotContain(FakeMessagesApi.KEY);
+        assertThat(md).contains("| single-rebalancing | OK | rebalancing | stuck-consumer |")
+                .doesNotContain(FakeMessagesApi.KEY);
+        assertThat(console.toString(StandardCharsets.UTF_8)).doesNotContain(FakeMessagesApi.KEY);
+    }
+
+    @Test
+    void aFailedRunIsNeverCountedAsHealthy() {
+        try (FakeMessagesApi api = new FakeMessagesApi()) {
+            Map<String, DiagnosticsEval.Aggregate> result = ModelEval.run(subset("healthy-quiet"), config(api.url()),
+                    name -> FakeMessagesApi.KEY, Clock.systemUTC(), directory, out);
+
+            assertThat(result.get("overall").failed()).isEqualTo(1);
+            assertThat(result.get("overall").top1()).isZero();
+            assertThat(result.get("overall").healthyFalsePositiveRate()).isNull();
+        }
+    }
+
+    @Test
+    void withoutAKeyItStopsBeforeAnythingElse() {
+        int exit = ModelEval.execute(new String[0], name -> null, directory, out, out);
+
+        assertThat(exit).isEqualTo(1);
+        assertThat(console.toString(StandardCharsets.UTF_8))
+                .contains("ANTHROPIC_API_KEY").doesNotContain("Cost caution");
+        assertThat(directory).isEmptyDirectory();
+    }
+
+    @Test
+    void theDefaultsAreTheApplications() {
+        assertThat(ModelEval.config("", "")).isEqualTo(new StreamcoreProperties.Diagnostics.Model(
+                StreamcoreProperties.Diagnostics.Model.Provider.ANTHROPIC, "claude-opus-5-6", "medium", 8, 16000,
+                Duration.ofSeconds(120), true, null, 2));
+        assertThat(ModelEval.config("claude-x", "high").model()).isEqualTo("claude-x");
+        assertThat(ModelEval.config("claude-x", "high").effort()).isEqualTo("high");
+    }
+
+    private static EvalCases.CaseSet subset(String... ids) {
+        EvalCases.CaseSet all = EvalCases.v1();
+        return new EvalCases.CaseSet("v1", List.of(ids).stream()
+                .map(id -> all.cases().stream().filter(c -> c.id().equals(id)).findFirst().orElseThrow()).toList());
+    }
+
+    private static StreamcoreProperties.Diagnostics.Model config(String url) {
+        return new StreamcoreProperties.Diagnostics.Model(StreamcoreProperties.Diagnostics.Model.Provider.ANTHROPIC,
+                "claude-opus-5-6", "medium", 8, 16000, Duration.ofSeconds(20), true, url, 0);
+    }
+
+    private static Map<String, Object> diagnosis(String category, Object... evidence) {
+        return Map.of("summary", "s", "hypotheses", List.of(Map.of("cause", "c", "category", category,
+                "confidence", "high", "evidence", List.of(evidence), "explanation", "e")));
+    }
+}

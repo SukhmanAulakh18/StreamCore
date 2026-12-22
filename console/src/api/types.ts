@@ -543,6 +543,8 @@ export interface DiagnosticEvidenceRef {
 
 export interface DiagnosticHypothesis {
   cause: string;
+  /** A rule id, `none` or `other`; absent or null in reports that have none. */
+  category?: string | null;
   confidence: "low" | "medium" | "high";
   evidence: DiagnosticEvidenceRef[];
   explanation: string;

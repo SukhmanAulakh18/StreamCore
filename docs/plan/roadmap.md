@@ -73,6 +73,7 @@ Structured telemetry interface → deterministic rules (shipped in v0.1) → opt
 - **M8.1, telemetry and rules:** a two-sample `DiagnosticSnapshot` (no payloads, no credentials), pure deterministic rules with cited evidence, stored reports (Flyway V8, row-level security, audit), the REST API and a console Diagnostics page.
 - **M8.2, optional model:** the `DiagnosisModel` interface, `none` by default; an Anthropic Messages implementation enabled only by configuration; tools that read only the stored snapshot; untrusted names fenced; evidence references validated; output labelled as unverified.
 - **M8.3, evaluation set:** seeded incident fixtures (healthy, single cause, mixed causes, prompt injection) with known causes and required evidence; accuracy and citation scores; a CI gate for the rules; model scores published only from real runs, with their settings.
+  - Status: cases and rules gate done; model scored only when run with a key. See [evaluation](../diagnostics/evaluation.md).
 
 ## Phase 9: Deploy, observe, harden ⬜
 Production images, OpenTelemetry, Prometheus and Grafana dashboards, backups, secrets, HTTPS, Terraform for one small environment with budget alerts, runbooks, SDK and CLI, API docs, a security test pass, published benchmark results.

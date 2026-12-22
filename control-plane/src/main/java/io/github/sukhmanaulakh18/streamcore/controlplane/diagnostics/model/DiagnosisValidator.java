@@ -40,7 +40,9 @@ final class DiagnosisValidator {
             if (!List.of("low", "medium", "high").contains(confidence)) {
                 confidence = "low";
             }
-            hypotheses.add(new Diagnosis.Hypothesis(clean(h.path("cause").asString(""), MAX_CAUSE), confidence,
+            String category = h.path("category").asString("");
+            hypotheses.add(new Diagnosis.Hypothesis(clean(h.path("cause").asString(""), MAX_CAUSE),
+                    CauseCategory.ALL.contains(category) ? category : null, confidence,
                     valid, clean(h.path("explanation").asString(""), MAX_TEXT), dropped, valid.isEmpty()));
         }
         return new Diagnosis(hypotheses, clean(answer.path("summary").asString(""), MAX_TEXT), total);

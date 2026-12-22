@@ -1,6 +1,7 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model;
 
 import io.github.sukhmanaulakh18.streamcore.controlplane.config.StreamcoreProperties;
+import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,6 +18,12 @@ public class DiagnosisModelConfig {
     }
 
     public static DiagnosisModel create(StreamcoreProperties.Diagnostics.Model config, UnaryOperator<String> env) {
+        return create(config, env, name -> { });
+    }
+
+    /** As above; {@code onUnknownTool} hears of non-allowlisted tool calls (used by the evaluation). */
+    public static DiagnosisModel create(StreamcoreProperties.Diagnostics.Model config, UnaryOperator<String> env,
+            Consumer<String> onUnknownTool) {
         return switch (config.provider()) {
             case NONE -> new NoModel();
             case ANTHROPIC -> {
@@ -25,7 +32,7 @@ public class DiagnosisModelConfig {
                     throw new IllegalStateException("streamcore.diagnostics.model.provider=anthropic needs the"
                             + " environment variable " + API_KEY_VARIABLE + ", which is not set.");
                 }
-                yield new AnthropicDiagnosisModel(config, key);
+                yield new AnthropicDiagnosisModel(config, key, onUnknownTool);
             }
         };
     }

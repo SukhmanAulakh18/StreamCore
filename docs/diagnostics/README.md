@@ -61,7 +61,8 @@ Things to keep in mind:
 
 An empty finding list means that none of the conditions above held in this window. It does not mean the cluster or the
 application is healthy: causes such as application bugs, broker disks or client configuration are outside the rules, and
-slow trends may not show in a few seconds. A capped snapshot also says nothing about what it left out.
+slow trends may not show in a few seconds. A capped snapshot also says nothing about what it left out. The
+[evaluation set](evaluation.md) includes causes the rules miss, and records how the rules score.
 
 ## Optional model
 
@@ -117,6 +118,8 @@ that is why the output is checked and labelled, and nothing in it is executed.
 
 The answer is requested as structured JSON: at most 5 hypotheses (cause up to 300 characters, confidence `low`,
 `medium` or `high`, evidence references, explanation up to 600) and a summary up to 600. Longer strings are cut.
+Each hypothesis may also name a `category`: one of the rule ids, `none` or `other` (a real cause no rule describes). It
+is optional; a missing or unknown value is stored as null, as in reports made before the field existed.
 An evidence reference that does not exist in the snapshot is dropped and counted (`droppedEvidence`); a hypothesis left
 without any is kept and marked `unsupported`. Validation checks that references exist, not that the reasoning is right.
 The console labels the section "Model-generated, unverified" and shows it as plain text after the findings.
@@ -128,7 +131,8 @@ with a fixed text in `model.error` (for example `model request failed (rate limi
 An answer that does not match the schema is sent again once. The `diagnostics.finished` audit event records only
 `model_used` and `model_status`. The report stays `RUNNING` while the model is called.
 
-How good the model's diagnoses are has not been measured. Milestone 8.3 adds the evaluation set that scores it.
+How good the model's diagnoses are has not been measured. The [evaluation set](evaluation.md) can score it, but that
+needs an API key and has not been run.
 
 ## API
 

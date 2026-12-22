@@ -30,7 +30,10 @@ final class ModelPrompt {
             Answer with the required JSON: at most 5 hypotheses, most likely first, each with a cause (at most 300 \
             characters), a confidence, evidence references to topics, partitions and groups that are in the snapshot, \
             and an explanation (at most 600 characters), then a summary (at most 600 characters). Say so when the \
-            snapshot cannot show the cause; do not invent evidence. If nothing is wrong, return no hypotheses.""";
+            snapshot cannot show the cause; do not invent evidence. If nothing is wrong, return no hypotheses.
+
+            Give each hypothesis a category, one of the following; use other when none fits.
+            """ + CauseCategory.promptList();
 
     private ModelPrompt() {}
 

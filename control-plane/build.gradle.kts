@@ -67,3 +67,14 @@ tasks.register("resolveDependencies") {
     }
     doLast { external.forEach { it.files } }
 }
+
+// Manual, costs money, needs ANTHROPIC_API_KEY (docs/diagnostics/evaluation.md). Nothing depends on this task, so
+// neither build nor test ever runs it.
+tasks.register<JavaExec>("diagnosticsModelEval") {
+    group = "verification"
+    description = "Scores the model on the diagnostics case set by calling the Anthropic API."
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass = "io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.eval.ModelEval"
+    workingDir = projectDir
+    args(listOf("model", "effort").map { project.findProperty(it)?.toString() ?: "" })
+}

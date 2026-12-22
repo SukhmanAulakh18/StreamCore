@@ -36,6 +36,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.core.JacksonException;
@@ -55,8 +56,17 @@ final class AnthropicDiagnosisModel implements DiagnosisModel, AutoCloseable {
     private final StreamcoreProperties.Diagnostics.Model config;
     private final AnthropicClient client;
 
+    private final Consumer<String> onUnknownTool;
+
     AnthropicDiagnosisModel(StreamcoreProperties.Diagnostics.Model config, String apiKey) {
+        this(config, apiKey, name -> { });
+    }
+
+    /** {@code onUnknownTool} is told the name of every tool the model asks for that is not allowlisted. */
+    AnthropicDiagnosisModel(
+            StreamcoreProperties.Diagnostics.Model config, String apiKey, Consumer<String> onUnknownTool) {
         this.config = config;
+        this.onUnknownTool = onUnknownTool;
         AnthropicOkHttpClient.Builder builder = AnthropicOkHttpClient.builder()
                 .apiKey(apiKey)
                 .timeout(config.timeout())
@@ -141,6 +151,10 @@ final class AnthropicDiagnosisModel implements DiagnosisModel, AutoCloseable {
             run.outputTokens += message.usage().outputTokens();
             BetaStopReason stop = message.stopReason().orElse(null);
             run.stopReason = stop == null ? null : stop.asString();
+            for (BetaContentBlock block : message.content()) {
+                block.toolUse().map(BetaToolUseBlock::name).filter(name -> !SnapshotTools.ALLOWED.contains(name))
+                        .ifPresent(onUnknownTool);
+            }
             if (BetaStopReason.SCHEMA_ENFORCEMENT_FAILED.equals(stop)) {
                 // Discard the response and run none of its tool calls; send the same request once more.
                 if (resent) {
@@ -248,6 +262,7 @@ final class AnthropicDiagnosisModel implements DiagnosisModel, AutoCloseable {
                 "group", string), List.of("kind"));
         Map<String, Object> hypothesis = object(Map.of(
                 "cause", string,
+                "category", Map.of("type", "string", "enum", CauseCategory.ALL),
                 "confidence", Map.of("type", "string", "enum", List.of("low", "medium", "high")),
                 "evidence", Map.of("type", "array", "items", evidence),
                 "explanation", string), List.of("cause", "confidence", "evidence", "explanation"));

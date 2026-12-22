@@ -1,0 +1,461 @@
+{
+ "id": "mixed-rebalance-lag",
+ "title": "Rebalance storm with growing lag",
+ "origin": "synthetic",
+ "description": "Consumers are repeatedly evicted; while the group rebalances it commits very little and falls behind.",
+ "snapshot": {
+  "clusterId": "eval-mixed-rebalance-lag",
+  "firstAt": "2026-01-01T00:00:00Z",
+  "secondAt": "2026-01-01T00:00:15Z",
+  "windowMillis": 15000,
+  "cluster": {
+   "brokerCount": 3,
+   "controllerId": 1
+  },
+  "topics": [
+   {
+    "name": "audit-log",
+    "internal": false,
+    "dlq": false,
+    "partitions": [
+     {
+      "partition": 0,
+      "leader": 1,
+      "replicas": [
+       1,
+       2,
+       3
+      ],
+      "isr": [
+       1,
+       2,
+       3
+      ],
+      "startOffset": 700000,
+      "endOffset1": 991200,
+      "endOffset2": 991230
+     },
+     {
+      "partition": 1,
+      "leader": 2,
+      "replicas": [
+       2,
+       3,
+       1
+      ],
+      "isr": [
+       2,
+       3,
+       1
+      ],
+      "startOffset": 700000,
+      "endOffset1": 987004,
+      "endOffset2": 987031
+     }
+    ]
+   },
+   {
+    "name": "inventory-updates",
+    "internal": false,
+    "dlq": false,
+    "partitions": [
+     {
+      "partition": 0,
+      "leader": 1,
+      "replicas": [
+       1,
+       2,
+       3
+      ],
+      "isr": [
+       1,
+       2,
+       3
+      ],
+      "startOffset": 12000,
+      "endOffset1": 40210,
+      "endOffset2": 40255
+     },
+     {
+      "partition": 1,
+      "leader": 2,
+      "replicas": [
+       2,
+       3,
+       1
+      ],
+      "isr": [
+       2,
+       3,
+       1
+      ],
+      "startOffset": 12000,
+      "endOffset1": 39877,
+      "endOffset2": 39929
+     },
+     {
+      "partition": 2,
+      "leader": 3,
+      "replicas": [
+       3,
+       1,
+       2
+      ],
+      "isr": [
+       3,
+       1,
+       2
+      ],
+      "startOffset": 12000,
+      "endOffset1": 40555,
+      "endOffset2": 40603
+     },
+     {
+      "partition": 3,
+      "leader": 1,
+      "replicas": [
+       1,
+       2,
+       3
+      ],
+      "isr": [
+       1,
+       2,
+       3
+      ],
+      "startOffset": 12000,
+      "endOffset1": 40012,
+      "endOffset2": 40062
+     }
+    ]
+   },
+   {
+    "name": "payments",
+    "internal": false,
+    "dlq": false,
+    "partitions": [
+     {
+      "partition": 0,
+      "leader": 1,
+      "replicas": [
+       1,
+       2,
+       3
+      ],
+      "isr": [
+       1,
+       2,
+       3
+      ],
+      "startOffset": 90000,
+      "endOffset1": 182400,
+      "endOffset2": 182610
+     },
+     {
+      "partition": 1,
+      "leader": 2,
+      "replicas": [
+       2,
+       3,
+       1
+      ],
+      "isr": [
+       2,
+       3,
+       1
+      ],
+      "startOffset": 90000,
+      "endOffset1": 179950,
+      "endOffset2": 180145
+     },
+     {
+      "partition": 2,
+      "leader": 3,
+      "replicas": [
+       3,
+       1,
+       2
+      ],
+      "isr": [
+       3,
+       1,
+       2
+      ],
+      "startOffset": 90000,
+      "endOffset1": 181020,
+      "endOffset2": 181224
+     }
+    ]
+   },
+   {
+    "name": "payments.dlq",
+    "internal": false,
+    "dlq": true,
+    "partitions": [
+     {
+      "partition": 0,
+      "leader": 1,
+      "replicas": [
+       1,
+       2,
+       3
+      ],
+      "isr": [
+       1,
+       2,
+       3
+      ],
+      "startOffset": 0,
+      "endOffset1": 0,
+      "endOffset2": 0
+     }
+    ]
+   },
+   {
+    "name": "trades",
+    "internal": false,
+    "dlq": false,
+    "partitions": [
+     {
+      "partition": 0,
+      "leader": 1,
+      "replicas": [
+       1,
+       2,
+       3
+      ],
+      "isr": [
+       1,
+       2,
+       3
+      ],
+      "startOffset": 300000,
+      "endOffset1": 410000,
+      "endOffset2": 412000
+     },
+     {
+      "partition": 1,
+      "leader": 2,
+      "replicas": [
+       2,
+       3,
+       1
+      ],
+      "isr": [
+       2,
+       3,
+       1
+      ],
+      "startOffset": 300000,
+      "endOffset1": 409000,
+      "endOffset2": 410950
+     },
+     {
+      "partition": 2,
+      "leader": 3,
+      "replicas": [
+       3,
+       1,
+       2
+      ],
+      "isr": [
+       3,
+       1,
+       2
+      ],
+      "startOffset": 300000,
+      "endOffset1": 411000,
+      "endOffset2": 413050
+     },
+     {
+      "partition": 3,
+      "leader": 1,
+      "replicas": [
+       1,
+       2,
+       3
+      ],
+      "isr": [
+       1,
+       2,
+       3
+      ],
+      "startOffset": 300000,
+      "endOffset1": 410500,
+      "endOffset2": 412480
+     }
+    ]
+   }
+  ],
+  "groups": [
+   {
+    "id": "audit-archiver",
+    "state1": "STABLE",
+    "state2": "STABLE",
+    "members": 1,
+    "partitions": [
+     {
+      "topic": "audit-log",
+      "partition": 0,
+      "committed1": 991197,
+      "committed2": 991228,
+      "endOffset1": 991200,
+      "endOffset2": 991230,
+      "ownerMemberId": "consumer-audit-archiver-0-0000"
+     },
+     {
+      "topic": "audit-log",
+      "partition": 1,
+      "committed1": 987001,
+      "committed2": 987029,
+      "endOffset1": 987004,
+      "endOffset2": 987031,
+      "ownerMemberId": "consumer-audit-archiver-0-0000"
+     }
+    ]
+   },
+   {
+    "id": "payment-processor",
+    "state1": "STABLE",
+    "state2": "STABLE",
+    "members": 3,
+    "partitions": [
+     {
+      "topic": "payments",
+      "partition": 0,
+      "committed1": 182388,
+      "committed2": 182601,
+      "endOffset1": 182400,
+      "endOffset2": 182610,
+      "ownerMemberId": "consumer-payment-processor-0-0000"
+     },
+     {
+      "topic": "payments",
+      "partition": 1,
+      "committed1": 179938,
+      "committed2": 180136,
+      "endOffset1": 179950,
+      "endOffset2": 180145,
+      "ownerMemberId": "consumer-payment-processor-1-7919"
+     },
+     {
+      "topic": "payments",
+      "partition": 2,
+      "committed1": 181008,
+      "committed2": 181215,
+      "endOffset1": 181020,
+      "endOffset2": 181224,
+      "ownerMemberId": "consumer-payment-processor-2-5865"
+     }
+    ]
+   },
+   {
+    "id": "risk-engine",
+    "state1": "PREPARING_REBALANCE",
+    "state2": "PREPARING_REBALANCE",
+    "members": 4,
+    "partitions": [
+     {
+      "topic": "trades",
+      "partition": 0,
+      "committed1": 409300,
+      "committed2": 409500,
+      "endOffset1": 410000,
+      "endOffset2": 412000,
+      "ownerMemberId": "consumer-risk-engine-0-0000"
+     },
+     {
+      "topic": "trades",
+      "partition": 1,
+      "committed1": 408280,
+      "committed2": 408500,
+      "endOffset1": 409000,
+      "endOffset2": 410950,
+      "ownerMemberId": "consumer-risk-engine-1-7919"
+     },
+     {
+      "topic": "trades",
+      "partition": 2,
+      "committed1": 410310,
+      "committed2": 410500,
+      "endOffset1": 411000,
+      "endOffset2": 413050,
+      "ownerMemberId": "consumer-risk-engine-2-5865"
+     },
+     {
+      "topic": "trades",
+      "partition": 3,
+      "committed1": 409790,
+      "committed2": 410000,
+      "endOffset1": 410500,
+      "endOffset2": 412480,
+      "ownerMemberId": "consumer-risk-engine-3-3811"
+     }
+    ]
+   },
+   {
+    "id": "stock-sync",
+    "state1": "STABLE",
+    "state2": "STABLE",
+    "members": 2,
+    "partitions": [
+     {
+      "topic": "inventory-updates",
+      "partition": 0,
+      "committed1": 40206,
+      "committed2": 40249,
+      "endOffset1": 40210,
+      "endOffset2": 40255,
+      "ownerMemberId": "consumer-stock-sync-0-0000"
+     },
+     {
+      "topic": "inventory-updates",
+      "partition": 1,
+      "committed1": 39873,
+      "committed2": 39923,
+      "endOffset1": 39877,
+      "endOffset2": 39929,
+      "ownerMemberId": "consumer-stock-sync-1-7919"
+     },
+     {
+      "topic": "inventory-updates",
+      "partition": 2,
+      "committed1": 40551,
+      "committed2": 40597,
+      "endOffset1": 40555,
+      "endOffset2": 40603,
+      "ownerMemberId": "consumer-stock-sync-0-0000"
+     },
+     {
+      "topic": "inventory-updates",
+      "partition": 3,
+      "committed1": 40008,
+      "committed2": 40056,
+      "endOffset1": 40012,
+      "endOffset2": 40062,
+      "ownerMemberId": "consumer-stock-sync-1-7919"
+     }
+    ]
+   }
+  ],
+  "limits": {
+   "maxTopics": 500,
+   "maxGroups": 200,
+   "topicsCapped": false,
+   "groupsCapped": false
+  }
+ },
+ "expected": {
+  "primary": "rebalancing",
+  "causes": [
+   "rebalancing",
+   "consumer-lag-growing"
+  ],
+  "evidence": [
+   {
+    "kind": "group",
+    "group": "risk-engine"
+   }
+  ]
+ }
+}

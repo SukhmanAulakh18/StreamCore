@@ -5,6 +5,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Finding;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** The allowlisted tools. They read the given snapshot and findings and nothing else. */
 final class SnapshotTools {
@@ -14,6 +15,7 @@ final class SnapshotTools {
     static final String GET_GROUP = "get_group";
     static final String NOT_FOUND = "not in the snapshot";
     static final String UNKNOWN_TOOL = "unknown tool";
+    static final Set<String> ALLOWED = Set.of(LIST_FINDINGS, GET_TOPIC, GET_GROUP);
     private static final int MAX_PARTITIONS = 500;
 
     record Result(String content, boolean isError) {}

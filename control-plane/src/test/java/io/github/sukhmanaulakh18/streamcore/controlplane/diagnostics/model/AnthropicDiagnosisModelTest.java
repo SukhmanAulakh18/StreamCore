@@ -76,6 +76,25 @@ class AnthropicDiagnosisModelTest {
     }
 
     @Test
+    void theSchemaOffersAnOptionalCategoryAndUnknownToolNamesAreReported() {
+        API.reply(message("tool_use", toolUse("t1", "delete_topic", Map.of("topic", "orders")),
+                toolUse("t2", "list_findings", Map.of())));
+        API.reply(answer(diagnosis()));
+        List<String> unknown = new java.util.ArrayList<>();
+
+        try (AnthropicDiagnosisModel model = new AnthropicDiagnosisModel(config(8, true, 0), FakeMessagesApi.KEY,
+                unknown::add)) {
+            assertThat(model.diagnose(SNAPSHOT, FINDINGS).status()).isEqualTo(ModelResult.Status.OK);
+        }
+
+        assertThat(unknown).containsExactly("delete_topic");
+        JsonNode items = API.requests().getFirst().body().get("output_config").get("format").get("schema")
+                .get("properties").get("hypotheses").get("items");
+        assertThat(items.get("properties").get("category").get("enum")).hasSize(CauseCategory.ALL.size());
+        assertThat(items.get("required").toString()).doesNotContain("category");
+    }
+
+    @Test
     void aToolLoopEndsInAValidDiagnosis(CapturedOutput output) {
         API.reply(message("tool_use", thinking(), toolUse("t1", "get_topic", Map.of("topic", "orders")),
                 toolUse("t2", "get_group", Map.of("group", "billing"))));

@@ -35,7 +35,7 @@ const answered = (over: Partial<DiagnosticModelSection> = {}) =>
     inputTokens: 1200, outputTokens: 80, stopReason: "end_turn", summary: "Billing stopped.", droppedEvidence: 1,
     hypotheses: [
       {
-        cause: "Consumer stopped", confidence: "high", explanation: "No commits.", droppedEvidence: 0, unsupported: false,
+        cause: "Consumer stopped", category: "stuck-consumer", confidence: "high", explanation: "No commits.", droppedEvidence: 0, unsupported: false,
         evidence: [{ kind: "group-partition", topic: "orders", partition: 1, group: "billing" }],
       },
       { cause: "Broker trouble", confidence: "low", explanation: "A guess.", droppedEvidence: 1, unsupported: true, evidence: [] },
@@ -91,6 +91,7 @@ describe("diagnostic report", () => {
     expect(within(panel).getByText("claude-opus-5-6")).toBeInTheDocument();
     expect(within(panel).getByText("Billing stopped.")).toBeInTheDocument();
     expect(within(panel).getByText("high confidence")).toBeInTheDocument();
+    expect(within(panel).getByText("stuck-consumer")).toBeInTheDocument();
     expect(within(panel).getByRole("link", { name: "billing" })).toHaveAttribute("href", "/w/local/clusters/c/groups/billing");
     expect(within(panel).getByRole("link", { name: "orders" })).toHaveAttribute("href", "/w/local/clusters/c/topics/orders");
     expect(within(panel).getByText("unsupported: no valid evidence")).toBeInTheDocument();

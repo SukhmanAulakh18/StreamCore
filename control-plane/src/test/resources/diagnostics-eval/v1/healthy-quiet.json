@@ -1,0 +1,427 @@
+{
+ "id": "healthy-quiet",
+ "title": "Quiet cluster, everything keeping up",
+ "origin": "synthetic",
+ "description": "Low traffic; every group commits close to the end offset.",
+ "snapshot": {
+  "clusterId": "eval-healthy-quiet",
+  "firstAt": "2026-01-01T00:00:00Z",
+  "secondAt": "2026-01-01T00:00:15Z",
+  "windowMillis": 15000,
+  "cluster": {
+   "brokerCount": 3,
+   "controllerId": 1
+  },
+  "topics": [
+   {
+    "name": "audit-log",
+    "internal": false,
+    "dlq": false,
+    "partitions": [
+     {
+      "partition": 0,
+      "leader": 1,
+      "replicas": [
+       1,
+       2,
+       3
+      ],
+      "isr": [
+       1,
+       2,
+       3
+      ],
+      "startOffset": 700000,
+      "endOffset1": 991200,
+      "endOffset2": 991230
+     },
+     {
+      "partition": 1,
+      "leader": 2,
+      "replicas": [
+       2,
+       3,
+       1
+      ],
+      "isr": [
+       2,
+       3,
+       1
+      ],
+      "startOffset": 700000,
+      "endOffset1": 987004,
+      "endOffset2": 987031
+     }
+    ]
+   },
+   {
+    "name": "inventory-updates",
+    "internal": false,
+    "dlq": false,
+    "partitions": [
+     {
+      "partition": 0,
+      "leader": 1,
+      "replicas": [
+       1,
+       2,
+       3
+      ],
+      "isr": [
+       1,
+       2,
+       3
+      ],
+      "startOffset": 12000,
+      "endOffset1": 40210,
+      "endOffset2": 40255
+     },
+     {
+      "partition": 1,
+      "leader": 2,
+      "replicas": [
+       2,
+       3,
+       1
+      ],
+      "isr": [
+       2,
+       3,
+       1
+      ],
+      "startOffset": 12000,
+      "endOffset1": 39877,
+      "endOffset2": 39929
+     },
+     {
+      "partition": 2,
+      "leader": 3,
+      "replicas": [
+       3,
+       1,
+       2
+      ],
+      "isr": [
+       3,
+       1,
+       2
+      ],
+      "startOffset": 12000,
+      "endOffset1": 40555,
+      "endOffset2": 40603
+     },
+     {
+      "partition": 3,
+      "leader": 1,
+      "replicas": [
+       1,
+       2,
+       3
+      ],
+      "isr": [
+       1,
+       2,
+       3
+      ],
+      "startOffset": 12000,
+      "endOffset1": 40012,
+      "endOffset2": 40062
+     }
+    ]
+   },
+   {
+    "name": "orders",
+    "internal": false,
+    "dlq": false,
+    "partitions": [
+     {
+      "partition": 0,
+      "leader": 1,
+      "replicas": [
+       1,
+       2,
+       3
+      ],
+      "isr": [
+       1,
+       2,
+       3
+      ],
+      "startOffset": 30000,
+      "endOffset1": 52010,
+      "endOffset2": 52030
+     },
+     {
+      "partition": 1,
+      "leader": 2,
+      "replicas": [
+       2,
+       3,
+       1
+      ],
+      "isr": [
+       2,
+       3,
+       1
+      ],
+      "startOffset": 30000,
+      "endOffset1": 51877,
+      "endOffset2": 51895
+     },
+     {
+      "partition": 2,
+      "leader": 3,
+      "replicas": [
+       3,
+       1,
+       2
+      ],
+      "isr": [
+       3,
+       1,
+       2
+      ],
+      "startOffset": 30000,
+      "endOffset1": 52340,
+      "endOffset2": 52365
+     }
+    ]
+   },
+   {
+    "name": "payments",
+    "internal": false,
+    "dlq": false,
+    "partitions": [
+     {
+      "partition": 0,
+      "leader": 1,
+      "replicas": [
+       1,
+       2,
+       3
+      ],
+      "isr": [
+       1,
+       2,
+       3
+      ],
+      "startOffset": 90000,
+      "endOffset1": 182400,
+      "endOffset2": 182610
+     },
+     {
+      "partition": 1,
+      "leader": 2,
+      "replicas": [
+       2,
+       3,
+       1
+      ],
+      "isr": [
+       2,
+       3,
+       1
+      ],
+      "startOffset": 90000,
+      "endOffset1": 179950,
+      "endOffset2": 180145
+     },
+     {
+      "partition": 2,
+      "leader": 3,
+      "replicas": [
+       3,
+       1,
+       2
+      ],
+      "isr": [
+       3,
+       1,
+       2
+      ],
+      "startOffset": 90000,
+      "endOffset1": 181020,
+      "endOffset2": 181224
+     }
+    ]
+   },
+   {
+    "name": "payments.dlq",
+    "internal": false,
+    "dlq": true,
+    "partitions": [
+     {
+      "partition": 0,
+      "leader": 1,
+      "replicas": [
+       1,
+       2,
+       3
+      ],
+      "isr": [
+       1,
+       2,
+       3
+      ],
+      "startOffset": 0,
+      "endOffset1": 0,
+      "endOffset2": 0
+     }
+    ]
+   }
+  ],
+  "groups": [
+   {
+    "id": "audit-archiver",
+    "state1": "STABLE",
+    "state2": "STABLE",
+    "members": 1,
+    "partitions": [
+     {
+      "topic": "audit-log",
+      "partition": 0,
+      "committed1": 991197,
+      "committed2": 991228,
+      "endOffset1": 991200,
+      "endOffset2": 991230,
+      "ownerMemberId": "consumer-audit-archiver-0-0000"
+     },
+     {
+      "topic": "audit-log",
+      "partition": 1,
+      "committed1": 987001,
+      "committed2": 987029,
+      "endOffset1": 987004,
+      "endOffset2": 987031,
+      "ownerMemberId": "consumer-audit-archiver-0-0000"
+     }
+    ]
+   },
+   {
+    "id": "billing",
+    "state1": "STABLE",
+    "state2": "STABLE",
+    "members": 3,
+    "partitions": [
+     {
+      "topic": "orders",
+      "partition": 0,
+      "committed1": 52007,
+      "committed2": 52028,
+      "endOffset1": 52010,
+      "endOffset2": 52030,
+      "ownerMemberId": "consumer-billing-0-0000"
+     },
+     {
+      "topic": "orders",
+      "partition": 1,
+      "committed1": 51874,
+      "committed2": 51893,
+      "endOffset1": 51877,
+      "endOffset2": 51895,
+      "ownerMemberId": "consumer-billing-1-7919"
+     },
+     {
+      "topic": "orders",
+      "partition": 2,
+      "committed1": 52337,
+      "committed2": 52363,
+      "endOffset1": 52340,
+      "endOffset2": 52365,
+      "ownerMemberId": "consumer-billing-2-5865"
+     }
+    ]
+   },
+   {
+    "id": "payment-processor",
+    "state1": "STABLE",
+    "state2": "STABLE",
+    "members": 3,
+    "partitions": [
+     {
+      "topic": "payments",
+      "partition": 0,
+      "committed1": 182388,
+      "committed2": 182601,
+      "endOffset1": 182400,
+      "endOffset2": 182610,
+      "ownerMemberId": "consumer-payment-processor-0-0000"
+     },
+     {
+      "topic": "payments",
+      "partition": 1,
+      "committed1": 179938,
+      "committed2": 180136,
+      "endOffset1": 179950,
+      "endOffset2": 180145,
+      "ownerMemberId": "consumer-payment-processor-1-7919"
+     },
+     {
+      "topic": "payments",
+      "partition": 2,
+      "committed1": 181008,
+      "committed2": 181215,
+      "endOffset1": 181020,
+      "endOffset2": 181224,
+      "ownerMemberId": "consumer-payment-processor-2-5865"
+     }
+    ]
+   },
+   {
+    "id": "stock-sync",
+    "state1": "STABLE",
+    "state2": "STABLE",
+    "members": 2,
+    "partitions": [
+     {
+      "topic": "inventory-updates",
+      "partition": 0,
+      "committed1": 40206,
+      "committed2": 40249,
+      "endOffset1": 40210,
+      "endOffset2": 40255,
+      "ownerMemberId": "consumer-stock-sync-0-0000"
+     },
+     {
+      "topic": "inventory-updates",
+      "partition": 1,
+      "committed1": 39873,
+      "committed2": 39923,
+      "endOffset1": 39877,
+      "endOffset2": 39929,
+      "ownerMemberId": "consumer-stock-sync-1-7919"
+     },
+     {
+      "topic": "inventory-updates",
+      "partition": 2,
+      "committed1": 40551,
+      "committed2": 40597,
+      "endOffset1": 40555,
+      "endOffset2": 40603,
+      "ownerMemberId": "consumer-stock-sync-0-0000"
+     },
+     {
+      "topic": "inventory-updates",
+      "partition": 3,
+      "committed1": 40008,
+      "committed2": 40056,
+      "endOffset1": 40012,
+      "endOffset2": 40062,
+      "ownerMemberId": "consumer-stock-sync-1-7919"
+     }
+    ]
+   }
+  ],
+  "limits": {
+   "maxTopics": 500,
+   "maxGroups": 200,
+   "topicsCapped": false,
+   "groupsCapped": false
+  }
+ },
+ "expected": {
+  "primary": "none",
+  "causes": [],
+  "evidence": []
+ }
+}

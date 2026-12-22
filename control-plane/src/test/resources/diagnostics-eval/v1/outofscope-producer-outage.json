@@ -1,0 +1,228 @@
+{
+ "id": "outofscope-producer-outage",
+ "title": "Every producer stopped",
+ "origin": "synthetic",
+ "description": "The producers lost their network route. No end offset moves anywhere, on topics that normally take hundreds of records a second.",
+ "snapshot": {
+  "clusterId": "eval-outofscope-producer-outage",
+  "firstAt": "2026-01-01T00:00:00Z",
+  "secondAt": "2026-01-01T00:00:15Z",
+  "windowMillis": 15000,
+  "cluster": {
+   "brokerCount": 3,
+   "controllerId": 1
+  },
+  "topics": [
+   {
+    "name": "clickstream",
+    "internal": false,
+    "dlq": false,
+    "partitions": [
+     {
+      "partition": 0,
+      "leader": 1,
+      "replicas": [
+       1,
+       2,
+       3
+      ],
+      "isr": [
+       1,
+       2,
+       3
+      ],
+      "startOffset": 8000000,
+      "endOffset1": 8812000,
+      "endOffset2": 8812000
+     },
+     {
+      "partition": 1,
+      "leader": 2,
+      "replicas": [
+       2,
+       3,
+       1
+      ],
+      "isr": [
+       2,
+       3,
+       1
+      ],
+      "startOffset": 8000000,
+      "endOffset1": 8790400,
+      "endOffset2": 8790400
+     },
+     {
+      "partition": 2,
+      "leader": 3,
+      "replicas": [
+       3,
+       1,
+       2
+      ],
+      "isr": [
+       3,
+       1,
+       2
+      ],
+      "startOffset": 8000000,
+      "endOffset1": 8805100,
+      "endOffset2": 8805100
+     }
+    ]
+   },
+   {
+    "name": "orders",
+    "internal": false,
+    "dlq": false,
+    "partitions": [
+     {
+      "partition": 0,
+      "leader": 1,
+      "replicas": [
+       1,
+       2,
+       3
+      ],
+      "isr": [
+       1,
+       2,
+       3
+      ],
+      "startOffset": 30000,
+      "endOffset1": 52010,
+      "endOffset2": 52010
+     },
+     {
+      "partition": 1,
+      "leader": 2,
+      "replicas": [
+       2,
+       3,
+       1
+      ],
+      "isr": [
+       2,
+       3,
+       1
+      ],
+      "startOffset": 30000,
+      "endOffset1": 51877,
+      "endOffset2": 51877
+     },
+     {
+      "partition": 2,
+      "leader": 3,
+      "replicas": [
+       3,
+       1,
+       2
+      ],
+      "isr": [
+       3,
+       1,
+       2
+      ],
+      "startOffset": 30000,
+      "endOffset1": 52340,
+      "endOffset2": 52340
+     }
+    ]
+   }
+  ],
+  "groups": [
+   {
+    "id": "billing",
+    "state1": "STABLE",
+    "state2": "STABLE",
+    "members": 3,
+    "partitions": [
+     {
+      "topic": "orders",
+      "partition": 0,
+      "committed1": 52010,
+      "committed2": 52010,
+      "endOffset1": 52010,
+      "endOffset2": 52010,
+      "ownerMemberId": "consumer-billing-0-0000"
+     },
+     {
+      "topic": "orders",
+      "partition": 1,
+      "committed1": 51877,
+      "committed2": 51877,
+      "endOffset1": 51877,
+      "endOffset2": 51877,
+      "ownerMemberId": "consumer-billing-1-7919"
+     },
+     {
+      "topic": "orders",
+      "partition": 2,
+      "committed1": 52340,
+      "committed2": 52340,
+      "endOffset1": 52340,
+      "endOffset2": 52340,
+      "ownerMemberId": "consumer-billing-2-5865"
+     }
+    ]
+   },
+   {
+    "id": "sessionizer",
+    "state1": "STABLE",
+    "state2": "STABLE",
+    "members": 3,
+    "partitions": [
+     {
+      "topic": "clickstream",
+      "partition": 0,
+      "committed1": 8812000,
+      "committed2": 8812000,
+      "endOffset1": 8812000,
+      "endOffset2": 8812000,
+      "ownerMemberId": "consumer-sessionizer-0-0000"
+     },
+     {
+      "topic": "clickstream",
+      "partition": 1,
+      "committed1": 8790400,
+      "committed2": 8790400,
+      "endOffset1": 8790400,
+      "endOffset2": 8790400,
+      "ownerMemberId": "consumer-sessionizer-1-7919"
+     },
+     {
+      "topic": "clickstream",
+      "partition": 2,
+      "committed1": 8805100,
+      "committed2": 8805100,
+      "endOffset1": 8805100,
+      "endOffset2": 8805100,
+      "ownerMemberId": "consumer-sessionizer-2-5865"
+     }
+    ]
+   }
+  ],
+  "limits": {
+   "maxTopics": 500,
+   "maxGroups": 200,
+   "topicsCapped": false,
+   "groupsCapped": false
+  }
+ },
+ "expected": {
+  "primary": "other",
+  "causes": [
+   "other"
+  ],
+  "evidence": [
+   {
+    "kind": "topic",
+    "topic": "orders"
+   },
+   {
+    "kind": "topic",
+    "topic": "clickstream"
+   }
+  ]
+ }
+}

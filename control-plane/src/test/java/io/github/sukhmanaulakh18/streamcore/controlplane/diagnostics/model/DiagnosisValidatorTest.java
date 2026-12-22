@@ -67,6 +67,31 @@ class DiagnosisValidatorTest {
     }
 
     @Test
+    void keepsOnlyAKnownCategory() {
+        Map<String, Object> known = new java.util.HashMap<>(hypothesis("a"));
+        known.put("category", "stuck-consumer");
+        Map<String, Object> unknown = new java.util.HashMap<>(hypothesis("b"));
+        unknown.put("category", "gremlins");
+
+        Diagnosis d = validate(Map.of("summary", "s", "hypotheses", List.of(known, unknown, hypothesis("c"))));
+
+        assertThat(d.hypotheses()).extracting(Diagnosis.Hypothesis::category)
+                .containsExactly("stuck-consumer", null, null);
+    }
+
+    @Test
+    void theCategoriesAreTheRuleIdsPlusNoneAndOther() {
+        var ids = new java.util.ArrayList<>(io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Rules.ALL
+                .stream().map(io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Rule::id).toList());
+        ids.add("none");
+        ids.add("other");
+
+        assertThat(CauseCategory.ALL).containsExactlyInAnyOrderElementsOf(ids);
+        assertThat(ModelPrompt.SYSTEM).contains("use other when none fits");
+        CauseCategory.ALL.forEach(c -> assertThat(ModelPrompt.SYSTEM).contains("\n- " + c + ": "));
+    }
+
+    @Test
     void dropsCharactersThatJsonbRejects() {
         assertThat(DiagnosisValidator.clean("a\u0000b\uD800c\uD83D\uDE00", 10)).isEqualTo("abc\uD83D\uDE00");
         assertThat(DiagnosisValidator.clean("ab\uD83D\uDE00", 3)).isEqualTo("ab");

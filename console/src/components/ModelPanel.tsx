@@ -8,6 +8,7 @@ function Hypothesis({ h, base }: { h: DiagnosticHypothesis; base: string }) {
     <li className="card space-y-2 p-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h4 className="font-semibold break-words">{h.cause}</h4>
+        {h.category ? <code className="font-mono text-xs text-muted">{h.category}</code> : null}
         <Badge>{h.confidence} confidence</Badge>
         {h.unsupported ? <Badge tone="warn">unsupported: no valid evidence</Badge> : null}
       </div>

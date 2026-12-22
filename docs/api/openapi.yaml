@@ -1434,6 +1434,11 @@ components:
       required: [cause, confidence, evidence, explanation, droppedEvidence, unsupported]
       properties:
         cause: { type: string, maxLength: 300 }
+        category:
+          type: [string, "null"]
+          enum: [offline-partitions, under-replicated-partitions, partition-skew, consumer-lag-growing, stuck-consumer,
+                 lag-without-members, rebalancing, unassigned-partitions, dlq-inflow, none, other, null]
+          description: The model's cause category; null or absent when it gave none.
         confidence: { type: string, enum: [low, medium, high] }
         evidence: { type: array, items: { $ref: "#/components/schemas/DiagnosticEvidenceRef" } }
         explanation: { type: string, maxLength: 600 }

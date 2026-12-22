@@ -19,4 +19,14 @@ class ModelSectionTest {
         assertThat(section.hypotheses()).isEmpty();
         assertThat(section.turns()).isNull();
     }
+
+    @Test
+    void aHypothesisStoredWithoutACategoryReadsAsNull() {
+        DiagnosticReport.ModelSection section = JsonMapper.builder().build().readValue(
+                "{\"used\":true,\"status\":\"OK\",\"hypotheses\":[{\"cause\":\"c\",\"confidence\":\"low\","
+                        + "\"evidence\":[],\"explanation\":\"e\",\"droppedEvidence\":0,\"unsupported\":true}]}",
+                DiagnosticReport.ModelSection.class);
+
+        assertThat(section.hypotheses()).singleElement().extracting("category").isNull();
+    }
 }
