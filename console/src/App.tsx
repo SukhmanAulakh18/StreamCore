@@ -30,6 +30,9 @@ import { ReplayJobPage } from "@/pages/ReplayJobPage";
 import { LabPage } from "@/pages/LabPage";
 import { LabRunsPage } from "@/pages/LabRunsPage";
 import { LabRunPage } from "@/pages/LabRunPage";
+import { DiagnosticsPage } from "@/pages/DiagnosticsPage";
+import { DiagnosticReportPage } from "@/pages/DiagnosticReportPage";
+import { IconDiagnostics } from "@/components/icons";
 
 /** Sends the user to /login?next=<current path> whenever any API call answers 401. */
 function AuthBridge() {
@@ -177,6 +180,10 @@ function ClusterLayout() {
         <NavLink to={`${base}/dlqs`} className={tabClass}>
           DLQs
         </NavLink>
+        <NavLink to={`${base}/diagnostics`} className={(s) => cn(tabClass(s), "inline-flex items-center gap-1.5")}>
+          <IconDiagnostics className="size-3.5" />
+          Diagnostics
+        </NavLink>
       </nav>
       <Outlet />
     </div>
@@ -204,6 +211,8 @@ export function App() {
               <Route path="groups/:groupId" element={<GroupPage />} />
               <Route path="live" element={<LivePage />} />
               <Route path="dlqs" element={<DlqsPage />} />
+              <Route path="diagnostics" element={<DiagnosticsPage />} />
+              <Route path="diagnostics/:reportId" element={<DiagnosticReportPage />} />
             </Route>
             <Route path="replays" element={<ReplaysPage />} />
             <Route path="replays/:replayId" element={<ReplayJobPage />} />

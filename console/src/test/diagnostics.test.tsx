@@ -1,0 +1,124 @@
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { DiagnosticFinding, DiagnosticReport, DiagnosticReportSummary } from "@/api/types";
+import { DiagnosticReportPage } from "@/pages/DiagnosticReportPage";
+import { DiagnosticsPage } from "@/pages/DiagnosticsPage";
+import { calls, json, mockApi, problem, renderAs, renderRoute } from "./helpers";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const BASE = "/api/v1/workspaces/local/clusters/c/diagnostics";
+const LIST = "/w/:ws/clusters/:clusterId/diagnostics";
+const DETAIL = `${LIST}/:reportId`;
+
+const summary = (over: Partial<DiagnosticReportSummary> = {}): DiagnosticReportSummary => ({
+  id: "r-1", clusterId: "c", status: "DONE", startedAt: "2026-12-22T10:00:00Z", finishedAt: "2026-12-22T10:00:16Z",
+  startedBy: "ada@example.com", counts: { critical: 0, warning: 0, info: 0 }, error: null, ...over,
+});
+
+const finding = (ruleId: string, severity: DiagnosticFinding["severity"], over: Partial<DiagnosticFinding> = {}): DiagnosticFinding => ({
+  ruleId, severity, title: `Title of ${ruleId}`, explanation: "Why.", nextChecks: ["Look at it."],
+  evidence: [{ kind: "topic", topic: "orders", partition: null, group: null, metric: "size", value: "5", threshold: "above 0" }],
+  ...over,
+});
+
+const report = (findings: DiagnosticFinding[], over: Partial<DiagnosticReport> = {}, capped = false): DiagnosticReport => ({
+  id: "r-1", workspaceId: "w", clusterId: "c", status: "DONE", startedAt: "2026-12-22T10:00:00Z", finishedAt: "2026-12-22T10:00:16Z",
+  startedBy: "ada@example.com", findings, model: { used: false, reason: "no model configured" }, error: null,
+  snapshot: {
+    firstAt: "2026-12-22T10:00:00Z", secondAt: "2026-12-22T10:00:15Z", windowMillis: 15000, topics: [{}, {}], groups: [{}],
+    limits: { maxTopics: 500, maxGroups: 200, topicsCapped: capped, groupsCapped: false },
+  },
+  ...over,
+});
+
+const list = (...items: DiagnosticReportSummary[]) => json({ items, nextCursor: null });
+const showReport = (body: DiagnosticReport) => {
+  mockApi({ [`GET ${BASE}/r-1`]: json(body) });
+  renderRoute(<DiagnosticReportPage />, "/w/local/clusters/c/diagnostics/r-1", DETAIL);
+};
+
+describe("diagnostic report", () => {
+  it("groups findings by severity, most severe first, whatever order they arrive in", async () => {
+    showReport(report([finding("note", "INFO"), finding("lag", "WARNING"), finding("offline", "CRITICAL"), finding("skew", "WARNING")]));
+    await screen.findByRole("region", { name: "Critical findings" });
+    expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label")).filter(Boolean)).toEqual(["Critical findings", "Warning findings", "Info findings"]);
+    expect(screen.getAllByRole("heading", { level: 4 }).map((h) => h.textContent)).toEqual(["Title of offline", "Title of lag", "Title of skew", "Title of note"]);
+  });
+
+  it("links evidence to topics and groups, and renders names as text", async () => {
+    const evil = "<img src=x onerror=alert(1)>";
+    showReport(
+      report([
+        finding("stuck", "CRITICAL", {
+          evidence: [{ kind: "group-partition", topic: "orders", partition: 2, group: evil, metric: "lag", value: "9", threshold: null }],
+        }),
+      ]),
+    );
+    const table = await screen.findByRole("table", { name: "Evidence for Title of stuck" });
+    expect(within(table).getByRole("link", { name: "orders" })).toHaveAttribute("href", "/w/local/clusters/c/topics/orders");
+    expect(within(table).getByRole("link", { name: evil })).toHaveAttribute("href", `/w/local/clusters/c/groups/${encodeURIComponent(evil)}`);
+    expect(document.querySelector("img")).toBeNull();
+    expect(screen.getByText("No model used: no model configured")).toBeInTheDocument();
+    expect(screen.queryByText(/snapshot was capped/)).not.toBeInTheDocument();
+  });
+
+  it("says that no rule matched, not that the cluster is healthy", async () => {
+    showReport(report([]));
+    expect(await screen.findByText("No rule matched")).toBeInTheDocument();
+    expect(screen.getByText(/does not mean the cluster or the application is healthy/)).toBeInTheDocument();
+    expect(screen.getByText("15 s")).toBeInTheDocument();
+  });
+
+  it("notes a capped snapshot", async () => {
+    showReport(report([], {}, true));
+    expect(await screen.findByRole("note")).toHaveTextContent("The snapshot was capped. Only the first 500 topics by name were read.");
+  });
+
+  it("shows the stored error of a failed report", async () => {
+    showReport(report([], { status: "FAILED", snapshot: null, error: "Could not connect to the cluster." }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not connect to the cluster.");
+    expect(screen.queryByText("No rule matched")).not.toBeInTheDocument();
+  });
+});
+
+describe("diagnostics list", () => {
+  const page = "/w/local/clusters/c/diagnostics";
+
+  it("disables Run diagnosis for a viewer and says why", async () => {
+    mockApi({ [`GET ${BASE}`]: list() });
+    renderAs("viewer", <DiagnosticsPage />, page, LIST);
+    expect(await screen.findByText("No diagnoses yet")).toBeInTheDocument();
+    const button = screen.getByRole("button", { name: "Run diagnosis" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription(/operator role or above/);
+  });
+
+  it("starts a diagnosis as an operator", async () => {
+    const f = mockApi({ [`GET ${BASE}`]: list(), [`POST ${BASE}`]: json(summary({ status: "RUNNING" }), 202) });
+    renderAs("operator", <DiagnosticsPage />, page, LIST);
+    await userEvent.click(await screen.findByRole("button", { name: "Run diagnosis" }));
+    expect(calls(f, "POST")).toHaveLength(1);
+  });
+
+  it("shows the server's message when one is already running (409)", async () => {
+    mockApi({ [`GET ${BASE}`]: list(), [`POST ${BASE}`]: problem(409, "Conflict", { detail: "A diagnostic report is already running for this cluster." }) });
+    renderAs("operator", <DiagnosticsPage />, page, LIST);
+    await userEvent.click(await screen.findByRole("button", { name: "Run diagnosis" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("A diagnostic report is already running for this cluster.");
+  });
+
+  it("polls while a report is running and stops once it finishes", async () => {
+    let gets = 0;
+    mockApi({
+      [`GET ${BASE}`]: () => list(summary(++gets === 1 ? { status: "RUNNING" } : { counts: { critical: 1, warning: 2, info: 0 } })),
+    });
+    renderAs("viewer", <DiagnosticsPage />, page, LIST);
+    expect(await screen.findByText("RUNNING")).toBeInTheDocument();
+    expect(await screen.findByText("DONE", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByText("critical", { exact: false })).toHaveTextContent("1 critical");
+    await new Promise((r) => setTimeout(r, 2000));
+    expect(gets).toBe(2);
+  }, 10_000);
+});

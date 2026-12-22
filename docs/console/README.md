@@ -60,11 +60,13 @@ Output goes to `console/dist`. The Gradle build copies it into the control plane
 | `/account` | Display name and email, change password, sign out |
 | `/` | Redirects to the last used workspace, else the first membership; with none, a "Create your first workspace" form |
 | `/w/:ws` | Clusters: list with a Sandbox badge, security protocol and credential summary, Register, Edit (PATCH), Test connection, delete with confirmation, Load more |
-| `/w/:ws/clusters/:clusterId` | Redirects to Topics; header (with a Sandbox badge when the cluster is one) with tabs Topics, Consumer groups, Live, DLQs |
+| `/w/:ws/clusters/:clusterId` | Redirects to Topics; header (with a Sandbox badge when the cluster is one) with tabs Topics, Consumer groups, Live, DLQs, Diagnostics |
 | `/w/:ws/clusters/:clusterId/topics` and `/topics/:topic` | Topics (debounced search, show-internal toggle); partitions, non-default configs, DLQ badge and admin DLQ controls, Browse events (with an Error column for DLQ events, Replay for operators and above) |
 | `/w/:ws/clusters/:clusterId/groups` and `/groups/:groupId` | Consumer groups; members with assignments and partition lag |
 | `/w/:ws/clusters/:clusterId/live` | Server-sent events: per-group lag and per-topic records/s with sparklines |
 | `/w/:ws/clusters/:clusterId/dlqs` | Topics treated as dead letter queues, with the source (`marked` by an admin or `convention` by name) |
+| `/w/:ws/clusters/:clusterId/diagnostics` | Diagnostic reports (ADR-0023), newest first: start time, status, findings by severity, who started it. Run diagnosis (operator and above; disabled with an explanation for viewers; a 409 shows the server's message). Polls every 1.5 s while a report is running |
+| `/w/:ws/clusters/:clusterId/diagnostics/:reportId` | One report: sample window, counts and a note when the snapshot was capped; findings grouped by severity with explanation, evidence (linked to topics and groups) and next checks; "No rule matched" when empty; the stored error when failed; whether a model was used |
 | `/w/:ws/replays` and `/replays/:replayId` | Replay jobs (status filter, source to target, records done of planned, requested by, approved by, created); a job shows its plan, progress, error, expiry and the actions Approve, Reject and Cancel |
 | `/w/:ws/lab`, `/lab/runs` and `/lab/runs/:runId` | Reliability lab: experiment catalogue with a Run dialog; runs table; a run with its report |
 | `/w/:ws/members` | Name, email, role, joined. Admins change roles (the owner option only for owners) and remove members with confirmation; a last-owner 409 is explained |

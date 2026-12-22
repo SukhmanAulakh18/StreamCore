@@ -1,39 +1,13 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { API, BASE, signInAsOwner, WS } from "./helpers";
 
 // Gate: against a freshly started `docker compose up` (or one that is already running), the first account owns
 // workspace `local`; the console shows the bundled demo cluster's topics, redacted events and consumer-group lag
 // with no script injection and no CSP violations, and the Phase 4 access controls (API keys, invites and roles,
 // audit log, CSRF, session cookie flags, logout) work end to end.
 
-const BASE = process.env.STREAMCORE_URL ?? "http://127.0.0.1:8080";
-const WS = "local";
-const API = `/api/v1/workspaces/${WS}`;
-const EMAIL = process.env.E2E_EMAIL ?? "owner@example.com";
-const PASSWORD = process.env.E2E_PASSWORD ?? "gate-test-correct-horse-9";
 const CARD_NUMBER = "4111111111111111";
 const XSS_MARKUP = "<img src=x onerror=alert(1)>";
-
-/**
- * Signs in as the gate account, or registers it when it does not exist yet (the first account owns workspace `local`;
- * once any account exists registration is closed, so a re-run against a running stack must take the sign-in path).
- */
-async function signInAsOwner(page: Page) {
-  const workspaceNav = page.getByRole("navigation", { name: "Workspace" });
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(EMAIL);
-  await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  const wrong = page.getByText("Wrong email or password.");
-  await expect(wrong.or(workspaceNav)).toBeVisible();
-  if (await wrong.isVisible()) {
-    await page.goto("/register");
-    await page.getByLabel("Display name").fill("Gate Owner");
-    await page.getByLabel("Email").fill(EMAIL);
-    await page.getByLabel("Password").fill(PASSWORD);
-    await page.getByRole("button", { name: "Create account" }).click();
-    await expect(workspaceNav).toBeVisible();
-  }
-}
 
 /** Reads the XSRF-TOKEN cookie in the page and sends a POST with the X-XSRF-TOKEN header; returns the status. */
 async function postWithXsrf(page: Page, path: string, body: unknown): Promise<number> {
@@ -121,7 +95,9 @@ test("phase 3: topics, redacted events, XSS-safe rendering, lag and live view", 
   for (const partition of [0, 1, 2]) {
     region = await browse(page, partition, "onerror");
     const hit = region.getByText(XSS_MARKUP, { exact: false }).first();
-    if (await hit.isVisible({ timeout: 3_000 }).catch(() => false)) {
+    // isVisible() does not wait (its timeout option is ignored), so wait for the record explicitly.
+    const visible = await hit.waitFor({ state: "visible", timeout: 3_000 }).then(() => true, () => false);
+    if (visible) {
       found = true;
       await expect(hit).toContainText(XSS_MARKUP);
       expect(await region.locator('img[src="x"]').count()).toBe(0);

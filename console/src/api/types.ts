@@ -488,3 +488,71 @@ export interface LabRun {
   report: LabReport | null;
 }
 export type LabRunPage = Page<LabRun>;
+
+// ---- diagnostics (ADR-0023) ----
+
+export type DiagnosticStatus = "RUNNING" | "DONE" | "FAILED";
+export type DiagnosticSeverity = "CRITICAL" | "WARNING" | "INFO";
+
+export interface DiagnosticCounts {
+  critical: number;
+  warning: number;
+  info: number;
+}
+
+export interface DiagnosticReportSummary {
+  id: string;
+  clusterId: string;
+  status: DiagnosticStatus;
+  startedAt: string;
+  finishedAt: string | null;
+  /** Email or API key prefix. */
+  startedBy: string;
+  counts: DiagnosticCounts;
+  error: string | null;
+}
+export type DiagnosticReportList = Page<DiagnosticReportSummary>;
+
+export interface DiagnosticEvidence {
+  kind: "topic" | "partition" | "group" | "group-partition";
+  topic: string | null;
+  partition: number | null;
+  group: string | null;
+  metric: string;
+  value: string;
+  threshold: string | null;
+}
+
+export interface DiagnosticFinding {
+  ruleId: string;
+  severity: DiagnosticSeverity;
+  title: string;
+  explanation: string;
+  evidence: DiagnosticEvidence[];
+  nextChecks: string[];
+}
+
+/** Only the parts of the snapshot that the console shows. */
+export interface DiagnosticSnapshot {
+  firstAt: string;
+  secondAt: string;
+  windowMillis: number;
+  topics: unknown[];
+  groups: unknown[];
+  limits: { maxTopics: number; maxGroups: number; topicsCapped: boolean; groupsCapped: boolean };
+}
+
+export interface DiagnosticReport {
+  id: string;
+  workspaceId: string;
+  clusterId: string;
+  status: DiagnosticStatus;
+  startedAt: string;
+  finishedAt: string | null;
+  startedBy: string;
+  /** Set only when DONE. */
+  snapshot: DiagnosticSnapshot | null;
+  findings: DiagnosticFinding[];
+  model: { used: boolean; reason: string };
+  error: string | null;
+}

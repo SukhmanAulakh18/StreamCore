@@ -10,6 +10,9 @@ import type {
   ClusterPage,
   ClusterUpdate,
   ConnectionTest,
+  DiagnosticReport,
+  DiagnosticReportList,
+  DiagnosticReportSummary,
   ConsumerGroupDetail,
   ConsumerGroupSummaryPage,
   EventPage,
@@ -236,6 +239,14 @@ export const api = {
   startLabRun: (ws: string, body: LabRunCreate) => request<LabRun>(`${wsBase(ws)}/lab/runs`, { method: "POST", body }),
   getLabRun: (ws: string, id: string, signal?: AbortSignal) => request<LabRun>(`${wsBase(ws)}/lab/runs/${seg(id)}`, sig(signal)),
   cancelLabRun: (ws: string, id: string) => request<LabRun>(`${wsBase(ws)}/lab/runs/${seg(id)}/cancel`, { method: "POST" }),
+
+  // ---- diagnostics ----
+  listDiagnostics: (ws: string, id: string, q: { cursor?: string; limit?: number } = {}, signal?: AbortSignal) =>
+    request<DiagnosticReportList>(`${wsBase(ws)}/clusters/${seg(id)}/diagnostics`, { query: q, ...sig(signal) }),
+  startDiagnostics: (ws: string, id: string) =>
+    request<DiagnosticReportSummary>(`${wsBase(ws)}/clusters/${seg(id)}/diagnostics`, { method: "POST" }),
+  getDiagnosticReport: (ws: string, id: string, reportId: string, signal?: AbortSignal) =>
+    request<DiagnosticReport>(`${wsBase(ws)}/clusters/${seg(id)}/diagnostics/${seg(reportId)}`, sig(signal)),
 };
 
 export const streamUrl = (ws: string, clusterId: string) => `${wsBase(ws)}/clusters/${seg(clusterId)}/stream`;
