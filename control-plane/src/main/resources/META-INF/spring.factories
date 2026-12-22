@@ -1,1 +1,4 @@
-org.springframework.boot.EnvironmentPostProcessor=io.github.sukhmanaulakh18.streamcore.controlplane.observability.ObservabilityEnvironment
+org.springframework.boot.EnvironmentPostProcessor=\
+  io.github.sukhmanaulakh18.streamcore.controlplane.observability.ObservabilityEnvironment,\
+  io.github.sukhmanaulakh18.streamcore.controlplane.config.FileSecretsEnvironment,\
+  io.github.sukhmanaulakh18.streamcore.controlplane.config.ProductionGuard

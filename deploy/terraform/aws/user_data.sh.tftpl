@@ -12,7 +12,7 @@ retry() {
   return 1
 }
 
-retry dnf install -y docker
+retry dnf install -y docker git
 systemctl enable --now docker
 
 # Amazon Linux has no Compose package. Take the binary from Docker's compose-bin
@@ -33,8 +33,21 @@ if ! echo "$plugin_sha256  $plugin" | sha256sum --check --status 2>/dev/null; th
 fi
 docker compose version
 
+# age encrypts the database backups (deploy/production/backup.sh). Pinned
+# release (v1.4.0, linux/arm64), checked against its digest before install.
+age_sha256=2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436
+if [ "$(/usr/local/bin/age --version 2>/dev/null)" != v1.4.0 ]; then
+  tmp=$(mktemp -d)
+  retry curl -fsSL -o "$tmp/age.tar.gz" https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-arm64.tar.gz
+  echo "$age_sha256  $tmp/age.tar.gz" | sha256sum --check --status
+  tar -xzf "$tmp/age.tar.gz" -C "$tmp"
+  install -m 0755 "$tmp/age/age" "$tmp/age/age-keygen" /usr/local/bin/
+  rm -rf "$tmp"
+fi
+/usr/local/bin/age --version
+
 install -d -m 0750 /opt/streamcore /opt/streamcore/app
-install -d -m 0700 /opt/streamcore/secrets
+install -d -m 0700 /opt/streamcore/secrets /opt/streamcore/backups
 
 # Non-secret values for the production stack.
 cat >/opt/streamcore/deploy.env <<'ENV'

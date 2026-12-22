@@ -8,7 +8,7 @@ One small environment for the single-host deployment of [ADR-0024](../../../docs
 
 - A VPC with one public subnet, an internet gateway and a route table. The default security group is emptied.
 - A security group: inbound TCP 80 and 443 from `allowed_ingress_cidrs` (default: anywhere), all outbound.
-- One Graviton EC2 instance (default `t4g.small`) on the latest Amazon Linux 2023 arm64 AMI, with an encrypted gp3 root volume, IMDSv2 required (hop limit 1) and no SSH key pair. First boot installs Docker and Compose.
+- One Graviton EC2 instance (default `t4g.small`) on the latest Amazon Linux 2023 arm64 AMI, with an encrypted gp3 root volume, IMDSv2 required (hop limit 1) and no SSH key pair. First boot installs Docker, Compose, git and `age` (pinned release, checksum verified).
 - An Elastic IP.
 - A private, versioned, encrypted S3 bucket `<name>-backups-<account>-<region>` that refuses non-TLS requests and expires objects.
 - An IAM role for the instance: Session Manager access, list the backup bucket, read and write objects under `streamcore-backups/`. No delete.
@@ -64,35 +64,28 @@ Whether 2 GiB of memory (`t4g.small`) is enough for the production stack, with o
 terraform output -raw ssm_session_command   # prints: aws ssm start-session --region ... --target i-...
 ```
 
-First boot takes a few minutes. Check it with `sudo cloud-init status --wait` and `sudo tail -n 50 /var/log/cloud-init-output.log`, then `docker compose version`.
+First boot takes a few minutes. Check it with `sudo cloud-init status --wait` and `sudo tail -n 50 /var/log/cloud-init-output.log`, then `docker compose version` and `age --version`.
 
 ## Install the stack
 
-> **To be completed by M9.2.** `deploy/production/` does not exist yet, so the file names and commands for the stack are not defined here.
+The stack is [`deploy/production/`](../../production/). Follow the [install runbook](../../../docs/runbooks/install.md), which starts after `apply`: get the source into `/opt/streamcore/app`, generate the secrets, add the backup public key, `docker compose up`.
 
 What the instance already provides:
 
 | Path or variable | Meaning |
 |---|---|
-| `/opt/streamcore/app` (`STREAMCORE_COMPOSE_DIR`) | Where the production Compose project goes |
+| `/opt/streamcore/app` (`STREAMCORE_COMPOSE_DIR`) | Where the repository goes; the Compose project is `deploy/production/` in it |
+| `/opt/streamcore/backups` | Local backup copies (root only) |
 | `/opt/streamcore/secrets` (`STREAMCORE_SECRETS_DIR`) | Root-only directory for secret files |
 | `/opt/streamcore/deploy.env` | Non-secret values: `DOMAIN_NAME`, `AWS_REGION`, `BACKUP_BUCKET`, `BACKUP_PREFIX` and the two directories |
 
 `deploy.env` is written on first boot only. If you later change `domain_name`, edit the file on the host.
 
-Terraform and first boot write no secret, so none is in user data or state. Put secrets on the host yourself, in a session, one file per secret, without putting values on a command line:
+Terraform and first boot write no secret, so none is in user data or state. `deploy/production/init-secrets.sh` generates them on the host; see [secrets](../../../docs/deploy/production.md#secrets). Keep a copy of the keyring elsewhere, apart from the database backups.
 
-```sh
-sudo -i
-umask 077
-cd /opt/streamcore/secrets
-openssl rand -base64 32 > example-secret   # generate on the host
-cat > example-password                     # or paste, then press Ctrl-D
-```
+If Session Manager logging is enabled in your account, what you type or print in a session may be recorded.
 
-If Session Manager logging is enabled in your account, what you type or print in a session may be recorded. Keep a copy of the keyring somewhere else, apart from the database backups.
-
-**Backups must be uploaded from the host, not from a bridge-network container:** the hop limit of 1 keeps such containers from getting the instance's AWS credentials. For example `aws s3 cp dump.enc "s3://$BACKUP_BUCKET/$BACKUP_PREFIX"`.
+**Backups are uploaded from the host, not from a bridge-network container:** the hop limit of 1 keeps such containers from getting the instance's AWS credentials. [`backup.sh`](../../production/backup.sh) does this ([runbook](../../../docs/runbooks/backup-and-restore.md)).
 
 ## State
 
@@ -141,7 +134,7 @@ Data transfer to your Kafka cluster, KMS (if used) and any Session Manager loggi
 scripts/terraform-check.sh   # from the repository root
 ```
 
-It runs `terraform fmt -check`, `terraform init -backend=false`, `terraform validate` and, if installed, `checkov` (3.4.15 used; set `REQUIRE_CHECKOV=1` to fail without it). On 2026-12-22 with Terraform 1.17.3 and provider `hashicorp/aws` 6.75.0: format and validate passed; checkov reported 85 passed, 0 failed, 8 skipped. The lock file covers `linux_amd64`, `linux_arm64` and `darwin_arm64`.
+It runs `terraform fmt -check`, `terraform init -backend=false`, `terraform validate` and, if installed, `checkov` (3.4.15 used; set `REQUIRE_CHECKOV=1` to fail without it). On 2026-12-22, again after the M9.2 change to the first-boot script, with Terraform 1.17.3 and provider `hashicorp/aws` 6.75.0: format and validate passed; checkov reported 85 passed, 0 failed, 8 skipped. The lock file covers `linux_amd64`, `linux_arm64` and `darwin_arm64`.
 
 Skipped checks, each marked in the code:
 

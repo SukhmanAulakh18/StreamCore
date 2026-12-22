@@ -71,9 +71,9 @@ docker run --rm -v "$d/otel-collector.yml:/c.yml:ro" otel/opentelemetry-collecto
 
 ## Alerts
 
-Defined in `deploy/observability/alerts.yml`. No Alertmanager is configured, so alerts appear in the Prometheus UI only and notify nobody. The runbooks they name are written in M9.2 and do not exist yet. The thresholds are starting points, not tuned from production data.
+Defined in `deploy/observability/alerts.yml`. No Alertmanager is configured, so alerts appear in the Prometheus UI only and notify nobody. Each names a [runbook](../runbooks/README.md). The thresholds are starting points, not tuned from production data.
 
-| Alert | Fires when | Runbook (M9.2) |
+| Alert | Fires when | Runbook |
 |---|---|---|
 | `ControlPlaneDown` | the scrape fails for 2 minutes | `docs/runbooks/control-plane-down.md#control-plane-down` |
 | `HighServerErrorRate` | more than 5% of requests are 5xx for 10 minutes | `docs/runbooks/server-errors.md#high-5xx-rate` |
@@ -83,6 +83,8 @@ Defined in `deploy/observability/alerts.yml`. No Alertmanager is configured, so 
 | `DiagnosticsModelFailures` | a model call failed in the last 15 minutes | `docs/runbooks/diagnostics-model.md#diagnostics-model-failures` |
 
 The audit chain is verified only when someone asks for it (`POST .../audit-events/verification`), so `AuditChainBroken` cannot fire on its own.
+
+In the [production stack](production.md) the same files are used; Grafana and Prometheus listen on the host's loopback only.
 
 ## Adding a trace backend
 

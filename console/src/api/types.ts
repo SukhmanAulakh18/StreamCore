@@ -229,6 +229,11 @@ export interface RegisterRequest {
   password: string;
   displayName: string;
   inviteToken?: string;
+  setupToken?: string;
+}
+
+export interface SetupStatus {
+  setupTokenRequired: boolean;
 }
 
 export interface LoginRequest {

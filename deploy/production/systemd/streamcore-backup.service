@@ -1,0 +1,10 @@
+# Install: docs/runbooks/backup-and-restore.md. Assumes the repository is at /opt/streamcore/app.
+[Unit]
+Description=Encrypted StreamCore database backup
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/streamcore/app/deploy/production/backup.sh

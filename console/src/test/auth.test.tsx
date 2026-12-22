@@ -182,6 +182,30 @@ describe("register", () => {
     expect(screen.getByText(/invite link/)).toBeInTheDocument();
   });
 
+  it("asks for the setup token when the server requires it and sends it", async () => {
+    const f = mockApi({
+      "GET /api/v1/auth/setup": json({ setupTokenRequired: true }),
+      "POST /api/v1/auth/register": problem(403, "Forbidden"),
+    });
+    renderApp("/register");
+    const token = await screen.findByLabelText("Setup token");
+    await fill();
+    const submit = screen.getByRole("button", { name: "Create account" });
+    expect(submit).toBeDisabled();
+    await userEvent.type(token, "wrong-token");
+    await userEvent.click(submit);
+    expect(await screen.findByText("The setup token is missing or not correct.")).toBeInTheDocument();
+    expect(screen.queryByText(/Registration is closed/)).not.toBeInTheDocument();
+    expect(JSON.parse(String(calls(f, "POST")[0]!.init.body))).toMatchObject({ setupToken: "wrong-token" });
+  });
+
+  it("shows no setup token field when none is required", async () => {
+    const f = mockApi({ "GET /api/v1/auth/setup": json({ setupTokenRequired: false }) });
+    renderApp("/register");
+    await waitFor(() => expect(calls(f).some((c) => c.url.pathname === "/api/v1/auth/setup")).toBe(true));
+    expect(screen.queryByLabelText("Setup token")).not.toBeInTheDocument();
+  });
+
   it("sends the invite token and lands in the workspace", async () => {
     const f = mockApi({
       "POST /api/v1/auth/register": json(me("viewer", ["acme"]), 201),

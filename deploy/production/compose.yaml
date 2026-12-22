@@ -1,0 +1,243 @@
+# StreamCore on one host (ADR-0024). See docs/deploy/production.md and docs/runbooks/install.md.
+#
+#   sudo ./init-secrets.sh                          # once
+#   cp .env.example .env && $EDITOR .env
+#   docker compose up -d --wait                     # add --profile observability for monitoring
+#
+# Only Caddy is reachable from outside (80 and 443). Kafka is your own cluster and is not part of this stack.
+name: streamcore
+
+services:
+  caddy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    init: true
+    mem_limit: 128m
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      # Caddy runs as the container's root without any other capability; this one lets it listen on 80 and 443. The
+      # binary carries it as a file capability, so it could not even start if the capability were dropped.
+      - NET_BIND_SERVICE
+    environment:
+      STREAMCORE_DOMAIN: ${STREAMCORE_DOMAIN:?set STREAMCORE_DOMAIN in .env}
+      # acme (default): certificates from a public CA. internal: a self-signed local CA, for testing only.
+      STREAMCORE_TLS_MODE: ${STREAMCORE_TLS_MODE:-acme}
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      edge:
+        # The application trusts forwarded headers from this address only (SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES).
+        ipv4_address: 172.30.250.10
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    depends_on:
+      app:
+        condition: service_healthy
+
+  app:
+    image: ${STREAMCORE_IMAGE:-streamcore/control-plane:local}
+    build:
+      context: ../..
+      dockerfile: control-plane/Dockerfile
+    restart: unless-stopped
+    init: true
+    mem_limit: 768m
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      # Makes the application refuse to start with unsafe settings (docs/deploy/production.md, "The production guard").
+      SPRING_PROFILES_ACTIVE: production
+      STREAMCORE_DB_URL: jdbc:postgresql://postgres:5432/streamcore
+      STREAMCORE_DB_USER: streamcore_app
+      STREAMCORE_DB_PASSWORD_FILE: /run/secrets/db_app_password
+      STREAMCORE_DB_OWNER_USER: streamcore_owner
+      STREAMCORE_DB_OWNER_PASSWORD_FILE: /run/secrets/db_owner_password
+      STREAMCORE_KEYRING_FILE: /run/secrets/keyring
+      # The first account must present this one-time token (docs/runbooks/install.md).
+      STREAMCORE_SETUP_TOKEN_FILE: /run/secrets/setup_token
+      # Inside the container network only; nothing but Caddy publishes a port.
+      SERVER_ADDRESS: 0.0.0.0
+      STREAMCORE_AUTH_SECURE_COOKIE: "true"
+      SERVER_FORWARDHEADERSSTRATEGY: native
+      SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES: '172\.30\.250\.10'
+      STREAMCORE_ALLOWED_HOSTS: ${STREAMCORE_ALLOWED_HOSTS:-kafka.invalid}
+      STREAMCORE_AUTH_REGISTRATION: ${STREAMCORE_AUTH_REGISTRATION:-first-user-only}
+      STREAMCORE_LOG_FORMAT: json
+      # Set to http://otel-collector:4318/v1/traces with the observability profile.
+      STREAMCORE_OTLP_ENDPOINT: ${STREAMCORE_OTLP_ENDPOINT:-}
+      STREAMCORE_TRACE_SAMPLING: ${STREAMCORE_TRACE_SAMPLING:-1.0}
+    secrets:
+      - db_app_password
+      - db_owner_password
+      - keyring
+      - setup_token
+    networks:
+      - edge
+      - db
+      - monitoring
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    restart: unless-stopped
+    init: true
+    mem_limit: 384m
+    # The image's postgres user from the start, so no capability is needed to switch users.
+    user: "70:70"
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql:uid=70,gid=70,mode=0775
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      # Bootstrap superuser: init script, backups and restores (over the local socket). The application never uses it.
+      POSTGRES_DB: streamcore
+      POSTGRES_USER: streamcore
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_bootstrap_password
+      STREAMCORE_DB_OWNER_PASSWORD_FILE: /run/secrets/db_owner_password
+      STREAMCORE_DB_APP_PASSWORD_FILE: /run/secrets/db_app_password
+    secrets:
+      - db_bootstrap_password
+      - db_owner_password
+      - db_app_password
+    networks:
+      - db
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ../postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # -h 127.0.0.1: the temporary server of the init phase listens on the socket only, so this waits for init scripts.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U streamcore -d streamcore"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  # Observability (docs/deploy/observability.md), not started by default. Nothing here is reachable from outside the
+  # host: Grafana and Prometheus listen on loopback, reached with SSM port forwarding (docs/deploy/production.md).
+  otel-collector:
+    image: otel/opentelemetry-collector:0.167.0@sha256:5aa3a4501ec3748a48ec7bc1558ce8803d8250f3f859cd8fbc789f3f771dac83
+    profiles: ["observability"]
+    restart: unless-stopped
+    mem_limit: 192m
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    command: ["--config=/etc/otelcol/config.yaml"]
+    networks:
+      - monitoring
+    volumes:
+      - ../observability/otel-collector.yml:/etc/otelcol/config.yaml:ro
+
+  prometheus:
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    profiles: ["observability"]
+    restart: unless-stopped
+    mem_limit: 512m
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ports:
+      # Loopback only: Prometheus has no authentication.
+      - "127.0.0.1:9090:9090"
+    networks:
+      - monitoring
+    volumes:
+      - ../observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+
+  grafana:
+    image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+    profiles: ["observability"]
+    restart: unless-stopped
+    mem_limit: 512m
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/lib/grafana:uid=472,gid=0,mode=0770
+      - /var/log/grafana:uid=472,gid=0,mode=0770
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      # No plugin downloads at start-up.
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    secrets:
+      - grafana_admin_password
+    ports:
+      # Loopback only, never public.
+      - "127.0.0.1:3000:3000"
+    networks:
+      - monitoring
+    volumes:
+      - ../observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../observability/grafana/dashboards:/var/lib/grafana-dashboards:ro
+
+# Files, written by init-secrets.sh with the owner each consumer needs. Compose bind-mounts them at /run/secrets.
+secrets:
+  db_bootstrap_password:
+    file: ${STREAMCORE_SECRETS_DIR:-/opt/streamcore/secrets}/db_bootstrap_password
+  db_owner_password:
+    file: ${STREAMCORE_SECRETS_DIR:-/opt/streamcore/secrets}/db_owner_password
+  db_app_password:
+    file: ${STREAMCORE_SECRETS_DIR:-/opt/streamcore/secrets}/db_app_password
+  keyring:
+    file: ${STREAMCORE_SECRETS_DIR:-/opt/streamcore/secrets}/keyring
+  grafana_admin_password:
+    file: ${STREAMCORE_SECRETS_DIR:-/opt/streamcore/secrets}/grafana_admin_password
+  setup_token:
+    file: ${STREAMCORE_SECRETS_DIR:-/opt/streamcore/secrets}/setup_token
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.250.0/24
+          # Addresses handed out automatically, so none collides with Caddy's fixed one.
+          ip_range: 172.30.250.128/25
+  # Postgres has no route out.
+  db:
+    internal: true
+  monitoring:
+
+volumes:
+  caddy-data:
+  caddy-config:
+  postgres-data:
+  prometheus-data:

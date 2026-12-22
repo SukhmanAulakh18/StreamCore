@@ -60,7 +60,19 @@ public record StreamcoreProperties(
             @DefaultValue("first-user-only") Registration registration,
             @DefaultValue("true") boolean secureCookie,
             @DefaultValue Session session,
-            @DefaultValue RateLimit rateLimit) {
+            @DefaultValue RateLimit rateLimit,
+            String setupToken) {
+
+        /** Never print the setup token. */
+        @Override
+        public String toString() {
+            return "Auth[***]";
+        }
+
+        /** The configured one-time setup token without surrounding whitespace, or null when none is set. */
+        public String configuredSetupToken() {
+            return setupToken == null || setupToken.isBlank() ? null : setupToken.strip();
+        }
 
         public enum Registration { FIRST_USER_ONLY, OPEN }
 

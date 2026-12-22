@@ -8,6 +8,9 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.web.ApiException;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.InviteRepository;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.InviteService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceRepository;
+import io.github.sukhmanaulakh18.streamcore.controlplane.apikey.ApiKeys;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
@@ -58,8 +61,32 @@ public class AuthService {
         return email == null ? null : email.strip().toLowerCase(Locale.ROOT);
     }
 
+    /** Whether the next registration needs the setup token: one is configured and no account exists yet. */
+    public boolean setupTokenRequired() {
+        return properties.auth().configuredSetupToken() != null && tx.inTransaction(() -> !users.anyExist());
+    }
+
+    /**
+     * The first account of an installation owns it, so with a configured setup token only someone who holds the token
+     * can create it. Once any account exists the token is not looked at.
+     */
+    private void requireSetupToken(String given) {
+        String expected = properties.auth().configuredSetupToken();
+        if (expected == null || users.anyExist()) {
+            return;
+        }
+        // Digests, so that the comparison takes the same time whatever the length of the guess.
+        if (given == null || !MessageDigest.isEqual(sha256(expected), sha256(given.strip()))) {
+            throw ApiException.forbidden("The setup token is missing or not correct.");
+        }
+    }
+
+    private static byte[] sha256(String value) {
+        return ApiKeys.sha256(value.getBytes(StandardCharsets.UTF_8));
+    }
+
     public UserRepository.Account register(String emailInput, String password, String displayName, String inviteToken,
-            String address) {
+            String setupToken, String address) {
         List<ApiException.FieldError> errors = new ArrayList<>();
         String email = normalizeEmail(emailInput);
         if (email == null || email.length() > 254 || !EMAIL.matcher(email).matches()) {
@@ -84,11 +111,12 @@ public class AuthService {
         try {
             // Refuse closed registration and unknown invites before spending an Argon2 hash on the request.
             tx.inTransaction(() -> {
+                requireSetupToken(setupToken);
                 requireMayRegister(inviteToken);
                 return null;
             });
             String hash = passwords.hash(password);
-            return registerInTransaction(email, name, hash, inviteToken);
+            return registerInTransaction(email, name, hash, inviteToken, setupToken);
         } catch (ApiException e) {
             limiter.recordRegistrationFailure(address);
             throw e;
@@ -110,10 +138,13 @@ public class AuthService {
         return invite;
     }
 
-    private UserRepository.Account registerInTransaction(String email, String name, String hash, String inviteToken) {
+    private UserRepository.Account registerInTransaction(String email, String name, String hash, String inviteToken,
+            String setupToken) {
         return tx.inTransaction(() -> {
             // One registration at a time, so two simultaneous "first" accounts cannot both become owners.
             jdbc.sql("select pg_advisory_xact_lock(hashtextextended('register', 0))").query((rs, i) -> 1).single();
+            // Again under the lock: "no account yet" is only certain here.
+            requireSetupToken(setupToken);
             InviteRepository.Open invite = null;
             if (inviteToken != null && !inviteToken.isBlank()) {
                 invite = invites.findOpenByHash(InviteService.hashToken(inviteToken), clock.instant())

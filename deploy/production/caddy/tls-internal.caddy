@@ -1,0 +1,2 @@
+# TESTING ONLY (STREAMCORE_TLS_MODE=internal): certificates from a local, self-signed CA that browsers reject.
+tls internal

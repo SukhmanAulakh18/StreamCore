@@ -85,5 +85,7 @@ streamcore:
     # first-user-only (default) or open
     registration: ${STREAMCORE_AUTH_REGISTRATION:first-user-only}
     secure-cookie: ${STREAMCORE_AUTH_SECURE_COOKIE:true}
+    # One-time token that the very first registration must present. Unset: no token (docs/deploy/production.md).
+    setup-token: ${STREAMCORE_SETUP_TOKEN:}
   clusters:
     allowed-hosts: ${STREAMCORE_ALLOWED_HOSTS:localhost,127.0.0.1,kafka}

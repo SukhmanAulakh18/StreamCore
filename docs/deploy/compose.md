@@ -42,6 +42,8 @@ PostgreSQL is not published. Containers reach Kafka at `kafka:9092`. The control
 
 `app` and `demo-producer` run as uid 10001 with `read_only: true` (only `/tmp` is writable, a tmpfs that counts against the memory limit), `no-new-privileges` and all capabilities dropped. These settings do not make the stack production-ready: passwords and the keyring are still local examples.
 
+For a deployment on a host with HTTPS, secrets in files and backups, use the [production stack](production.md), not this file.
+
 ## Logs and observability
 
 The `app` service logs JSON (`STREAMCORE_LOG_FORMAT=json`); set it to `text` for readable lines. Metrics, traces and the optional `observability` profile (Collector, Prometheus, Grafana) are described in [observability.md](observability.md).

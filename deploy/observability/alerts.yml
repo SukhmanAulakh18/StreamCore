@@ -1,5 +1,5 @@
 # Alert rules (docs/deploy/observability.md). No Alertmanager is configured: alerts show in Prometheus and Grafana.
-# The runbooks named here are written in M9.2.
+# Each runbook annotation names a file and heading in docs/runbooks/ (checked by RunbookLinksTest).
 groups:
   - name: streamcore
     rules:

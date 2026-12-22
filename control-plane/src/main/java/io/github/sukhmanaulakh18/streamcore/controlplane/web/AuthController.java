@@ -27,11 +27,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1")
 public class AuthController {
 
-    public record RegisterRequest(String email, String password, String displayName, String inviteToken) {}
+    public record RegisterRequest(String email, String password, String displayName, String inviteToken,
+            String setupToken) {}
 
     public record LoginRequest(String email, String password) {}
 
     public record PasswordRequest(String currentPassword, String newPassword) {}
+
+    /** What a signed-out client needs to know to show the registration form. */
+    public record SetupStatus(boolean setupTokenRequired) {}
 
     public record Me(UserView user, List<Membership> workspaces) {}
 
@@ -50,10 +54,16 @@ public class AuthController {
         this.users = users;
     }
 
+    /** Public. */
+    @GetMapping("/auth/setup")
+    public SetupStatus setup() {
+        return new SetupStatus(auth.setupTokenRequired());
+    }
+
     @PostMapping("/auth/register")
     public ResponseEntity<Me> register(@RequestBody RegisterRequest body, HttpServletRequest request, HttpServletResponse response) {
         UserRepository.Account account = auth.register(body.email(), body.password(), body.displayName(), body.inviteToken(),
-                request.getRemoteAddr());
+                body.setupToken(), request.getRemoteAddr());
         return ResponseEntity.status(HttpStatus.CREATED).body(signIn(account, request, response));
     }
 

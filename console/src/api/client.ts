@@ -35,6 +35,7 @@ import type {
   Problem,
   ProblemField,
   RegisterRequest,
+  SetupStatus,
   ReplayCreate,
   ReplayJob,
   ReplayJobPage,
@@ -170,6 +171,7 @@ const sig = (signal?: AbortSignal) => (signal ? { signal } : {});
 export const api = {
   // ---- accounts ----
   register: (body: RegisterRequest) => request<Me>(`${API}/auth/register`, { method: "POST", body, noAuthRedirect: true }),
+  getSetupStatus: (signal?: AbortSignal) => request<SetupStatus>(`${API}/auth/setup`, { noAuthRedirect: true, ...sig(signal) }),
   login: (body: LoginRequest) => request<Me>(`${API}/auth/login`, { method: "POST", body, noAuthRedirect: true }),
   logout: () => request<void>(`${API}/auth/logout`, { method: "POST", noAuthRedirect: true }),
   changePassword: (body: PasswordChange) => request<void>(`${API}/auth/password`, { method: "POST", body }),

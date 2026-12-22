@@ -6,8 +6,17 @@
 #   streamcore_app    the runtime role: LOGIN only, no CREATE on the schema. Flyway grants it table privileges.
 #
 # Required environment (set by Compose): POSTGRES_USER, POSTGRES_DB (bootstrap superuser and database name),
-# STREAMCORE_DB_OWNER_PASSWORD, STREAMCORE_DB_APP_PASSWORD. Never commit real passwords.
+# STREAMCORE_DB_OWNER_PASSWORD, STREAMCORE_DB_APP_PASSWORD, or the same names with _FILE and the path of a file that
+# holds the password (deploy/production uses Compose secrets). Never commit real passwords.
 # Other deployments: see "Database roles" in docs/control-plane/README.md for the equivalent SQL.
+
+# NAME_FILE, when set, replaces NAME. A missing or unreadable file fails the initialisation.
+if [ -n "${STREAMCORE_DB_OWNER_PASSWORD_FILE:-}" ]; then
+    STREAMCORE_DB_OWNER_PASSWORD=$(cat "$STREAMCORE_DB_OWNER_PASSWORD_FILE") || exit 1
+fi
+if [ -n "${STREAMCORE_DB_APP_PASSWORD_FILE:-}" ]; then
+    STREAMCORE_DB_APP_PASSWORD=$(cat "$STREAMCORE_DB_APP_PASSWORD_FILE") || exit 1
+fi
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
     -v dbname="$POSTGRES_DB" \

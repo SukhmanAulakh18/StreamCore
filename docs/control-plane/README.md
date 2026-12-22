@@ -116,6 +116,7 @@ Spring Boot's usual relaxed binding applies: `streamcore.events.preview-bytes` c
 | `spring.flyway.password` / `STREAMCORE_DB_OWNER_PASSWORD` | `streamcore_owner` | Migration role password. |
 | `streamcore.auth.registration` / `STREAMCORE_AUTH_REGISTRATION` | `first-user-only` | `first-user-only` or `open`. |
 | `streamcore.auth.secure-cookie` / `STREAMCORE_AUTH_SECURE_COOKIE` | `true` | `Secure` flag of the session and CSRF cookies. Browsers send it over plain `http://` only for localhost (not Safari); set `false` only for plain-HTTP development. The committed `docker-compose.yml` sets it to `false` for the loopback-only local stack; every other deployment keeps `true`. |
+| `streamcore.auth.setup-token` / `STREAMCORE_SETUP_TOKEN` (or `STREAMCORE_SETUP_TOKEN_FILE`) | unset | While no account exists, registering needs this value as `setupToken`; afterwards it is ignored. `GET /api/v1/auth/setup` says whether it is needed. Required (32+ characters) in production with `first-user-only`. |
 | `streamcore.auth.session.idle-timeout` / `.absolute-timeout` | `12h` / `7d` | Session lifetimes. |
 | `streamcore.auth.rate-limit.max-failures` / `.window` / `.max-backoff` / `.max-keys` | `5` / `15m` / `15m` / `10000` | Login rate limiter. |
 | `streamcore.clusters.allowed-hosts` / `STREAMCORE_ALLOWED_HOSTS` | `localhost,127.0.0.1,kafka` | Hosts a cluster may use. Exact, case-insensitive match; `*.example.com` allows any subdomain (not `example.com` itself). |
@@ -132,6 +133,9 @@ Spring Boot's usual relaxed binding applies: `streamcore.events.preview-bytes` c
 | `streamcore.lab.effects-jdbc-url` / `.effects-jdbc-user` / `.effects-jdbc-password` | unset | A separate PostgreSQL for the effects tables. Unset, the control plane's own database is used (see below). Env: `STREAMCORE_LAB_EFFECTS_JDBC_URL` and so on. |
 | `streamcore.keyring` / `STREAMCORE_KEYRING` | unset | Key-encryption keys, `id:base64key[,id:base64key...]`, first = primary. Exactly one of this and `STREAMCORE_KEYRING_FILE`. See "Cluster credentials". |
 | `streamcore.keyring-file` / `STREAMCORE_KEYRING_FILE` | unset | A file with one `id:base64key` per line (`#` comments). |
+| `STREAMCORE_DB_PASSWORD_FILE`, `STREAMCORE_DB_OWNER_PASSWORD_FILE` (also `SPRING_DATASOURCE_PASSWORD_FILE`, `SPRING_FLYWAY_PASSWORD_FILE`) | unset | A file holding the password (contents trimmed). Only these names; setting one together with the plain variable is an error. |
+| `streamcore.profile` or Spring profile `production` | unset | Refuses to start with unsafe settings: [production guard](../deploy/production.md#the-production-guard). |
+| `server.forward-headers-strategy`, `server.tomcat.remoteip.internal-proxies` | unset | Behind a proxy set `native` and the proxy's address only; it decides the client address in the rate limiter and audit log. |
 | `streamcore.crypto.dev-key` | `false` | Generates a random in-memory key with a loud WARN. Local development only; stored credentials become unreadable after a restart (startup then refuses). Never a default; cannot be combined with a keyring. |
 | `streamcore.crypto.rewrap` (`--streamcore.crypto.rewrap=true`) | `false` | Admin action: re-wrap every stored data key under the primary key, then exit. |
 | `streamcore.events.preview-bytes` | `4096` | Maximum size of a payload preview in UTF-8 bytes (base64: characters). |

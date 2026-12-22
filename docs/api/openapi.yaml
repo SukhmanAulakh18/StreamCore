@@ -86,7 +86,8 @@ paths:
       description: |
         Allowed when `streamcore.auth.registration` is `open`, when no account exists yet (the first
         account becomes owner of every existing workspace, including `local`), or with a valid
-        `inviteToken`, which also joins the invite's workspace.
+        `inviteToken`, which also joins the invite's workspace. When a setup token is configured and no
+        account exists yet, the request must carry it as `setupToken` (see `GET /api/v1/auth/setup`).
       security: []
       requestBody:
         required: true
@@ -101,7 +102,7 @@ paths:
               schema: { $ref: "#/components/schemas/Me" }
         "400": { $ref: "#/components/responses/Problem" }
         "403":
-          description: Registration is closed and no valid invite was given.
+          description: Registration is closed and no valid invite was given, or the required setup token is missing or wrong.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -110,6 +111,19 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+
+  /api/v1/auth/setup:
+    get:
+      tags: [auth]
+      operationId: getSetupStatus
+      summary: Whether registering needs the one-time setup token.
+      security: []
+      responses:
+        "200":
+          description: '`setupTokenRequired` is true only while no account exists and a token is configured.'
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SetupStatus" }
 
   /api/v1/auth/login:
     post:
@@ -1841,6 +1855,13 @@ components:
         password: { type: string, format: password, minLength: 12, maxLength: 128, description: 'Rejected if it is on the bundled list of common passwords.' }
         displayName: { type: string, minLength: 1, maxLength: 100 }
         inviteToken: { type: string, maxLength: 100 }
+        setupToken: { type: string, format: password, description: 'Required for the first account when a setup token is configured; ignored once any account exists.' }
+    SetupStatus:
+      type: object
+      additionalProperties: false
+      required: [setupTokenRequired]
+      properties:
+        setupTokenRequired: { type: boolean }
     LoginRequest:
       type: object
       additionalProperties: false

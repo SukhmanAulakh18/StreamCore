@@ -119,6 +119,12 @@ public final class Keyring {
         return keys.containsKey(id);
     }
 
+    /** Whether any entry has exactly these key bytes (used to refuse published example keys). */
+    public boolean containsKey(String base64Key) {
+        byte[] wanted = Base64.getDecoder().decode(base64Key);
+        return keys.values().stream().anyMatch(k -> java.security.MessageDigest.isEqual(k, wanted));
+    }
+
     public List<String> ids() {
         return List.copyOf(keys.keySet());
     }

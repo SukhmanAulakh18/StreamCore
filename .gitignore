@@ -11,3 +11,5 @@ data/
 # Raw JFR recordings and JMH scratch output (summaries are committed, recordings are not)
 *.jfr
 bench/build-out/
+# Local Compose settings; secrets are never committed.
+.env

@@ -1,0 +1,68 @@
+# HTTPS front end of the production stack (docs/deploy/production.md).
+{
+	admin off
+	persist_config off
+	# The firewall opens TCP only, so HTTP/3 (QUIC over UDP) is not offered.
+	servers {
+		protocols h1 h2
+	}
+	# Also filters the server's own error log, which carries the request.
+	log default {
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+				request>uri regexp `^([^?]*/invites?/)[^/?]*.*$|\?.*$` "${1}"
+			}
+		}
+	}
+}
+
+{$STREAMCORE_DOMAIN} {
+	import /etc/caddy/tls-{$STREAMCORE_TLS_MODE:acme}.caddy
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+		-Via
+	}
+	request_body {
+		max_size 1MB
+	}
+	# Replaces any X-Forwarded-* the client sent (no trusted_proxies are configured).
+	reverse_proxy app:8080
+
+	# Errors Caddy answers itself (the application is down, a body over the limit) get the same headers.
+	handle_errors {
+		header {
+			Strict-Transport-Security "max-age=31536000; includeSubDomains"
+			-Server
+		}
+		respond "{err.status_code} {err.status_text}" {err.status_code}
+	}
+
+	# No headers (cookies, API keys), no query strings, no invitation tokens.
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+				resp_headers delete
+				request>uri regexp `^([^?]*/invites?/)[^/?]*.*$|\?.*$` "${1}"
+			}
+		}
+	}
+}
+
+# Declared explicitly, instead of Caddy's automatic redirect, so that it sends no Server header either.
+http://{$STREAMCORE_DOMAIN} {
+	header -Server
+	redir https://{host}{uri} permanent
+}
+
+# The container's health check.
+http://127.0.0.1:8081 {
+	bind 127.0.0.1
+	respond "ok"
+}
