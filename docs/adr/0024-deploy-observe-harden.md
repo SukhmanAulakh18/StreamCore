@@ -51,7 +51,13 @@ Option 2. The target is a small team on one host. Kubernetes is more to run and 
 - **Runbooks.** Install, upgrade, back up and restore, rotate the keyring, rotate the database password, a lost or compromised keyring, certificate problems, and how to read each alert. Each runbook names the alert or symptom that leads to it.
 
 ### M9.3: One Terraform environment with budget alerts
-- One small environment on one cloud: a VM, firewall rules that open only 80 and 443, encrypted object storage for backups with lifecycle expiry, and a budget alert with a monthly limit set by a variable.
+- One small environment on AWS (chosen 2026-12-22: budget alerts are built in, through AWS Budgets, and it is the most common choice). It contains:
+  - one EC2 instance in a dedicated VPC, with an encrypted root volume and IMDSv2 required;
+  - a security group that opens only 80 and 443. Operators reach the host through SSM Session Manager, not SSH;
+  - an encrypted S3 bucket for backups, with public access blocked, versioning and lifecycle expiry;
+  - an IAM role that lets the instance write only to that bucket;
+  - an AWS Budgets alert, by email, with a monthly limit set by a variable.
+- The AWS provider is pinned with a lock file.
 - Terraform state is local by default, and the docs say how to move it to a remote backend.
 - CI runs `terraform fmt -check` and `terraform validate`, plus a static policy check. Nothing is applied from CI.
 - The docs separate what was validated from what was applied. Until someone applies the environment, it is described as validated, not as tested in a real account. The estimated monthly cost is given only from the provider's published prices, with the date it was read.
