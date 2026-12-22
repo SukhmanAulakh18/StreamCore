@@ -225,10 +225,18 @@ public final class Rules {
                 }
             }
             if (!evidence.isEmpty()) {
-                out.add(finding("stuck-consumer", Severity.CRITICAL,
-                        "Group " + g.id() + " is not making progress",
-                        "The group has members, but on " + evidence.size() + " partition(s) its committed offset did not"
-                                + " move while new messages arrived.",
+                // Critical only when the whole group made no commit progress; a group that still commits on other
+                // partitions is slow or stalled on some, which is a warning (a slow consumer can look like this).
+                boolean anyProgress = g.partitions().stream().anyMatch(p -> p.committed1() != null && p.committed2() != null
+                        && p.committed2() > p.committed1());
+                out.add(finding("stuck-consumer", anyProgress ? Severity.WARNING : Severity.CRITICAL,
+                        anyProgress ? "Group " + g.id() + " is stalled on " + evidence.size() + " partition(s)"
+                                : "Group " + g.id() + " is not making progress",
+                        anyProgress
+                                ? "The group committed on other partitions, but on " + evidence.size() + " partition(s)"
+                                        + " its committed offset did not move while new messages arrived."
+                                : "The group has members, but on " + evidence.size() + " partition(s) its committed offset"
+                                        + " did not move while new messages arrived, and it committed nowhere else.",
                         evidence,
                         "Look for errors or retries on one record in the logs of the owning consumer.",
                         "Check whether the consumer commits less often than the sampling window."));

@@ -37,7 +37,8 @@ Rules judge the second sample and use the first only to see what changed. Proper
 | `under-replicated-partitions` | warning | ISR is smaller than the replica list (offline partitions excluded). | none |
 | `partition-skew` | warning | A topic with 2 or more partitions, retaining at least `skew-min-messages`, has a partition whose growth in the window is `skew-ratio` times the mean growth or more. If the topic grew by fewer than `skew-min-growth` messages, end offsets are compared instead. | `skew-min-messages` 1000, `skew-ratio` 3.0, `skew-min-growth` 100 |
 | `consumer-lag-growing` | warning | A group's total lag rose, by at least `lag-growth-min`, to at least `lag-min`. | `lag-growth-min` 100, `lag-min` 1000 |
-| `stuck-consumer` | critical | A group with members has a partition with lag whose committed offset did not move while the end offset grew. | none |
+| `stuck-consumer` | critical | A group with members has a partition with lag whose committed offset did not move while the end offset grew, and the group committed on no other partition. | none |
+| `stuck-consumer` | warning | The same on some partitions, while the group still committed on others (stalled or slow, not stopped). | none |
 | `lag-without-members` | warning | A group with no members has lag. | total lag above 0 |
 | `rebalancing` | warning | The group is rebalancing in both samples (`PREPARING_REBALANCE`, `COMPLETING_REBALANCE`, or `ASSIGNING` / `RECONCILING` of the new consumer protocol). | none |
 | `unassigned-partitions` | warning | A stable group with members has committed offsets on a partition no member owns. | none |

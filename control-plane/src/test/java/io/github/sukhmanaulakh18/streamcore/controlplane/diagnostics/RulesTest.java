@@ -114,7 +114,7 @@ class RulesTest {
     @Test
     void stuckConsumer() {
         DiagnosticSnapshot s = groups(group("g", "STABLE", 1, offsets(0, 50, 50, 60, 70, "m"),
-                offsets(1, 50, 60, 60, 70, "m")));
+                offsets(1, 60, 60, 60, 60, "m")));
         assertThat(run(Rules.STUCK_CONSUMER, s)).singleElement().satisfies(f -> {
             assertThat(f.severity()).isEqualTo(Severity.CRITICAL);
             assertThat(f.evidence()).singleElement().satisfies(e -> {
@@ -128,6 +128,19 @@ class RulesTest {
                 group("g", "STABLE", 1, offsets(0, 80, 80, 60, 70, "m")))) {
             assertThat(run(Rules.STUCK_CONSUMER, groups(g))).isEmpty();
         }
+    }
+
+    @Test
+    void aGroupThatCommitsElsewhereIsStalledNotStuck() {
+        // Regression: a slow consumer that still commits on partition 1 was reported as critical. One partition
+        // without commit progress is a warning when the group progressed on another.
+        DiagnosticSnapshot s = groups(group("g", "STABLE", 1, offsets(0, 50, 50, 60, 70, "m"),
+                offsets(1, 50, 60, 60, 70, "m")));
+        assertThat(run(Rules.STUCK_CONSUMER, s)).singleElement().satisfies(f -> {
+            assertThat(f.severity()).isEqualTo(Severity.WARNING);
+            assertThat(f.title()).isEqualTo("Group g is stalled on 1 partition(s)");
+            assertThat(f.evidence()).singleElement().satisfies(e -> assertThat(e.partition()).isZero());
+        });
     }
 
     @Test
