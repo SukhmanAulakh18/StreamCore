@@ -1094,8 +1094,8 @@ paths:
       description: |
         An operator may approve a replay whose target cluster is a sandbox. A production replay
         (non-sandbox target) needs an admin and `confirmTopic` equal to the target topic name;
-        otherwise 403. A production job cannot be approved with a personal access token (403), whatever
-        its role or confirmTopic. The plan is re-validated; if the source range is gone, 409.
+        otherwise 403. A production job cannot be approved with a personal access token or a workspace API key
+        (403), whatever its role or confirmTopic: only a signed-in admin approves it. The plan is re-validated; if the source range is gone, 409.
       x-streamcore-min-role: operator
       requestBody:
         required: false

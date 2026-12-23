@@ -230,6 +230,12 @@ class AccessTokenTest extends ReplayTestBase {
         assertThat(refused.status()).isEqualTo(403);
         assertThat(refused.body()).contains("access token");
         assertThat(job(prod).get("status").asString()).isEqualTo("planned");
+        // Regression: an admin workspace API key could approve a production replay with confirmTopic.
+        Response byKey = newClient().bearer(apiKey(admin, "local", "admin")).post(approve,
+                "{\"confirmTopic\":\"" + productionTarget + "\"}");
+        assertThat(byKey.status()).isEqualTo(403);
+        assertThat(byKey.body()).contains("API key");
+        assertThat(job(prod).get("status").asString()).isEqualTo("planned");
 
         String sbx = planned(token, body(sandbox, source, 0, 4, null, sandbox, sandboxTarget, null));
         Response ok = token.post(REPLAYS + "/" + sbx + "/approve", "{}");

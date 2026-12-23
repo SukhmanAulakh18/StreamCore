@@ -262,9 +262,10 @@ public class ReplayService {
         }
         boolean production = job.plan().production() || !target.isSandbox();
         if (production) {
-            if (ctx.caller() instanceof Caller.Token) {
-                // The typed confirmation is a human step; a token may plan a production replay but never approve it.
-                throw ApiException.forbidden("A production replay cannot be approved with an access token; "
+            if (ctx.caller() instanceof Caller.Token || ctx.caller() instanceof Caller.Key) {
+                // The typed confirmation is a human step (ADR-0024): an access token or a workspace API key may plan a
+                // production replay but never approve it.
+                throw ApiException.forbidden("A production replay cannot be approved with an access token or an API key; "
                         + "an admin approves it in the console.");
             }
             if (!ctx.role().atLeast(Role.ADMIN)) {
