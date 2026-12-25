@@ -1,0 +1,13 @@
+# ZAP rules for scripts/security-scan.sh (docs/security/scan-results.md).
+# Columns, tab separated: plugin id, IGNORE or WARN, (reason). Every line needs a reason.
+# A High finding always fails the scan; a Medium finding fails it unless its plugin id is listed here.
+10010	WARN	(XSRF-TOKEN must be readable by the console's script to send it back as a header; SC_SESSION is HttpOnly)
+10015	WARN	(index.html and the health endpoints hold nothing secret; every /api response is no-store)
+10027	WARN	(matches ordinary words inside the minified console bundle, which holds no comments with secrets)
+10109	WARN	(informational: the console is a single-page app)
+10111	WARN	(informational: ZAP recognised the login request)
+10112	WARN	(informational: ZAP recognised the session and CSRF cookies)
+100000	WARN	(the API scan sends invalid requests on purpose, so 4xx answers are expected; a 5xx is a bug to fix)
+10104	WARN	(informational: answers to different User-Agent headers differ only in their data)
+40014	WARN	(a stored name with markup is returned as data in application/json with nosniff; the console renders it as text)
+100001	WARN	(the console's HTML, CSS, script and font files are served by the same application as the API)

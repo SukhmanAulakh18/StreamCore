@@ -2,6 +2,8 @@
 
 Method: STRIDE over the planned architecture. Updated whenever a phase adds a trust boundary. Status: **design**. Mitigations are requirements for the phase that introduces the component.
 
+Which of them are implemented and verified, with the remaining gaps: [security review, December 2026](review-2026-12.md). The dynamic scan of the production stack: [scan results](scan-results.md).
+
 ## Assets
 Kafka cluster credentials · event payloads (may contain personal data) · API keys · user accounts and sessions · audit log integrity · availability of the user's Kafka cluster (StreamCore must never overload it).
 

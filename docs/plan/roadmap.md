@@ -89,6 +89,7 @@ Production images, OpenTelemetry, Prometheus and Grafana dashboards, backups, se
 - **M9.4, API docs, CLI and SDK:** static API docs, personal access tokens, a Java CLI and its client library.
   - Status: implemented on 2026-12-22; API docs build, tokens, CLI and Java client checked locally. See [CLI](../cli/README.md) and [API reference](../api/README.md).
 - **M9.5, security and benchmarks:** an OWASP ZAP baseline and API scan in CI, a threat-model review with a test for each control, and one page of published benchmark results.
+  - Status: security test pass done on 2026-12-25 (ZAP scan run locally, CI job added but not yet run; [review](../security/review-2026-12.md) lists five gaps). The benchmark page is not part of this pass.
 
 ## Phase 10: Public release and iteration ⬜
 External testers (goal: 5, then 50), feedback loop, documented known limitations.

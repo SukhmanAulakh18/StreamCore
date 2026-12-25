@@ -165,6 +165,10 @@ class ClusterApiTest extends IntegrationTestBase {
             assertThat(r.header("X-Content-Type-Options")).isEqualTo("nosniff");
             assertThat(r.header("Referrer-Policy")).isEqualTo("no-referrer");
             assertThat(r.header("X-Frame-Options")).isEqualTo("DENY");
+            assertThat(r.header("Permissions-Policy"))
+                    .isEqualTo("camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+            assertThat(r.header("Cross-Origin-Opener-Policy")).isEqualTo("same-origin");
+            assertThat(r.header("Cross-Origin-Resource-Policy")).isEqualTo("same-origin");
         }
     }
 

@@ -86,6 +86,17 @@ With the observability profile, `backup.sh` records each run for the [`BackupSta
 - No point-in-time recovery, no alert delivery (no Alertmanager), the failed-backup alert shows in Prometheus only and needs the observability profile.
 - Memory use on a `t4g.small` has not been measured there.
 
+## Security scan
+
+[`scripts/security-scan.sh`](../../scripts/security-scan.sh) runs this stack with `STREAMCORE_TLS_MODE=internal` under the name `streamcore.test`, throwaway secrets in a temporary directory and its own Compose project (`streamcore-scan`), checks the response headers through Caddy, runs the OWASP ZAP baseline and API scans, and removes everything. It needs Docker, curl, openssl, python3, free ports 80 and 443, the subnet 172.30.250.0/24, and root or passwordless sudo. Do not run it on a host that runs the stack.
+
+```bash
+scripts/security-scan.sh                                                    # builds the image
+STREAMCORE_IMAGE=streamcore/control-plane:local scripts/security-scan.sh    # uses a built image
+```
+
+Reports are written to `build/security/`. What it found and what is accepted: [scan results](../security/scan-results.md).
+
 ## What was exercised
 
 Locally on amd64 with `STREAMCORE_TLS_MODE=internal`, domain `localhost`, a locally built image: all services of the stack with the observability profile started healthy; HSTS, redirect, absent `Server`, secure cookie, ignored spoofed `X-Forwarded-For`; keyring and application-password rotation; backup (upload disabled), restore into a fresh volume and with `--force`. Not exercised: AWS in any form, ACME certificates, arm64, the S3 upload, the systemd timer on a host, building the image through this Compose file.

@@ -2,9 +2,11 @@ package io.github.sukhmanaulakh18.streamcore.controlplane.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
+import java.sql.SQLException;
 import org.apache.kafka.common.KafkaException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -59,6 +61,19 @@ public class ProblemAdvice extends ResponseEntityExceptionHandler {
             HttpServletRequest request) {
         log.warn("Credential crypto failure: {}", e.getMessage());
         return api(ApiException.unavailable(e.getMessage()), request);
+    }
+
+    /**
+     * Text PostgreSQL cannot store (a NUL character, in a column or inside JSON) comes from the request, so it is the
+     * caller's error. Everything else the database refuses stays a 500.
+     */
+    @ExceptionHandler(DataAccessException.class)
+    ResponseEntity<Object> database(DataAccessException e, HttpServletRequest request) {
+        if (e.getMostSpecificCause() instanceof SQLException sql
+                && ("22021".equals(sql.getSQLState()) || "22P05".equals(sql.getSQLState()))) {
+            return api(ApiException.validation("body", "Text must not contain the NUL character."), request);
+        }
+        return unknown(e, request);
     }
 
     @ExceptionHandler(Exception.class)
