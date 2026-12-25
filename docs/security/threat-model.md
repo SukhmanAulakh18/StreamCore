@@ -32,7 +32,7 @@ Kafka cluster credentials · event payloads (may contain personal data) · API k
 | T-11 | Malicious bytes on the engine port | Length-prefixed frames with a maximum size, timeouts, connection limits, strict parsing; fuzzing | Protocol fuzz tests (Phase 2) |
 | T-12 | Prompt injection through event payloads, logs or topic names fed to the LLM | The LLM gets structured metrics, not raw payloads; read-only allowlisted tools; outputs are never executed; untrusted text is fenced and labelled; no automatic mutations | Seeded injection cases in the AI evaluation set. The fencing, allowlisted tools and evidence validation are implemented ([diagnostics](../diagnostics/README.md#optional-model), M8.2) |
 | T-13 | Audit log tampering | Append-only table; the application role cannot update or delete it; hash-chained entries | `AuditTest` (app role cannot update or delete; triggers reject changes; chain verification finds the first broken row) |
-| T-14 | Supply chain: malicious dependency | Pinned versions, lockfiles, Dependabot, `gradle dependency verification` metadata, CodeQL | CI |
+| T-14 | Supply chain: malicious dependency | Pinned versions (Gradle catalog, npm lockfiles, image digests, action SHAs), weekly Dependabot updates (`.github/dependabot.yml`), CycloneDX SBOM and Trivy image scan in CI. Not yet: Gradle dependency verification or lockfiles, CodeQL (review gap G-5) | CI jobs `images` and `console`; `.github/dependabot.yml` |
 
 ### AWS environment (M9.3)
 
