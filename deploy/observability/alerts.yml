@@ -48,3 +48,16 @@ groups:
         annotations:
           summary: "A diagnosis model call failed; reports still carry the rule findings."
           runbook: docs/runbooks/diagnostics-model.md#diagnostics-model-failures
+      # No success for 26 h, a failure newer than the last success, or no success at all. The last clause needs a
+      # running node-exporter, so it cannot fire in the local stack, which has none.
+      - alert: BackupStale
+        expr: >-
+          time() - streamcore_backup_last_success_timestamp_seconds > 26 * 3600
+          or streamcore_backup_last_failure_timestamp_seconds > streamcore_backup_last_success_timestamp_seconds
+          or (absent(streamcore_backup_last_success_timestamp_seconds) and on() (up{job="node-exporter"} == 1))
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The database backup failed or is older than 26 hours."
+          runbook: docs/runbooks/backup-stale.md#backup-stale

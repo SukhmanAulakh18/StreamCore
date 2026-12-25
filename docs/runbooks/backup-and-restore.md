@@ -19,7 +19,7 @@ The unit expects the repository at `/opt/streamcore/app`. `backup.sh` keeps the 
 
 ## When a backup fails
 
-There is no alert; look for it.
+With the observability profile the [`BackupStale` alert](backup-stale.md) shows it (in Prometheus only, nobody is notified); without it, look for it.
 
 ```bash
 systemctl list-timers streamcore-backup.timer

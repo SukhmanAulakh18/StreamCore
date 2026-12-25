@@ -10,6 +10,7 @@
 #   STREAMCORE_BACKUP_KEEP            local copies to keep, default 7
 #   STREAMCORE_BACKUP_UPLOAD          s3 (default) or none
 #   STREAMCORE_BACKUP_SSE             AES256 (default), aws:kms, or bucket (use the bucket's default encryption)
+#   STREAMCORE_STATE_DIR              backup.prom for the BackupStale alert, default /opt/streamcore/state
 #   BACKUP_BUCKET, BACKUP_PREFIX, AWS_REGION
 #
 # The upload runs on the host: containers cannot get the instance's AWS credentials (IMDS hop limit 1).
@@ -22,6 +23,33 @@ dir=${STREAMCORE_BACKUP_DIR:-/opt/streamcore/backups}
 keep=${STREAMCORE_BACKUP_KEEP:-7}
 upload=${STREAMCORE_BACKUP_UPLOAD:-s3}
 sse=${STREAMCORE_BACKUP_SSE:-AES256}
+state=${STREAMCORE_STATE_DIR:-/opt/streamcore/state}
+metrics=$state/backup.prom
+partial=
+succeeded=
+
+# record PATTERN LINE...: atomically replaces the metrics matching PATTERN in backup.prom and keeps the others.
+# node-exporter (another user) reads the file, hence the modes despite the umask below.
+record() {
+  local tmp=$state/.backup.prom.$$
+  {
+    if [[ -f $metrics ]]; then grep -Ev "^($1) " "$metrics" || true; fi
+    printf '%s\n' "${@:2}"
+  } >"$tmp"
+  chmod 0644 "$tmp"
+  mv "$tmp" "$metrics"
+}
+
+# Any exit before the end is a failed backup: the last success stays as it was.
+on_exit() {
+  [[ -z $partial ]] || rm -f "$partial"
+  [[ -n $succeeded ]] ||
+    record streamcore_backup_last_failure_timestamp_seconds \
+      "streamcore_backup_last_failure_timestamp_seconds $(date +%s)"
+}
+
+install -d -m 0755 "$state"
+trap on_exit EXIT
 
 command -v age >/dev/null || die "age is not installed"
 [[ -s $recipients ]] || die "no age recipient (public key) in $recipients"
@@ -45,12 +73,12 @@ flock -n 9 || die "another backup is running"
 
 name=streamcore-$(date -u +%Y%m%dT%H%M%SZ).dump.age
 partial=$dir/.$name.partial
-trap 'rm -f "$partial"' EXIT
 
 # Over the container's local socket as the bootstrap superuser, which sees every row despite row-level security.
 compose exec -T postgres pg_dump -Fc -U streamcore -d streamcore | age --encrypt -R "$recipients" -o "$partial"
 mv "$partial" "$dir/$name"
-echo "wrote $dir/$name ($(stat -c %s "$dir/$name") bytes)"
+size=$(stat -c %s "$dir/$name")
+echo "wrote $dir/$name ($size bytes)"
 
 if [[ $upload == s3 ]]; then
   args=()
@@ -66,3 +94,8 @@ for ((i = 0; i < ${#copies[@]} - keep; i++)); do
   rm -f "${copies[i]}"
   echo "removed ${copies[i]}"
 done
+
+record 'streamcore_backup_last_success_timestamp_seconds|streamcore_backup_last_size_bytes' \
+  "streamcore_backup_last_success_timestamp_seconds $(date +%s)" \
+  "streamcore_backup_last_size_bytes $size"
+succeeded=yes

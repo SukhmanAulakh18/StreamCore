@@ -1,6 +1,6 @@
 # Benchmarks
 
-Method and tooling for measuring the StreamCore engine, as decided in [ADR-0021](../adr/0021-benchmarks-and-profiling.md). Published runs are in [`results/`](results/). The engine is experimental; results describe this engine on the machine named in each result file and nothing else. There are **no comparisons to Kafka or any other system**.
+Method and tooling for measuring the StreamCore engine, as decided in [ADR-0021](../adr/0021-benchmarks-and-profiling.md). Published runs are in [`results/`](results/). Every measured result in the repository, including the fault soak and the rules scores, is in one table: [results.md](results.md). The engine is experimental; results describe this engine on the machine named in each result file and nothing else. There are **no comparisons to Kafka or any other system**.
 
 ## Method
 

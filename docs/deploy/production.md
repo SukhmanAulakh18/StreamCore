@@ -77,11 +77,13 @@ then open `http://localhost:3000` (`admin`, password in `secrets/grafana_admin_p
 
 A daily `pg_dump`, encrypted on the host with `age` to a public key whose private half is offline, is kept locally (7) and uploaded to S3 by the host. The keyring is **not** in it and is backed up [separately](../runbooks/backup-and-restore.md#keyring-backup): a stolen backup alone reveals no broker credential (it does reveal everything else to whoever holds the private key), and a backup without its keyring cannot restore them. Accounts' passwords are Argon2 hashes and API keys SHA-256 hashes in the dump.
 
+With the observability profile, `backup.sh` records each run for the [`BackupStale` alert](../runbooks/backup-stale.md), which a `node-exporter` (textfile collector only, not published) exposes to Prometheus: see [observability](observability.md#backup-metrics).
+
 ## Limits
 
 - One host and one disk: no high availability, no failover. A lost host means a new one and a restore, losing changes since the last backup (up to a day).
 - Upgrades and database password rotation restart the single application instance: downtime.
-- No point-in-time recovery, no alert delivery (no Alertmanager), no alert for failed backups.
+- No point-in-time recovery, no alert delivery (no Alertmanager), the failed-backup alert shows in Prometheus only and needs the observability profile.
 - Memory use on a `t4g.small` has not been measured there.
 
 ## What was exercised

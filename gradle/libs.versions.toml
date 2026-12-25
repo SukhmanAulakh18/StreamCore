@@ -4,6 +4,10 @@ assertj = "3.27.7"
 jqwik = "1.10.2"
 spring-boot = "4.2.1"
 kafka = "4.4.0"
+# Compression codecs of kafka-clients, forced to releases without the HIGH CVEs of the versions it brings
+# (lz4-java 1.11.2: CVE-2026-106451; snappy-java 1.1.10.7: CVE-2026-108106, CVE-2026-93451, CVE-2026-93452).
+lz4-java = "1.11.4"
+snappy-java = "1.1.10.13"
 flyway = "13.15.0"
 postgresql = "42.7.15"
 testcontainers = "2.0.5"
@@ -46,6 +50,9 @@ spring-boot-starter-webmvc-test = { module = "org.springframework.boot:spring-bo
 spring-security-test = { module = "org.springframework.security:spring-security-test" }
 bouncycastle-bcprov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 kafka-clients = { module = "org.apache.kafka:kafka-clients", version.ref = "kafka" }
+# Only dependency constraints, never direct dependencies.
+lz4-java = { module = "at.yawk.lz4:lz4-java", version.ref = "lz4-java" }
+snappy-java = { module = "org.xerial.snappy:snappy-java", version.ref = "snappy-java" }
 flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
 flyway-postgresql = { module = "org.flywaydb:flyway-database-postgresql", version.ref = "flyway" }
 postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" }

@@ -8,7 +8,7 @@ One small environment for the single-host deployment of [ADR-0024](../../../docs
 
 - A VPC with one public subnet, an internet gateway and a route table. The default security group is emptied.
 - A security group: inbound TCP 80 and 443 from `allowed_ingress_cidrs` (default: anywhere), all outbound.
-- One Graviton EC2 instance (default `t4g.small`) on the latest Amazon Linux 2023 arm64 AMI, with an encrypted gp3 root volume, IMDSv2 required (hop limit 1) and no SSH key pair. First boot installs Docker, Compose, git and `age` (pinned release, checksum verified).
+- One Graviton EC2 instance (default `t4g.small`) on the latest Amazon Linux 2023 arm64 AMI, with an encrypted gp3 root volume, IMDSv2 required (hop limit 1) and no SSH key pair. First boot installs Docker, Compose, git and `age` (pinned release, checksum verified; see [The age binary](#the-age-binary)).
 - An Elastic IP.
 - A private, versioned, encrypted S3 bucket `<name>-backups-<account>-<region>` that refuses non-TLS requests and expires objects.
 - An IAM role for the instance: Session Manager access, list the backup bucket, read and write objects under `streamcore-backups/`. No delete.
@@ -86,6 +86,19 @@ Terraform and first boot write no secret, so none is in user data or state. `dep
 If Session Manager logging is enabled in your account, what you type or print in a session may be recorded.
 
 **Backups are uploaded from the host, not from a bridge-network container:** the hop limit of 1 keeps such containers from getting the instance's AWS credentials. [`backup.sh`](../../production/backup.sh) does this ([runbook](../../../docs/runbooks/backup-and-restore.md)).
+
+## The age binary
+
+`user_data.sh.tftpl` pins age v1.4.0 (linux/arm64) by sha256. age publishes no checksum file; each release binary has a [Sigsum proof](https://github.com/FiloSottile/age/blob/v1.4.0/SIGSUM.md) instead. The pinned file was checked against its proof with `sigsum-verify` v0.13.1, the two keys in that page and policy `sigsum-generic-2025-1` (a copy with one byte appended was rejected). First boot only compares the sha256; it does not run `sigsum-verify`. Repeat the check before changing the version or the hash:
+
+```bash
+base=https://github.com/FiloSottile/age/releases/download/v1.4.0
+curl -fsSLO $base/age-v1.4.0-linux-arm64.tar.gz -O $base/age-v1.4.0-linux-arm64.tar.gz.proof
+go install sigsum.org/sigsum-go/cmd/sigsum-verify@v0.13.1
+# age-sigsum-key.pub: the two ssh-ed25519 lines from SIGSUM.md
+"$(go env GOPATH)/bin/sigsum-verify" -k age-sigsum-key.pub -P sigsum-generic-2025-1 \
+  age-v1.4.0-linux-arm64.tar.gz.proof < age-v1.4.0-linux-arm64.tar.gz && sha256sum age-v1.4.0-linux-arm64.tar.gz
+```
 
 ## State
 

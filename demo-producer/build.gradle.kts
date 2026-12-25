@@ -10,6 +10,10 @@ repositories { mavenCentral() }
 
 dependencies {
     implementation(libs.kafka.clients)
+    constraints {
+        implementation(libs.lz4.java)
+        implementation(libs.snappy.java)
+    }
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(platform(libs.testcontainers.bom))

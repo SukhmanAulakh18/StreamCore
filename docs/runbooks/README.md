@@ -23,7 +23,7 @@ Each runbook ends with what has not been exercised. None has been run against a 
 
 ## Alerts
 
-Rules: `deploy/observability/alerts.yml`. No Alertmanager is configured: alerts show in Prometheus (`http://localhost:9090/alerts` through port forwarding, see [production.md](../deploy/production.md#reaching-grafana-and-prometheus)) and notify nobody. None of these alerts was made to fire while writing the runbooks.
+Rules: `deploy/observability/alerts.yml`. No Alertmanager is configured: alerts show in Prometheus (`http://localhost:9090/alerts` through port forwarding, see [production.md](../deploy/production.md#reaching-grafana-and-prometheus)) and notify nobody. Only `BackupStale` was made to fire while writing the runbooks (on a local stack).
 
 | Alert | Runbook |
 |---|---|
@@ -33,5 +33,6 @@ Rules: `deploy/observability/alerts.yml`. No Alertmanager is configured: alerts 
 | `AuditChainBroken` | [audit-chain.md](audit-chain.md#audit-chain-broken) |
 | `ReplayJobFailures` | [replay-failures.md](replay-failures.md#replay-job-failures) |
 | `DiagnosticsModelFailures` | [diagnostics-model.md](diagnostics-model.md#diagnostics-model-failures) |
+| `BackupStale` | [backup-stale.md](backup-stale.md#backup-stale) |
 
-There is no alert for a failed backup, a full disk or an expiring certificate.
+There is no alert for a full disk or an expiring certificate.

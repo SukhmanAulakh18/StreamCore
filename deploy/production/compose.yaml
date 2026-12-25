@@ -177,6 +177,26 @@ services:
       - ../observability/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus-data:/prometheus
 
+  # Only the textfile collector, for the backup metrics that backup.sh writes on the host. Not published.
+  node-exporter:
+    image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
+    profiles: ["observability"]
+    restart: unless-stopped
+    mem_limit: 64m
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    command:
+      - --collector.disable-defaults
+      - --collector.textfile
+      - --collector.textfile.directory=/textfile
+    networks:
+      - monitoring
+    volumes:
+      - ${STREAMCORE_STATE_DIR:-/opt/streamcore/state}:/textfile:ro
+
   grafana:
     image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
     profiles: ["observability"]

@@ -35,6 +35,9 @@ docker compose version
 
 # age encrypts the database backups (deploy/production/backup.sh). Pinned
 # release (v1.4.0, linux/arm64), checked against its digest before install.
+# age publishes no checksum file but a Sigsum proof per binary (SIGSUM.md in
+# FiloSottile/age): the file with this digest passed sigsum-verify v0.13.1 against
+# the release's .proof, the project's keys and policy sigsum-generic-2025-1.
 age_sha256=2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436
 if [ "$(/usr/local/bin/age --version 2>/dev/null)" != v1.4.0 ]; then
   tmp=$(mktemp -d)

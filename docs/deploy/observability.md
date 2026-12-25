@@ -69,6 +69,18 @@ docker run --rm -v "$d/prometheus.yml:/etc/prometheus/prometheus.yml:ro" -v "$d/
 docker run --rm -v "$d/otel-collector.yml:/c.yml:ro" otel/opentelemetry-collector:0.167.0 validate --config=/c.yml
 ```
 
+## Backup metrics
+
+Only in the [production stack](production.md), where `backup.sh` runs on the host. It writes `backup.prom` into `/opt/streamcore/state` (`STREAMCORE_STATE_DIR`), atomically, and `node-exporter` serves that file with every collector except `textfile` disabled; it mounts the directory read-only and publishes no port.
+
+| Metric | Meaning |
+|---|---|
+| `streamcore_backup_last_success_timestamp_seconds` | end of the last backup that succeeded |
+| `streamcore_backup_last_size_bytes` | size of that archive |
+| `streamcore_backup_last_failure_timestamp_seconds` | last run that failed |
+
+Prometheus finds `node-exporter` by name, so the local stack, which has none, shows no target for it.
+
 ## Alerts
 
 Defined in `deploy/observability/alerts.yml`. No Alertmanager is configured, so alerts appear in the Prometheus UI only and notify nobody. Each names a [runbook](../runbooks/README.md). The thresholds are starting points, not tuned from production data.
@@ -81,6 +93,7 @@ Defined in `deploy/observability/alerts.yml`. No Alertmanager is configured, so 
 | `AuditChainBroken` | a verification found a broken chain in the last hour | `docs/runbooks/audit-chain.md#audit-chain-broken` |
 | `ReplayJobFailures` | a replay job failed in the last 15 minutes | `docs/runbooks/replay-failures.md#replay-job-failures` |
 | `DiagnosticsModelFailures` | a model call failed in the last 15 minutes | `docs/runbooks/diagnostics-model.md#diagnostics-model-failures` |
+| `BackupStale` | for 5 minutes: the last backup failed, is older than 26 hours, or none ever succeeded ([production stack](production.md) only) | `docs/runbooks/backup-stale.md#backup-stale` |
 
 The audit chain is verified only when someone asks for it (`POST .../audit-events/verification`), so `AuditChainBroken` cannot fire on its own.
 

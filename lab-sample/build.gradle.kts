@@ -10,6 +10,11 @@ repositories { mavenCentral() }
 
 dependencies {
     api(libs.kafka.clients)
+    // Also reaches lab and control-plane, which depend on this project.
+    constraints {
+        api(libs.lz4.java)
+        api(libs.snappy.java)
+    }
     implementation(platform(libs.spring.boot.bom))
     implementation(libs.jackson.databind)
     runtimeOnly(libs.postgresql)
