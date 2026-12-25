@@ -1,6 +1,6 @@
 # Build context: the repository root (docker build -f demo-producer/Dockerfile .)
 
-FROM gradle:8.14.3-jdk21@sha256:21bd311ed01360c189b8870c6b6e988199ff10f72d445d02fb39d3cff9da91d7 AS build
+FROM gradle:9.9.4-jdk21@sha256:19299915aea1616dbc8d366516f60ca5f7c0d6f150b36146c9ba00bb801e2ed2 AS build
 WORKDIR /src
 COPY settings.gradle.kts ./
 COPY gradle/libs.versions.toml gradle/
