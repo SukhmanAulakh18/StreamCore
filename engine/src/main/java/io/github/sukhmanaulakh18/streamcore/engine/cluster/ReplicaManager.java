@@ -66,7 +66,7 @@ public final class ReplicaManager implements AutoCloseable {
     }
 
     void start() {
-        cache.addListener(this::onPartitionChange);
+        cache.addListenerAndReplay(this::onPartitionChange);
         scheduler.scheduleWithFixedDelay(this::tick, TICK_MILLIS, TICK_MILLIS, TimeUnit.MILLISECONDS);
     }
 
@@ -217,6 +217,12 @@ public final class ReplicaManager implements AutoCloseable {
     public boolean failed(TopicPartition tp) {
         PartitionReplica r = replicas.get(tp);
         return r != null && r.failed();
+    }
+
+    /** Why the replica of {@code tp} stopped, or null if it has not. */
+    public String failureReason(TopicPartition tp) {
+        PartitionReplica r = replicas.get(tp);
+        return r == null ? null : r.failureReason();
     }
 
     // ---- background work ----

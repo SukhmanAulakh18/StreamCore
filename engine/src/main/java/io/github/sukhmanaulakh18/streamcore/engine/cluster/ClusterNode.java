@@ -115,7 +115,6 @@ public final class ClusterNode implements ClusterService, Closeable {
             replicas = new ReplicaManager(config, broker, cache, client, dataDir);
             ClusterNode node = new ClusterNode(config, broker, raft, client, logic, null, replicas, brokerConfig.maxPartitionsPerTopic());
             node.attach(cache);
-            replicas.start(); // after attach: the local logs of a new topic exist before replicas hear about it
             node.stateMachine = sm;
             raft.start();
             server = StreamCoreServer.start(broker, serverConfig.withHost(self.host()).withPort(self.dataPort()), node);
@@ -158,6 +157,8 @@ public final class ClusterNode implements ClusterService, Closeable {
     }
 
     private volatile MetadataCache cacheRef;
+    private volatile long registrationIndex = -1;
+    private boolean replicating; // only touched by the scheduler thread
 
     private void startThreads() {
         long hb = config.heartbeatInterval().toMillis();
@@ -170,7 +171,9 @@ public final class ClusterNode implements ClusterService, Closeable {
         if (closed.get()) return;
         try {
             if (!registered) {
-                registered = client.send(new Command.RegisterNode(config.nodeId())).accepted();
+                ControllerClient.Reply reply = client.send(new Command.RegisterNode(config.nodeId()));
+                registered = reply.accepted();
+                if (registered) registrationIndex = reply.logIndex();
             }
             client.heartbeat(config.nodeId());
         } catch (IOException | RuntimeException e) {
@@ -178,8 +181,20 @@ public final class ClusterNode implements ClusterService, Closeable {
         }
     }
 
+    /**
+     * Starts replication once this node has applied its own registration, so everything committed before this
+     * start. Before that, the replay of the metadata log shows old states: acting on one (this node leading with
+     * an ISR of one) would move the high watermark over records that were never replicated.
+     */
+    private void startReplicationOnceCaughtUp() {
+        if (replicating || registrationIndex < 0 || stateMachine.getLastAppliedTermIndex().getIndex() < registrationIndex) return;
+        replicating = true;
+        replicas.start(); // after attach: the local logs of a new topic exist before replicas hear about it
+    }
+
     private void controllerTick() {
         if (closed.get()) return;
+        startReplicationOnceCaughtUp();
         try {
             DivisionInfo info = raft.getDivision(GROUP_ID).getInfo();
             long term = info.isLeader() && info.isLeaderReady() ? info.getCurrentTerm() : -1;

@@ -15,8 +15,10 @@ import io.github.sukhmanaulakh18.streamcore.engine.replication.NotLeaderExceptio
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
@@ -59,8 +61,14 @@ final class PartitionReplica {
     private final List<Waiter> waiters = new ArrayList<>();
     private long generation;
     private boolean isrChangeInFlight;
+    /**
+     * Members of ISR changes this leader proposed and does not know the outcome of. The controller may have
+     * committed them, which makes them electable, so the high watermark waits for them too.
+     */
+    private final Set<Integer> maybeInIsr = new HashSet<>();
     private volatile long hw;
     private volatile boolean failed;
+    private volatile String failureReason;
 
     PartitionReplica(TopicPartition tp, int self, int minIsr, Log log, LeaderEpochCache epochs, long checkpointedHw)
             throws IOException {
@@ -92,6 +100,11 @@ final class PartitionReplica {
 
     boolean failed() {
         return failed;
+    }
+
+    /** What stopped this replica (exception class, message, throw site), or null if it is not stopped. */
+    String failureReason() {
+        return failed ? failureReason : null;
     }
 
     synchronized Role role() {
@@ -131,6 +144,7 @@ final class PartitionReplica {
         leaderId = self;
         isr = newIsr;
         isrChangeInFlight = false;
+        maybeInIsr.clear();
         failed = false;
         progress.clear();
         for (int r : allReplicas) {
@@ -188,6 +202,7 @@ final class PartitionReplica {
     }
 
     synchronized void markFailed(String why) {
+        failureReason = why;
         failed = true;
         failWaiters(new LeaderNotAvailableException("replica of " + tp + " failed: " + why));
     }
@@ -232,7 +247,9 @@ final class PartitionReplica {
     private void recompute() {
         if (role != Role.LEADER) return;
         long min = Long.MAX_VALUE;
-        for (int r : isr) {
+        Set<Integer> counted = new HashSet<>(isr);
+        counted.addAll(maybeInIsr);
+        for (int r : counted) {
             long leo = r == self ? log.endOffset() : progress.containsKey(r) ? progress.get(r).leo : -1;
             min = Math.min(min, leo);
         }
@@ -340,8 +357,10 @@ final class PartitionReplica {
             // Caught up to the HW and fetching recently: safe to count it again.
             if (p != null && p.leo >= hw && p.leo >= 0 && nowNanos - p.lastFetchNanos <= lagNanos) next.add(r);
         }
-        if (new java.util.HashSet<>(next).equals(new java.util.HashSet<>(isr))) return null;
+        // With an unanswered proposal, propose even an unchanged ISR: the answer settles who is in it.
+        if (maybeInIsr.isEmpty() && new HashSet<>(next).equals(new HashSet<>(isr))) return null;
         isrChangeInFlight = true;
+        maybeInIsr.addAll(next);
         return new IsrProposal(List.copyOf(next), epoch);
     }
 
@@ -351,6 +370,7 @@ final class PartitionReplica {
         if (accepted == null || role != Role.LEADER || epoch != proposal.epoch()) return;
         if (accepted) {
             isr = proposal.isr();
+            maybeInIsr.clear();
             recompute();
         }
     }

@@ -20,7 +20,8 @@ import org.apache.ratis.util.TimeDuration;
  */
 public final class ControllerClient implements Closeable {
     /** Outcome of a command: committed and applied, or committed but rejected by the state machine. */
-    public record Reply(boolean accepted, String reason) {}
+    /** {@code logIndex} is where the command sits in the metadata log. */
+    public record Reply(boolean accepted, String reason, long logIndex) {}
 
     private final RaftClient commands;
     private final RaftClient heartbeats;
@@ -48,7 +49,7 @@ public final class ControllerClient implements Closeable {
                 org.apache.ratis.thirdparty.com.google.protobuf.ByteString.copyFrom(c.encode())));
         if (!r.isSuccess()) throw new IOException("controller command failed: " + r);
         byte[] b = r.getMessage().getContent().toByteArray();
-        return new Reply(b.length > 0 && b[0] == 1, new String(b, 1, Math.max(0, b.length - 1), StandardCharsets.UTF_8));
+        return new Reply(b.length > 0 && b[0] == 1, new String(b, 1, Math.max(0, b.length - 1), StandardCharsets.UTF_8), r.getLogIndex());
     }
 
     /** Heartbeat to the current Raft leader; read-only query, nothing is written to the Raft log. */

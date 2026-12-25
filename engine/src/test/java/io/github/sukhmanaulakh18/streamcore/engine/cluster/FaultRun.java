@@ -408,7 +408,10 @@ final class FaultRun {
                 ClusterNode n = cluster.node(i);
                 ClusterView.PartitionInfo p = n.view().partition(TOPIC, 0);
                 sb.append("node ").append(i).append("[fetchPaused=").append(n.replicas().fetchPaused()).append(" leo=").append(n.broker().endOffset(TP)).append(" hw=")
-                        .append(n.replicas().highWatermarkOrMinusOne(TP)).append(" failed=").append(n.replicas().failed(TP))
+                        .append(n.replicas().highWatermarkOrMinusOne(TP)).append(" failed=").append(n.replicas().failed(TP));
+                String why = n.replicas().failureReason(TP);
+                if (why != null) sb.append("(why=").append(why).append(")");
+                sb
                         .append(" view=").append(p).append("] ");
             } catch (RuntimeException e) {
                 sb.append("node ").append(i).append("[").append(e).append("] ");

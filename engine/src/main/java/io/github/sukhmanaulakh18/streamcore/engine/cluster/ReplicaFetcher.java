@@ -100,7 +100,7 @@ final class ReplicaFetcher implements Runnable {
             if (cancelled || manager.isClosed()) return;
             // Fail-stop for this partition: carrying on could hide a lost invariant (for example a truncate below the HW).
             LOG.log(System.Logger.Level.ERROR, "replica of " + replica.tp() + " stopped: " + e, e);
-            replica.markFailed(String.valueOf(e));
+            replica.markFailed(e + (e.getStackTrace().length == 0 ? "" : " at " + e.getStackTrace()[0]));
         } finally {
             closeClient();
         }

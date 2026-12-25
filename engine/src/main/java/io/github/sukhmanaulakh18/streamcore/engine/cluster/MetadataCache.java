@@ -26,6 +26,17 @@ public final class MetadataCache {
         listeners.add(l);
     }
 
+    /** Adds {@code l} and tells it every partition as it is now, so that it misses nothing in between. */
+    public synchronized void addListenerAndReplay(PartitionListener l) {
+        listeners.add(l);
+        for (ClusterView.TopicInfo t : view.topics().values()) {
+            for (int p = 0; p < t.partitions().size(); p++) {
+                ClusterView.PartitionInfo now = t.partitions().get(p);
+                l.onPartitionChange(new TopicPartition(t.name(), p), now.leader(), now.leaderEpoch(), now.isr());
+            }
+        }
+    }
+
     /** Installs {@code next} and notifies listeners of every partition that is new or changed. */
     public synchronized void update(ClusterView next) {
         ClusterView old = view;

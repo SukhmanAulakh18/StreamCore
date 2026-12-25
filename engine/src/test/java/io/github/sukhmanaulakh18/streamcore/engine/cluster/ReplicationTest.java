@@ -20,6 +20,7 @@ import io.github.sukhmanaulakh18.streamcore.engine.replication.LeaderEpochCache;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -491,6 +492,52 @@ class ReplicationTest {
                 awaitLogsEqual(h, List.of(0, 1, 2), end);
                 h.awaitPartition(TP, WAIT, p -> p.isr().size() == 3);
             }
+        }
+    }
+
+    /**
+     * A restarted node replays the metadata log, including states in which it was the only ISR member. Acting on
+     * one of those must not move its high watermark over the records it never got replicated: it then has to
+     * truncate them, and used to fail-stop with "refusing to truncate ... below the high watermark".
+     */
+    @Test
+    void aRestartedOldLeaderDoesNotCommitItsUnreplicatedSuffixWhileReplayingOldMetadata() throws Exception {
+        try (ClusterHarness h = cluster()) {
+            int old = info(h).leader();
+            int a = (old + 1) % 3;
+            int b = (old + 2) % 3;
+            h.pauseFetch(a, true);
+            h.pauseFetch(b, true);
+            h.awaitPartition(TP, WAIT, p -> p.isr().equals(List.of(old))); // the history that gets replayed
+            h.pauseFetch(a, false);
+            h.pauseFetch(b, false);
+            h.awaitPartition(TP, WAIT, p -> p.isr().size() == 3);
+            produce(h, old, recs("common-", 0, 5), -1, ProduceRequest.ACKS_ALL);
+            awaitLogsEqual(h, List.of(0, 1, 2), 5);
+
+            h.pauseFetch(a, true);
+            h.pauseFetch(b, true);
+            Thread.sleep(200); // let a fetch that is already in flight finish
+            produce(h, old, recs("lost-", 5, 5), -1, ProduceRequest.ACKS_LEADER);
+            h.kill(old);
+            h.pauseFetch(a, false);
+            h.pauseFetch(b, false);
+            int next = h.awaitPartition(TP, WAIT, p -> p.leader() >= 0 && p.leader() != old).leader();
+            produce(h, next, recs("new-", 5, 3), -1, ProduceRequest.ACKS_ALL);
+
+            // A real crash leaves no shutdown snapshot: the restart replays the metadata log from the beginning.
+            deleteSnapshots(h.raftDir(old));
+            h.start(old);
+            await("node " + old + " rejoins or fails", () -> h.node(old).replicas().failed(TP)
+                    || info(h).isr().size() == 3);
+            assertThat(h.node(old).replicas().failureReason(TP)).isNull();
+            awaitLogsEqual(h, List.of(0, 1, 2), 8);
+        }
+    }
+
+    private static void deleteSnapshots(Path raftDir) throws IOException {
+        try (var files = Files.walk(raftDir)) {
+            for (Path p : files.filter(p -> p.getFileName().toString().startsWith("snapshot.")).toList()) Files.delete(p);
         }
     }
 

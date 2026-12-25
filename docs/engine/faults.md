@@ -137,5 +137,40 @@ These are kept because they found problems, not hidden because they were not cle
 
 ### Bugs found in the engine
 
-None that was confirmed. The one unexplained event is seed 1020 above, investigated further but not reproduced. The HW observation in the not-tolerated list is a behaviour, not a violation of the checked properties.
+Two high watermark defects found on 2026-12-25 (below). Seed 1020 above is still unexplained. The HW observation in the not-tolerated list is a behaviour, not a violation of the checked properties.
 
+## Follow-up investigation (2026-12-25)
+
+### The failure
+
+In CI (GitHub Actions, `ubuntu-latest`, commit f3769da, `./gradlew build`), seed 3 failed to converge: node 1, restarted, was `failed=true` at log end 677 and HW 677 while the leader (node 0, epoch 1) was at 783. A replica fetcher had thrown and fail-stopped the replica. The exception itself was not in the CI output, so **its cause in that run is not known for certain**. The failure message now prints it (`failed=true(why=...)`).
+
+### Reproduction attempts
+
+No attempt reproduced the CI run. On the unfixed code: seed 3 alone 60 times, seeds 1 to 5 in one JVM 20 times, and seeds 1 upwards (cut off by a 900 s limit), several of these in parallel on 4 vCPUs; then, with a 300 ms delay injected before every ISR change is sent, seeds 1 to 60 and seed 3 40 more times. No replica stopped and no run had a violation.
+
+### Two defects found in the code, each shown by a test
+
+Both let a leader move its HW over records that the next leader did not have. When the old leader then follows, it is told to truncate below its HW and fail-stops, with the HW equal to its log end, as node 1 showed. The checkpoint keeps that HW, so it fails again after every restart.
+
+1. **ISR expansion in flight.** A leader asks the controller to add a follower, and computes the HW over the old ISR until it hears the answer. If the controller has committed the change (and the reply is slow or lost), it can elect the new member, which may lack records the old leader has committed since. With an old ISR of two or more members those records could have been acknowledged to `acks=all` producers, so this could also lose acknowledged data. **Fix:** the HW also waits for proposed members until the outcome is known (see [replication.md](replication.md)). Tests: `PartitionReplicaTest.theHighWatermarkWaitsForAFollowerThatIsBeingAddedToTheIsr` and `anUnansweredIsrChangeKeepsTheHighWatermarkBackUntilALaterOneIsAnswered`.
+2. **Acting on replayed metadata.** A restarted node applied every metadata change it replayed. Replaying "this node leads, ISR of one" moved its HW to its log end, over an unreplicated suffix. **Fix:** replication starts only once the node has applied its own registration. Test: `ReplicationTest.aRestartedOldLeaderDoesNotCommitItsUnreplicatedSuffixWhileReplayingOldMetadata`, which failed with `refusing to truncate rep-0 to 5, below the high watermark 10`. It deletes the Raft snapshots before the restart, as a process crash would leave none from shutdown; the in-process kill of the harness does write one, so this path is unlikely to be what happened in CI.
+
+All three tests fail without their fix. Fail-stop itself is unchanged: in both cases the node's HW really did claim records the leader does not have, so retrying would only hide that. A replica already in this state is not repaired by the fix.
+
+Defect 1 fits the CI state and timeline (node 1, the first replica and so presumably the first leader, lost leadership early, before it was ever killed), and is the leading candidate, but that is an inference. Neither defect explains seed 1020: there the follower was not failed, it just fetched nothing.
+
+### Results after the fix
+
+`./gradlew :engine:test`: 220 tests, 0 failures. `./gradlew :engine:faultSoak -Pfaults.seeds=200 -Pfaults.firstSeed=2000`, same machine type, OS, JDK and flush policy as the environment table above (4 vCPUs, Intel Xeon @ 2.30 GHz, OpenJDK 21.0.13.1):
+
+| | |
+|---|---|
+| Seeds / with a violation | 200 (2000 to 2199) / 0 |
+| Wall time | 1404 s (slowest seed 9.2 s, slowest settle 2.0 s) |
+| Faults injected | 956 |
+| Acknowledged `acks=all` records (all in the final log) | 71,408 |
+| Acknowledged `acks=1` records (missing from the final log: allowed, counted) | 135,877 (7,674) |
+| HW decreases of a node in one epoch across its own restart | 13 |
+
+A clean soak does not show the CI failure is fixed: the same seeds were also clean before these changes.
