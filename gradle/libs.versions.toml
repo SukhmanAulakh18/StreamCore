@@ -16,7 +16,7 @@ jmh = "1.37"
 jmh-plugin = "0.7.4"
 hdrhistogram = "2.2.2"
 ratis = "3.3.1"
-anthropic = "3.26.0"
+anthropic = "3.27.0"
 cyclonedx = "3.6.1"
 picocli = "4.7.7"
 
