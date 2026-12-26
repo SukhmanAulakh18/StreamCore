@@ -6,14 +6,13 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticS
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticSnapshot.GroupPartition;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticSnapshot.PartitionPart;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticSnapshot.TopicPart;
+import io.github.sukhmanaulakh18.streamcore.controlplane.testing.Seeds;
 import java.util.List;
+import java.util.Random;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
-import net.jqwik.api.Arbitraries;
-import net.jqwik.api.Arbitrary;
-import net.jqwik.api.Combinators;
-import net.jqwik.api.ForAll;
-import net.jqwik.api.Property;
-import net.jqwik.api.Provide;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
 
 class RulesPropertyTest {
 
@@ -21,47 +20,69 @@ class RulesPropertyTest {
      * No growth, full ISR, leaders present, zero lag, stable owned groups, an empty DLQ and evenly filled partitions
      * (uneven retained offsets are skew even without growth, and a DLQ that holds messages is an INFO finding).
      */
-    @Property
-    void aQuietClusterHasNoFindings(@ForAll("quiet") DiagnosticSnapshot s) {
+    @Test
+    void aQuietClusterHasNoFindings() {
+        Seeds.check(401, 1000, r -> assertNoFindings(
+                quiet(Seeds.intIn(r, 1, 8), Seeds.longIn(r, 0, 1_000_000), Seeds.intIn(r, 0, 3))));
+        for (int partitions : new int[] {1, 8}) {
+            for (long end : new long[] {0, 1, 1_000_000}) {
+                for (int members : new int[] {0, 1, 3}) assertNoFindings(quiet(partitions, end, members));
+            }
+        }
+    }
+
+    @Test
+    void theSameSnapshotGivesTheSameFindings() {
+        Seeds.check(402, 1000, r -> assertSameFindings(anything(r)));
+        assertSameFindings(Snapshots.of(List.of(), List.of()));
+    }
+
+    private static void assertNoFindings(DiagnosticSnapshot s) {
         assertThat(Rules.evaluate(s, Thresholds.DEFAULTS)).isEmpty();
     }
 
-    @Property
-    void theSameSnapshotGivesTheSameFindings(@ForAll("anything") DiagnosticSnapshot s) {
+    private static void assertSameFindings(DiagnosticSnapshot s) {
         List<Finding> once = Rules.evaluate(s, Thresholds.DEFAULTS);
         assertThat(Rules.evaluate(s, Thresholds.DEFAULTS)).isEqualTo(once);
     }
 
-    @Provide
-    Arbitrary<DiagnosticSnapshot> quiet() {
-        return Combinators.combine(Arbitraries.integers().between(1, 8), Arbitraries.longs().between(0, 1_000_000),
-                Arbitraries.integers().between(0, 3)).as((partitions, end, members) -> {
-                    TopicPart orders = Snapshots.topic("orders", IntStream.range(0, partitions)
-                            .mapToObj(i -> Snapshots.partition(i, end, end)).toArray(PartitionPart[]::new));
-                    GroupPart group = Snapshots.group("g", members == 0 ? "EMPTY" : "STABLE", members,
-                            IntStream.range(0, partitions)
-                                    .mapToObj(i -> Snapshots.offsets(i, end, end, end, end, members == 0 ? null : "m"))
-                                    .toArray(GroupPartition[]::new));
-                    return Snapshots.of(List.of(orders, Snapshots.dlq("orders.dlq", Snapshots.partition(0, 0, 0))),
-                            List.of(group));
-                });
+    private static DiagnosticSnapshot quiet(int partitions, long end, int members) {
+        TopicPart orders = Snapshots.topic("orders", IntStream.range(0, partitions)
+                .mapToObj(i -> Snapshots.partition(i, end, end)).toArray(PartitionPart[]::new));
+        GroupPart group = Snapshots.group("g", members == 0 ? "EMPTY" : "STABLE", members,
+                IntStream.range(0, partitions)
+                        .mapToObj(i -> Snapshots.offsets(i, end, end, end, end, members == 0 ? null : "m"))
+                        .toArray(GroupPartition[]::new));
+        return Snapshots.of(List.of(orders, Snapshots.dlq("orders.dlq", Snapshots.partition(0, 0, 0))),
+                List.of(group));
     }
 
-    @Provide
-    Arbitrary<DiagnosticSnapshot> anything() {
-        Arbitrary<Long> offset = Arbitraries.longs().between(0, 5000);
-        Arbitrary<PartitionPart> partition = Combinators.combine(Arbitraries.integers().between(0, 5),
-                Arbitraries.integers().between(1, 3).injectNull(0.2), Arbitraries.integers().between(1, 3), offset, offset)
-                .as((id, leader, isr, a, b) -> new PartitionPart(id, leader, List.of(1, 2, 3),
-                        List.of(1, 2, 3).subList(0, isr), 0, a, b));
-        Arbitrary<TopicPart> topic = Combinators.combine(Arbitraries.of("a", "b.dlq"), Arbitraries.of(true, false),
-                partition.list().ofMaxSize(4)).as((name, dlq, ps) -> new TopicPart(name, false, dlq, ps));
-        Arbitrary<GroupPartition> offsets = Combinators.combine(Arbitraries.integers().between(0, 5), offset, offset,
-                offset, offset, Arbitraries.of("m").injectNull(0.3))
-                .as((p, c1, c2, e1, e2, owner) -> new GroupPartition("a", p, c1, c2, e1, e2, owner));
-        Arbitrary<String> state = Arbitraries.of("STABLE", "EMPTY", "PREPARING_REBALANCE");
-        Arbitrary<GroupPart> group = Combinators.combine(Arbitraries.of("g", "h"), state, state,
-                Arbitraries.integers().between(0, 2), offsets.list().ofMaxSize(4)).as(GroupPart::new);
-        return Combinators.combine(topic.list().ofMaxSize(3), group.list().ofMaxSize(3)).as(Snapshots::of);
+    private static DiagnosticSnapshot anything(Random r) {
+        List<TopicPart> topics = list(r, 3, () -> new TopicPart(Seeds.pick(r, List.of("a", "b.dlq")), false,
+                r.nextBoolean(), list(r, 4, () -> partition(r))));
+        List<String> states = List.of("STABLE", "EMPTY", "PREPARING_REBALANCE");
+        List<GroupPart> groups = list(r, 3, () -> new GroupPart(Seeds.pick(r, List.of("g", "h")), Seeds.pick(r, states),
+                Seeds.pick(r, states), Seeds.intIn(r, 0, 2), list(r, 4, () -> offsets(r))));
+        return Snapshots.of(topics, groups);
+    }
+
+    private static PartitionPart partition(Random r) {
+        int id = Seeds.intIn(r, 0, 5);
+        Integer leader = r.nextInt(5) == 0 ? null : Seeds.intIn(r, 1, 3);
+        int isr = Seeds.intIn(r, 1, 3);
+        return new PartitionPart(id, leader, List.of(1, 2, 3), List.of(1, 2, 3).subList(0, isr), 0, offset(r), offset(r));
+    }
+
+    private static GroupPartition offsets(Random r) {
+        return new GroupPartition("a", Seeds.intIn(r, 0, 5), offset(r), offset(r), offset(r), offset(r),
+                r.nextInt(10) < 3 ? null : "m");
+    }
+
+    private static long offset(Random r) {
+        return Seeds.longIn(r, 0, 5000);
+    }
+
+    private static <T> List<T> list(Random r, int maxSize, Supplier<T> element) {
+        return Stream.generate(element).limit(Seeds.intIn(r, 0, maxSize)).toList();
     }
 }

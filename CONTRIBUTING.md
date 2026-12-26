@@ -40,7 +40,7 @@ Full benchmark runs and the rules for publishing results are in [docs/benchmarks
 ## Code conventions
 
 - Java 21, package root `io.github.sukhmanaulakh18.streamcore`, compiled with `-Xlint:all -Werror`.
-- Tests sit next to the code in `src/test` and use JUnit, AssertJ and jqwik.
+- Tests sit next to the code in `src/test` and use JUnit and AssertJ; property tests are JUnit tests over seeded random inputs (rerun a failure with `-Dtests.seed=<n>`).
 - Dependencies are added only through `gradle/libs.versions.toml`, with pinned versions.
 - The experimental engine is never described as production-ready or Kafka-compatible.
 

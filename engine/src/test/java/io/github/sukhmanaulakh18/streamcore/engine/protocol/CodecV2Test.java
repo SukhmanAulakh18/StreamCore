@@ -3,16 +3,10 @@ package io.github.sukhmanaulakh18.streamcore.engine.protocol;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.sukhmanaulakh18.streamcore.engine.testing.Seeds;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
-import net.jqwik.api.Arbitraries;
-import net.jqwik.api.Arbitrary;
-import net.jqwik.api.ForAll;
-import net.jqwik.api.Property;
-import net.jqwik.api.Provide;
-import net.jqwik.api.constraints.IntRange;
-import net.jqwik.api.constraints.Size;
 import org.junit.jupiter.api.Test;
 
 /** Round trips of every v2 addition, plus rejection of v1 frames and malformed v2 fields. */
@@ -35,14 +29,18 @@ class CodecV2Test {
         return d.response();
     }
 
-    @Provide
-    Arbitrary<byte[]> blobs() {
-        return Arbitraries.bytes().array(byte[].class).ofMaxSize(40);
+    @Test
+    void produceWithEpochAndAcksRoundTrips() {
+        Seeds.check(101, 1000, r -> produceRoundTrip(Seeds.intIn(r, -1, 1000), r.nextBoolean(), Seeds.bytes(r, 40)));
+        for (int epoch : new int[] {-1, 0, 1000}) {
+            for (byte[] value : new byte[][] {new byte[0], new byte[40]}) {
+                produceRoundTrip(epoch, false, value);
+                produceRoundTrip(epoch, true, value);
+            }
+        }
     }
 
-    @Property
-    void produceWithEpochAndAcksRoundTrips(@ForAll @IntRange(min = -1, max = 1000) int epoch, @ForAll boolean all,
-                                           @ForAll("blobs") byte[] value) {
+    private static void produceRoundTrip(int epoch, boolean all, byte[] value) {
         short acks = all ? ProduceRequest.ACKS_ALL : ProduceRequest.ACKS_LEADER;
         ProduceRequest req = new ProduceRequest("t", 0, List.of(new ProduceRecord(3, null, value)), epoch, acks);
         DecodedRequest d = Codec.decodeRequest(CodecTest.body(Codec.encodeRequest(1, req)));
@@ -52,27 +50,47 @@ class CodecV2Test {
         assertRequestRoundTrip(req);
     }
 
-    @Property
-    void fetchWithEpochRoundTrips(@ForAll @IntRange(min = -1, max = 1000) int epoch) {
+    @Test
+    void fetchWithEpochRoundTrips() {
+        Seeds.check(102, 1000, r -> fetchRoundTrip(Seeds.intIn(r, -1, 1000)));
+        for (int epoch : new int[] {-1, 0, 1, 1000}) fetchRoundTrip(epoch);
+    }
+
+    private static void fetchRoundTrip(int epoch) {
         FetchRequest req = new FetchRequest("t", 2, 5, 100, epoch);
         assertThat(Codec.decodeRequest(CodecTest.body(Codec.encodeRequest(1, req))).request()).isEqualTo(req);
     }
 
-    @Property
-    void replicaFetchRequestRoundTrips(@ForAll @IntRange(min = 0, max = 50) int replica,
-                                       @ForAll @IntRange(min = 0, max = 9) int partition,
-                                       @ForAll @IntRange(min = 0, max = 100000) int offset,
-                                       @ForAll @IntRange(min = -1, max = 50) int last,
-                                       @ForAll @IntRange(min = -1, max = 50) int epoch,
-                                       @ForAll @IntRange(min = 1, max = 100000) int max) {
-        ReplicaFetchRequest req = new ReplicaFetchRequest(replica, "topic", partition, offset, last, epoch, max);
+    @Test
+    void replicaFetchRequestRoundTrips() {
+        Seeds.check(103, 1000, r -> replicaRequestRoundTrip(new ReplicaFetchRequest(
+                Seeds.intIn(r, 0, 50), "topic", Seeds.intIn(r, 0, 9), Seeds.intIn(r, 0, 100000),
+                Seeds.intIn(r, -1, 50), Seeds.intIn(r, -1, 50), Seeds.intIn(r, 1, 100000))));
+        replicaRequestRoundTrip(new ReplicaFetchRequest(0, "topic", 0, 0, -1, -1, 1));
+        replicaRequestRoundTrip(new ReplicaFetchRequest(0, "topic", 0, 0, 0, 0, 1));
+        replicaRequestRoundTrip(new ReplicaFetchRequest(50, "topic", 9, 100000, 50, 50, 100000));
+    }
+
+    private static void replicaRequestRoundTrip(ReplicaFetchRequest req) {
         assertThat(Codec.decodeRequest(CodecTest.body(Codec.encodeRequest(1, req))).request()).isEqualTo(req);
     }
 
-    @Property
-    void replicaFetchResponseRoundTrips(@ForAll @Size(max = 5) List<@IntRange(min = 0, max = 20) Integer> epochs,
-                                        @ForAll @IntRange(min = 0, max = 4) int nrecords,
-                                        @ForAll("blobs") byte[] value) {
+    @Test
+    void replicaFetchResponseRoundTrips() {
+        Seeds.check(104, 1000, r -> {
+            List<Integer> epochs = new ArrayList<>();
+            for (int i = Seeds.intIn(r, 0, 5); i > 0; i--) epochs.add(Seeds.intIn(r, 0, 20));
+            replicaResponseRoundTrip(epochs, Seeds.intIn(r, 0, 4), Seeds.bytes(r, 40));
+        });
+        for (List<Integer> epochs : List.of(List.<Integer>of(), List.of(0), List.of(20, 0, 20, 0, 20))) {
+            for (int nrecords : new int[] {0, 1, 4}) {
+                replicaResponseRoundTrip(epochs, nrecords, new byte[0]);
+                replicaResponseRoundTrip(epochs, nrecords, new byte[40]);
+            }
+        }
+    }
+
+    private static void replicaResponseRoundTrip(List<Integer> epochs, int nrecords, byte[] value) {
         List<EpochBoundary> b = new ArrayList<>();
         for (int i = 0; i < epochs.size(); i++) b.add(new EpochBoundary(epochs.get(i), i * 10L));
         List<FetchedRecord> recs = new ArrayList<>();
@@ -85,10 +103,16 @@ class CodecV2Test {
         assertThat(got.records()).hasSize(nrecords);
     }
 
-    @Property
-    void offsetForLeaderEpochRoundTrips(@ForAll @IntRange(min = -1, max = 99) int epoch,
-                                        @ForAll @IntRange(min = 0, max = 99) int requested,
-                                        @ForAll @IntRange(min = -1, max = 100000) int end) {
+    @Test
+    void offsetForLeaderEpochRoundTrips() {
+        Seeds.check(105, 1000, r -> offsetForLeaderEpochRoundTrip(
+                Seeds.intIn(r, -1, 99), Seeds.intIn(r, 0, 99), Seeds.intIn(r, -1, 100000)));
+        offsetForLeaderEpochRoundTrip(-1, 0, -1);
+        offsetForLeaderEpochRoundTrip(0, 0, 0);
+        offsetForLeaderEpochRoundTrip(99, 99, 100000);
+    }
+
+    private static void offsetForLeaderEpochRoundTrip(int epoch, int requested, int end) {
         OffsetForLeaderEpochRequest req = new OffsetForLeaderEpochRequest("t", 1, epoch, requested);
         assertThat(Codec.decodeRequest(CodecTest.body(Codec.encodeRequest(1, req))).request()).isEqualTo(req);
         OffsetForLeaderEpochResponse resp = new OffsetForLeaderEpochResponse(epoch, end);

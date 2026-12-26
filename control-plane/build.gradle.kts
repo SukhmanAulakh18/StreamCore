@@ -42,7 +42,6 @@ dependencies {
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.testcontainers.kafka)
     testImplementation(libs.testcontainers.junit)
-    testImplementation(libs.jqwik)
     testRuntimeOnly(libs.junit.launcher)
 }
 
@@ -53,6 +52,8 @@ tasks.withType<JavaCompile> {
 
 tasks.test {
     useJUnitPlatform()
+    // -Dtests.seed=<n> replays a seeded property test (see Seeds in the test sources).
+    System.getProperty("tests.seed")?.let { systemProperty("tests.seed", it) }
     // Every test context gets its own management port (the default 9091 would collide between cached contexts).
     systemProperty("management.server.port", "0")
     systemProperty("openapi.path", rootProject.file("docs/api/openapi.yaml").absolutePath)

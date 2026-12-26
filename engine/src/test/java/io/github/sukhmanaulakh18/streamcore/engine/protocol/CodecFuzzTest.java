@@ -1,12 +1,11 @@
 package io.github.sukhmanaulakh18.streamcore.engine.protocol;
 
+import io.github.sukhmanaulakh18.streamcore.engine.testing.Seeds;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
-import net.jqwik.api.ForAll;
-import net.jqwik.api.Property;
-import net.jqwik.api.constraints.IntRange;
-import net.jqwik.api.constraints.Size;
+import org.junit.jupiter.api.Test;
 
 /** Decoding arbitrary bytes may only fail with the three protocol exception types. */
 class CodecFuzzTest {
@@ -46,26 +45,48 @@ class CodecFuzzTest {
         }
     }
 
-    @Property(tries = 2000)
-    void randomBytesNeverCrashDecoder(@ForAll @Size(max = 300) byte[] data) {
-        decodeOrAllowedFailure(data);
+    @Test
+    void randomBytesNeverCrashDecoder() {
+        Seeds.check(201, 2000, r -> decodeOrAllowedFailure(Seeds.bytes(r, 300)));
+        decodeOrAllowedFailure(new byte[0]);
+        for (int fill : new int[] {Byte.MIN_VALUE, -1, 0, 1, Byte.MAX_VALUE}) {
+            for (int length : new int[] {1, 2, 4, 8, 300}) {
+                byte[] data = new byte[length];
+                Arrays.fill(data, (byte) fill);
+                decodeOrAllowedFailure(data);
+            }
+        }
     }
 
-    @Property(tries = 2000)
-    void mutatedValidRequestsNeverCrashDecoder(
-            @ForAll @IntRange(min = 0, max = 10) int sample,
-            @ForAll @IntRange(min = 0, max = 10_000) int position,
-            @ForAll byte value) {
-        byte[] data = SAMPLES.get(sample % SAMPLES.size()).clone();
+    @Test
+    void mutatedValidRequestsNeverCrashDecoder() {
+        Seeds.check(202, 2000, r -> decodeMutated(SAMPLES.get(Seeds.intIn(r, 0, 10) % SAMPLES.size()),
+                Seeds.intIn(r, 0, 10_000), (byte) Seeds.intIn(r, Byte.MIN_VALUE, Byte.MAX_VALUE)));
+        for (byte[] sample : SAMPLES) {
+            for (int position = 0; position < sample.length; position++) {
+                for (int value : new int[] {Byte.MIN_VALUE, -1, 0, 1, Byte.MAX_VALUE}) {
+                    decodeMutated(sample, position, (byte) value);
+                }
+            }
+        }
+    }
+
+    private static void decodeMutated(byte[] sample, int position, byte value) {
+        byte[] data = sample.clone();
         data[position % data.length] = value;
         decodeOrAllowedFailure(data);
     }
 
-    @Property(tries = 2000)
-    void truncatedValidRequestsNeverCrashDecoder(
-            @ForAll @IntRange(min = 0, max = 10) int sample, @ForAll @IntRange(min = 0, max = 10_000) int cut) {
-        byte[] full = SAMPLES.get(sample % SAMPLES.size());
-        byte[] data = java.util.Arrays.copyOf(full, cut % (full.length + 1));
-        decodeOrAllowedFailure(data);
+    @Test
+    void truncatedValidRequestsNeverCrashDecoder() {
+        Seeds.check(203, 2000, r -> decodeTruncated(
+                SAMPLES.get(Seeds.intIn(r, 0, 10) % SAMPLES.size()), Seeds.intIn(r, 0, 10_000)));
+        for (byte[] full : SAMPLES) {
+            for (int cut = 0; cut <= full.length; cut++) decodeTruncated(full, cut);
+        }
+    }
+
+    private static void decodeTruncated(byte[] full, int cut) {
+        decodeOrAllowedFailure(Arrays.copyOf(full, cut % (full.length + 1)));
     }
 }

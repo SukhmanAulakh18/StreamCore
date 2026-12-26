@@ -2,39 +2,59 @@ package io.github.sukhmanaulakh18.streamcore.engine.log;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.sukhmanaulakh18.streamcore.engine.testing.Seeds;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
-import net.jqwik.api.Arbitraries;
-import net.jqwik.api.Arbitrary;
-import net.jqwik.api.ForAll;
-import net.jqwik.api.Property;
-import net.jqwik.api.Provide;
-import net.jqwik.api.Tuple;
-import net.jqwik.api.Tuple.Tuple2;
+import java.util.Random;
+import org.junit.jupiter.api.Test;
 
 /**
  * Random sequences of appends, batch appends, reopens and reads must match a plain in-memory list.
- * jqwik shrinks a failing sequence to the smallest one that still breaks.
+ * A failure names the seed and the try, which replay the same sequence (see {@link Seeds}).
  */
 class LogPropertyTest {
 
-    @Property(tries = 60)
-    void logBehavesLikeAList(@ForAll("operations") List<Tuple2<String, byte[]>> ops) throws Exception {
+    private record Op(String kind, byte[] value) {
+    }
+
+    private static final List<String> KINDS = List.of("append", "append", "append", "batch", "read", "reopen");
+
+    @Test
+    void logBehavesLikeAList() throws Exception {
+        Seeds.check(301, 60, r -> matchesList(operations(r)));
+        matchesList(List.of());
+        for (String kind : KINDS) {
+            matchesList(List.of(new Op(kind, new byte[0])));
+            matchesList(List.of(new Op(kind, new byte[200])));
+        }
+        matchesList(Collections.nCopies(80, new Op("batch", new byte[200])));
+    }
+
+    private static List<Op> operations(Random r) {
+        List<Op> ops = new ArrayList<>();
+        for (int i = Seeds.intIn(r, 0, 80); i > 0; i--) {
+            ops.add(new Op(KINDS.get(r.nextInt(KINDS.size())), Seeds.bytes(r, 200)));
+        }
+        return ops;
+    }
+
+    private static void matchesList(List<Op> ops) throws Exception {
         Path dir = Files.createTempDirectory("streamcore-prop");
         List<byte[]> model = new ArrayList<>();
         LogConfig config = TestLogs.small();
         Log log = Log.open(dir, config);
         try {
-            for (Tuple2<String, byte[]> op : ops) {
-                switch (op.get1()) {
-                    case "append" -> assertThat(log.append(null, op.get2())).isEqualTo(model.size());
+            for (Op op : ops) {
+                switch (op.kind()) {
+                    case "append" -> assertThat(log.append(null, op.value())).isEqualTo(model.size());
                     case "batch" -> {
-                        assertThat(log.append(List.of(Log.Entry.of(null, op.get2()), Log.Entry.of(null, op.get2()))))
+                        assertThat(log.append(List.of(Log.Entry.of(null, op.value()), Log.Entry.of(null, op.value()))))
                                 .isEqualTo(model.size());
-                        model.add(op.get2());
+                        model.add(op.value());
                     }
                     case "reopen" -> {
                         log.close();
@@ -42,12 +62,12 @@ class LogPropertyTest {
                     }
                     default -> {
                         if (!model.isEmpty()) {
-                            int offset = Math.floorMod(Arrays.hashCode(op.get2()), model.size());
+                            int offset = Math.floorMod(Arrays.hashCode(op.value()), model.size());
                             assertThat(log.read(offset, 1).getFirst().value()).isEqualTo(model.get(offset));
                         }
                     }
                 }
-                if (op.get1().equals("append") || op.get1().equals("batch")) model.add(op.get2());
+                if (op.kind().equals("append") || op.kind().equals("batch")) model.add(op.value());
                 assertThat(log.endOffset()).isEqualTo(model.size());
             }
             List<Record> all = LogTest.readAll(log, 0);
@@ -56,12 +76,5 @@ class LogPropertyTest {
         } finally {
             log.close();
         }
-    }
-
-    @Provide
-    Arbitrary<List<Tuple2<String, byte[]>>> operations() {
-        Arbitrary<String> kind = Arbitraries.of("append", "append", "append", "batch", "read", "reopen");
-        Arbitrary<byte[]> value = Arbitraries.bytes().array(byte[].class).ofMaxSize(200);
-        return kind.flatMap(k -> value.map(v -> Tuple.of(k, v))).list().ofMaxSize(80);
     }
 }

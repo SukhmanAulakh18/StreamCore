@@ -16,7 +16,6 @@ dependencies {
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.assertj)
-    testImplementation(libs.jqwik)
     testRuntimeOnly(libs.junit.launcher)
 }
 
@@ -33,6 +32,8 @@ val faultProps = listOf("faults.seeds", "faults.firstSeed", "faults.seed", "faul
 
 tasks.test {
     useJUnitPlatform()
+    // -Dtests.seed=<n> replays a seeded property test (see Seeds in the test sources).
+    System.getProperty("tests.seed")?.let { systemProperty("tests.seed", it) }
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
     faultProps.forEach { p -> project.findProperty(p)?.let { systemProperty(p, it.toString()) } }
 }

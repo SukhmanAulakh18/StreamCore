@@ -6,7 +6,7 @@ Rule: a technology enters the project only when a phase needs it, and only after
 |---|---|---|---|---|
 | Engine and backend language | **Java 21 (LTS)** | Records, pattern matching, virtual threads; the language Kafka itself uses (with Scala); strong profiling tools (JFR, async-profiler) | Go (no real benefit for the engine; maybe for load generators later), Rust (excluded by scope) | Phase 1 ✅ |
 | Build | **Gradle 8.14 (Kotlin DSL) + version catalog + wrapper** | One build for every Java module; first-class JMH and Testcontainers plugins; the wrapper pins the version | Maven (fine, but a mixed setup was ruled out; ADR-0003) | Phase 1 ✅ |
-| Tests | **JUnit 6.1.3, AssertJ 3.27.7, jqwik 1.10.2** | jqwik adds property-based tests, which already found a real offset-skipping bug in Phase 1 | — | Phase 1 ✅ |
+| Tests | **JUnit 6.1.3, AssertJ 3.27.7** | Property tests already found a real offset-skipping bug in Phase 1. jqwik, which ran them until then, was removed on 2026-12-26 because its output addressed AI agents with instructions; properties now run as seeded JUnit tests, without shrinking | — | Phase 1 ✅ |
 | Concurrency checks | OpenJDK jcstress | Checks memory-model bugs that ordinary tests miss | — | Phase 2 |
 | Microbenchmarks | JMH, HdrHistogram | Correct JVM benchmarking; latency histograms without coordinated omission | Hand-written timing loops | Phase 6 |
 | Control plane | Spring Boot 3.x, Spring Security, Flyway | Mature, well-documented; Flyway gives versioned migrations | Quarkus (fine; smaller ecosystem for this use) | Phase 3 |

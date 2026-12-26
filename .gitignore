@@ -6,7 +6,6 @@ build/
 .DS_Store
 data/
 *.log.tmp
-.jqwik-database
 
 # Raw JFR recordings and JMH scratch output (summaries are committed, recordings are not)
 *.jfr
