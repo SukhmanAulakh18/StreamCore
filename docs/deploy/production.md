@@ -22,6 +22,24 @@ internet -- 80, 443 --> caddy ──(edge)──> app:8080 ──(db, no route o
 
 The application (8080, and the unauthenticated actuator on 9091) and Postgres publish nothing. Kafka is your own cluster and not part of the stack. Every container drops all capabilities and sets `no-new-privileges`; app, Caddy, Postgres and the observability containers have a read-only root filesystem. Caddy runs as the container's root with only `NET_BIND_SERVICE` added back, to listen on 80 and 443 (its binary carries that file capability). Postgres runs as uid 70 from the start.
 
+## Released image
+
+Each [release](../release.md) publishes a multi-arch (amd64, arm64) control plane image with build provenance and an SBOM. No release has been made yet; until then, and whenever you prefer, the stack builds the image on the host (`STREAMCORE_IMAGE` unset).
+
+To run a released image, take the digest from the release notes and verify it before use:
+
+```sh
+gh attestation verify oci://ghcr.io/sukhmanaulakh18/streamcore-control-plane@sha256:<digest> --owner SukhmanAulakh18
+```
+
+Then pin it by digest, not by tag, in `deploy/production/.env`:
+
+```sh
+STREAMCORE_IMAGE=ghcr.io/sukhmanaulakh18/streamcore-control-plane@sha256:<digest>
+```
+
+and run `docker compose pull app`, then `docker compose up -d --no-build --wait`. Check out the same tag of this repository, so that the Compose file and the image match. The running version is in the console footer and in `/health/ready`.
+
 ## HTTPS
 
 Caddy (`deploy/production/caddy/Caddyfile`) serves `STREAMCORE_DOMAIN` with certificates it obtains and renews itself, sends `Strict-Transport-Security: max-age=31536000; includeSubDomains`, redirects HTTP to HTTPS, removes `Server` and `Via`, and limits request bodies to 1 MB. `includeSubDomains` applies to every subdomain of the name you serve. Access logs are JSON on standard output without request or response headers (so no cookies or API keys), query strings or invitation tokens.

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { LogoMark } from "@/components/icons";
+import { VersionFooter } from "@/components/VersionFooter";
 
 /** Centered card for login, register and invite screens (no workspace chrome). */
 export function AuthLayout({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) {
@@ -21,6 +22,7 @@ export function AuthLayout({ title, sub, children }: { title: string; sub?: Reac
         {sub ? <p className="mt-1 text-sm text-muted">{sub}</p> : null}
         <div className="mt-5">{children}</div>
       </div>
+      <VersionFooter />
     </main>
   );
 }

@@ -1,6 +1,8 @@
 # Build context: the repository root (docker build -f control-plane/Dockerfile .)
+# The two build stages run on the builder's own platform (their output, static files and a jar, is portable), so a
+# multi-arch build emulates only the runtime stage. --build-arg VERSION=x.y.z sets the release version (ADR-0025).
 
-FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS console
+FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS console
 WORKDIR /console
 COPY console/package.json console/package-lock.json ./
 RUN npm ci
@@ -8,9 +10,9 @@ COPY console/ ./
 RUN npm run build
 
 # The image's own Gradle (8.14.3, the wrapper's version) is used so the build does not download a distribution.
-FROM gradle:8.14.3-jdk21@sha256:21bd311ed01360c189b8870c6b6e988199ff10f72d445d02fb39d3cff9da91d7 AS build
+FROM --platform=$BUILDPLATFORM gradle:8.14.3-jdk21@sha256:21bd311ed01360c189b8870c6b6e988199ff10f72d445d02fb39d3cff9da91d7 AS build
 WORKDIR /src
-COPY settings.gradle.kts ./
+COPY settings.gradle.kts gradle.properties ./
 COPY gradle/libs.versions.toml gradle/
 COPY engine/build.gradle.kts engine/
 COPY control-plane/build.gradle.kts control-plane/
@@ -25,7 +27,9 @@ COPY lab/src/main lab/src/main
 COPY lab-sample/src/main lab-sample/src/main
 COPY control-plane/src control-plane/src
 COPY --from=console /console/dist /console/dist
-RUN gradle :control-plane:bootJar -PconsoleDist=/console/dist --offline --no-daemon
+# Declared here so that a new version does not invalidate the dependency layer above. Empty keeps gradle.properties.
+ARG VERSION=""
+RUN gradle :control-plane:bootJar -PconsoleDist=/console/dist ${VERSION:+-Pversion="$VERSION"} --offline --no-daemon
 
 FROM eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70
 # The pinned base image lags its Alpine security fixes, so upgrade its packages at build time. This trades a fully

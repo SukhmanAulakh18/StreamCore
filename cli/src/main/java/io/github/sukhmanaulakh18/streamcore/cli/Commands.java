@@ -23,7 +23,7 @@ final class Commands {
 
     enum Output { TABLE, JSON }
 
-    @Command(name = "streamcore", mixinStandardHelpOptions = true, version = "streamcore 0.6.0",
+    @Command(name = "streamcore", mixinStandardHelpOptions = true, versionProvider = Version.class,
             description = "Command line client of a StreamCore control plane.",
             subcommands = {Login.class, Clusters.class, Topics.class, Groups.class, Diagnose.class, Diagnostics.class,
                     Replay.class},

@@ -101,7 +101,7 @@ If a token leaks, see the [leaked token runbook](../runbooks/leaked-token.md).
 docker run -d --name streamcore-pg -p 127.0.0.1:5432:5432 \
   -e POSTGRES_DB=streamcore -e POSTGRES_USER=streamcore -e POSTGRES_PASSWORD=streamcore postgres:17-alpine
 ./gradlew :control-plane:bootRun
-curl http://127.0.0.1:8080/health/ready
+curl http://127.0.0.1:8080/health/ready   # {"status":"UP","version":"0.1.0-SNAPSHOT"}
 ```
 
 Create the roles first (see above; the quick start below uses the bootstrap user for everything, which works only if you

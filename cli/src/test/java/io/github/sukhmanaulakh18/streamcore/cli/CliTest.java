@@ -55,6 +55,13 @@ class CliTest {
     }
 
     @Test
+    void versionIsTheBuildVersion() {
+        Result r = run("--version");
+        assertThat(r.code()).isZero();
+        assertThat(r.out().strip()).isEqualTo("streamcore " + System.getProperty("project.version"));
+    }
+
+    @Test
     void commandsPrintTables() {
         assertThat(run("clusters", "list").out()).contains("ID", "NAME", "SANDBOX", "Local Kafka");
         assertThat(run("topics", "list", CLUSTER).out()).contains("TOPIC", "orders");

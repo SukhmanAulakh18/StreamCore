@@ -172,6 +172,7 @@ type Q = Record<string, string | number | boolean | undefined | null>;
 const sig = (signal?: AbortSignal) => (signal ? { signal } : {});
 
 export const api = {
+  health: () => request<{ status: string; version: string }>("/health/live"),
   // ---- accounts ----
   register: (body: RegisterRequest) => request<Me>(`${API}/auth/register`, { method: "POST", body, noAuthRedirect: true }),
   getSetupStatus: (signal?: AbortSignal) => request<SetupStatus>(`${API}/auth/setup`, { noAuthRedirect: true, ...sig(signal) }),

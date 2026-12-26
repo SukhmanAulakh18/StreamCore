@@ -16,7 +16,7 @@ The roadmap asks for external testers (5, then 50), a feedback loop and document
 ## Decision
 
 ### M10.1: Versioned, signed release artifacts
-- One version for the whole repository, from the Git tag `vMAJOR.MINOR.PATCH` (Semantic Versioning; `0.x` while the API may still change). Gradle reads it from a `version` property, the console's `package.json` and the OpenAPI `info.version` match it, and the control plane reports it on `/api/v1/health` and in the console footer. Untagged builds say `0.1.0-SNAPSHOT`.
+- One version for the whole repository, from the Git tag `vMAJOR.MINOR.PATCH` (Semantic Versioning; `0.x` while the API may still change). Gradle reads it from a `version` property, the console's `package.json` and the OpenAPI `info.version` match it, and the control plane reports it on `/health/live` and `/health/ready` and in the console footer. Untagged builds say `0.1.0-SNAPSHOT`.
 - `CHANGELOG.md` in the *Keep a Changelog* format, with the release notes taken from it.
 - A `release` workflow that runs only on a `v*` tag pushed by the maintainer: the full CI suite, then multi-arch images (`linux/amd64`, `linux/arm64`, since the AWS environment uses Graviton) pushed to `ghcr.io/sukhmanaulakh18/streamcore-control-plane` by digest, a SLSA build provenance attestation and the CycloneDX SBOM attached to the image, and a GitHub Release with the CLI jar, `SHA256SUMS` and the notes. It uses GitHub's OIDC token: no long-lived signing key.
 - The production stack's default image moves from a local build to the released image pinned by digest; building on the host remains possible.

@@ -4,6 +4,7 @@ import { Link, NavLink, useNavigate } from "react-router";
 import type { Me, Role } from "@/api/types";
 import { CreateWorkspaceForm } from "@/components/WorkspaceForms";
 import { IconAudit, IconChevron, IconClusters, IconKey, IconLab, IconMail, IconMembers, IconReplay, LogoMark } from "@/components/icons";
+import { VersionFooter } from "@/components/VersionFooter";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -162,6 +163,7 @@ export function Shell({ workspace, children }: { workspace?: { slug: string; rol
       <main id="main" className="sc-enter mx-auto max-w-6xl px-4 pt-7 pb-16">
         {children}
       </main>
+      <VersionFooter />
     </TooltipProvider>
   );
 }

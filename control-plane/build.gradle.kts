@@ -10,6 +10,12 @@ java {
 
 repositories { mavenCentral() }
 
+// The version the health endpoint reports (ADR-0025). The build time is left out so the jar does not change per build.
+springBoot { buildInfo { excludes.add("time") } }
+
+// A fixed file name whatever the version: the Dockerfile copies it by name.
+tasks.bootJar { archiveFileName = "control-plane.jar" }
+
 dependencies {
     implementation(project(":lab"))
     // Versions come from the Spring Boot BOM, used as a Gradle platform (no dependency-management plugin).
@@ -59,6 +65,7 @@ tasks.test {
     systemProperty("openapi.path", rootProject.file("docs/api/openapi.yaml").absolutePath)
     systemProperty("roles.script", rootProject.file("deploy/postgres/init/01-roles.sh").absolutePath)
     systemProperty("project.root", rootProject.projectDir.absolutePath)
+    systemProperty("project.version", version.toString())
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
 

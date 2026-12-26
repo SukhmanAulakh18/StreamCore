@@ -180,6 +180,11 @@ class ClusterApiTest extends IntegrationTestBase {
         Response ready = get("/health/ready");
         assertThat(ready.status()).isEqualTo(200);
         assertThat(ready.json().get("status").asString()).isEqualTo("UP");
+        // The release version (ADR-0025), from the Gradle build.
+        String version = System.getProperty("project.version");
+        assertThat(version).isNotBlank();
+        assertThat(live.json().get("version").asString()).isEqualTo(version);
+        assertThat(ready.json().get("version").asString()).isEqualTo(version);
     }
 
     @Test

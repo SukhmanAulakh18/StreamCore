@@ -1,0 +1,36 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html); while the version is `0.x` the API may still change. One version covers the whole repository (ADR-0025, [release checklist](docs/release.md)).
+
+## [Unreleased]
+
+## [0.1.0] - unreleased
+
+The first release, covering Phases 0 to 9 of the [roadmap](https://github.com/SukhmanAulakh18/StreamCore/blob/main/docs/plan/roadmap.md). The storage engine is experimental: it is not production-ready and not Kafka-compatible.
+
+Before trying it, read the [known limitations](https://github.com/SukhmanAulakh18/StreamCore/blob/main/docs/known-limitations.md).
+
+### Added
+
+- Experimental single-node durable log: versioned binary record format, CRC32C, segment rotation, sparse index, restart recovery and retention.
+- Experimental broker: topics and partitions, a bounded producer queue with group commit, a network protocol (v1), consumer offsets, graceful shutdown and a kill -9 crash test.
+- Experimental replication: a Ratis controller, pull-based replication with leader epochs, a high watermark, truncation of divergent logs and a seeded fault test.
+- Web console and Spring Boot control plane for Kafka clusters: register and test a cluster, topics and partitions, an event explorer with redaction, consumer groups with lag and a live lag view. A Docker Compose stack with a demo producer.
+- Accounts, workspaces, roles and API keys.
+- Reliability lab with nine experiments, a DLQ view, and replay with a dry run, a sandbox default, approval and audit.
+- Diagnostics: rule-based reports with cited evidence, and an optional model, off by default, whose answer is labelled unverified.
+- Benchmarks: JMH suites and an open-loop load generator, with published results and their environment.
+- One-host production stack behind Caddy (HTTPS), encrypted backups with a restore drill, metrics, traces, logs, dashboards, alerts and runbooks.
+- Terraform for one small AWS environment (checked statically, not applied).
+- Personal access tokens, a Java CLI and client library, and static API docs.
+
+### Security
+
+- Credential encryption, audit log, SSRF guard, tenant isolation tests.
+- A guard in the production profile that refuses unsafe defaults, file-based secrets and hardened images with an SBOM and a scan in CI.
+- An OWASP ZAP baseline and API scan in CI, and a [threat-model review](https://github.com/SukhmanAulakh18/StreamCore/blob/main/docs/security/review-2026-12.md) that lists five gaps.
+
+[Unreleased]: https://github.com/SukhmanAulakh18/StreamCore/commits/main
+[0.1.0]: https://github.com/SukhmanAulakh18/StreamCore/releases/tag/v0.1.0

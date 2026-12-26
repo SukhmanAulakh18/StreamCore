@@ -12,6 +12,17 @@ export PATH="$PWD/cli/build/install/streamcore/bin:$PATH"
 streamcore --help
 ```
 
+## Install from a release
+
+Needs Java 21. Download `streamcore-cli-<version>.jar` and `SHA256SUMS` from the GitHub release, then:
+
+```sh
+sha256sum --ignore-missing -c SHA256SUMS
+java -jar streamcore-cli-<version>.jar --help
+```
+
+`streamcore --version` prints the version; include it in bug reports.
+
 ## Configure
 
 Create a token in the console (Account, Access tokens) and save it to a file only you can read:

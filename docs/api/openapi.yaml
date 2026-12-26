@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: StreamCore control plane API
-  version: 0.6.0
+  version: 0.1.0
   summary: Accounts, workspaces, access tokens, Kafka inspection, replay, diagnostics and the reliability lab.
   description: |
     Every `/api/v1` operation needs a console session cookie, a personal access token or a
@@ -28,6 +28,10 @@ info:
     member-management operations, by approval of a production replay, and when they would set a
     cluster's sandbox flag or repoint a sandbox cluster. After repeated bad bearer credentials an
     address gets 429.
+
+    `info.version` is the release version of the whole repository (ADR-0025); `/health/live` and
+    `/health/ready` report it. The 0.5.x and 0.6.0 notes below are contract revisions from before
+    the first release.
 
     0.6.0: personal access tokens (`/workspaces/{ws}/tokens`); audit `actorType` gains `access_token`.
 
@@ -1465,9 +1469,10 @@ components:
         application/json:
           schema:
             type: object
-            required: [status]
+            required: [status, version]
             properties:
               status: { type: string, enum: [UP, DOWN] }
+              version: { type: string, description: "The running release, e.g. 0.1.0; untagged builds end in -SNAPSHOT." }
 
   schemas:
     DiagnosticReportSummary:
