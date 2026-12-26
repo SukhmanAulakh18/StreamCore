@@ -1,27 +1,68 @@
 # Weekly update pull requests for every dependency source in the repository (threat model T-14).
+#
+# - Minor and patch updates are grouped into one pull request per ecosystem.
+# - A cooldown waits before proposing a new release, so a version that is pulled or found malicious soon after it is
+#   published is usually never proposed.
+# - Major versions of the platform (the Java runtime, Node, Gradle, PostgreSQL) are chosen in ADRs and changed by
+#   hand, with a data migration where one is needed. Dependabot ignores them; other major updates still arrive one
+#   pull request each.
 version: 2
 updates:
   - package-ecosystem: gradle
     directory: /
     schedule: { interval: weekly }
     open-pull-requests-limit: 5
+    cooldown: { default-days: 7, semver-major-days: 30 }
+    groups:
+      gradle-minor-and-patch: { update-types: [minor, patch] }
+    ignore:
+      - dependency-name: gradle-wrapper
+        update-types: [version-update:semver-major]
   - package-ecosystem: npm
     directory: /console
     schedule: { interval: weekly }
     open-pull-requests-limit: 5
+    cooldown: { default-days: 7, semver-major-days: 30 }
+    groups:
+      console-minor-and-patch: { update-types: [minor, patch] }
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
   - package-ecosystem: npm
     directory: /e2e
     schedule: { interval: weekly }
     open-pull-requests-limit: 3
+    cooldown: { default-days: 7, semver-major-days: 30 }
+    groups:
+      e2e-minor-and-patch: { update-types: [minor, patch] }
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      actions: { patterns: ["*"] }
   - package-ecosystem: docker
     directories: [/control-plane, /demo-producer]
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      images-minor-and-patch: { update-types: [minor, patch] }
+    ignore:
+      - { dependency-name: eclipse-temurin, update-types: [version-update:semver-major] }
+      - { dependency-name: gradle, update-types: [version-update:semver-major] }
+      - { dependency-name: node, update-types: [version-update:semver-major] }
   - package-ecosystem: docker-compose
     directories: [/, /deploy/production]
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      compose-minor-and-patch: { update-types: [minor, patch] }
+    ignore:
+      - { dependency-name: postgres, update-types: [version-update:semver-major] }
   - package-ecosystem: terraform
     directory: /deploy/terraform/aws
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
