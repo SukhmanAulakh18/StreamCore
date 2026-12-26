@@ -317,7 +317,7 @@ docker-compose.yml  local stack: Kafka, PostgreSQL, control plane, demo producer
 |---|---|
 | Product | [PRD](docs/product/PRD.md) |
 | Architecture | [Architecture](docs/architecture/ARCHITECTURE.md), [technology selection](docs/architecture/technology.md), [data model and API](docs/architecture/data-model-and-api.md) |
-| Decisions | [ADR index](docs/adr/README.md) (ADR-0001 to ADR-0024) |
+| Decisions | [ADR index](docs/adr/README.md) (ADR-0001 to ADR-0025) |
 | Engine | [Storage format](docs/engine/storage-format.md), [write path](docs/engine/write-path.md), [consumer offsets](docs/engine/consumer-offsets.md), [wire protocol](docs/engine/protocol.md), [server and client](docs/engine/server.md) |
 | Control plane and console | [Control plane](docs/control-plane/README.md), [OpenAPI](docs/api/openapi.yaml), [console](docs/console/README.md), [Docker Compose](docs/deploy/compose.md), [demo producer](demo-producer/README.md) |
 | Reliability lab | [Lab guide](docs/lab/README.md) |
@@ -346,7 +346,7 @@ A phase is done only when its software works end to end, its tests pass in CI an
 | 7 | Experimental replication | ✅ |
 | 8 | Diagnostics (rules first, optional LLM later) | ✅ |
 | 9 | Deploy, observe, harden | ✅ |
-| 10 | Public release and iteration | ⬜ |
+| 10 | Public release and iteration | 🟡 |
 
 ## Design principles
 

@@ -92,5 +92,12 @@ Production images, OpenTelemetry, Prometheus and Grafana dashboards, backups, se
   - Status: done on 2026-12-25. The ZAP scan runs in CI and finds no High or Medium alert; the [review](../security/review-2026-12.md) maps T-1 to T-22 to their tests and lists five gaps. The image scan finds no HIGH or CRITICAL vulnerability. Backups raise `BackupStale` when they stop. [Benchmark results](../benchmarks/results.md) collects every published measurement with its source.
 - **Status:** done on 2026-12-26 (ADR-0024). A one-host production stack behind Caddy with file secrets, a guard against unsafe defaults, encrypted backups and a restore drill; metrics, traces, logs, dashboards and alerts; scanned images with an SBOM; Terraform for one small AWS environment; personal access tokens, a CLI, a Java client and static API docs; a ZAP scan and a threat-model review in CI. The security pass also led to two high watermark fixes in the experimental engine and to replacing jqwik. Not done, and listed in the linked docs: nothing has been applied in a real AWS account or run with a public certificate or S3, alerts are not delivered anywhere (no Alertmanager), the five review gaps (two Medium: payload reads by every member, and no Gradle dependency verification or CodeQL), and the CI fault failure of 2026-12-25, which was not reproduced.
 
-## Phase 10: Public release and iteration ⬜
+## Phase 10: Public release and iteration 🟡
 External testers (goal: 5, then 50), feedback loop, documented known limitations.
+
+- **Design:** [ADR-0025](../adr/0025-public-release.md).
+- **M10.1, release artifacts:** one version from the Git tag, a changelog, and a release workflow that publishes multi-arch images by digest with build provenance and an SBOM, plus the CLI jar and checksums. Only the maintainer tags.
+- **M10.2, quickstart:** one page from `git clone` to topics and consumer lag, whose commands CI runs from a clean checkout.
+- **M10.3, feedback loop:** issue forms (bug, quickstart report, feature), a code of conduct, a support page and a triage guide. No telemetry.
+- **M10.4, known limitations:** one page with everything recorded as not done or not verified, linked from the README, the quickstart and the release notes.
+- **M10.5, tester rounds:** 5 testers, then 50. Results are published only from real reports. The phase is done when v0.1.0 is released and 5 reports are recorded, with the 15-minute onboarding measure reported from them.
