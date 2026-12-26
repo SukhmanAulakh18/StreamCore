@@ -17,7 +17,7 @@
 </div>
 
 > [!NOTE]
-> **Status:** Phases 0 to 8 are complete, including experimental replication and rule-based diagnostics. The engine is experimental: not production-ready and not Kafka-compatible. Version 0.1 has not been released. See the [roadmap](#roadmap).
+> **Status:** Phases 0 to 9 are complete, including experimental replication, rule-based diagnostics and a one-host production stack. The engine is experimental: not production-ready and not Kafka-compatible. Version 0.1 has not been released. See the [roadmap](#roadmap).
 
 ### At a glance
 
@@ -43,6 +43,7 @@ StreamCore addresses each one in a single self-hosted tool. It is a console and 
 | **Recover** | Find failed events in dead letter queues. Replay them with a dry run, an approval step and an audit entry. |
 | **Diagnose** | Ask why a cluster is unhealthy. Rules report each finding with the offsets and metadata behind it. An optional model, off by default, adds hypotheses labelled as unverified. |
 | **Prove** | Run 9 fault experiments against a sample consumer and get a report of invariants passed or failed, with the evidence behind each. |
+| **Self-host** | Run on one host behind HTTPS with file secrets, encrypted backups and a tested restore, metrics, traces and alerts. Script it with access tokens, the CLI or the Java client. Terraform for AWS is included, checked but never applied by the project. |
 | **Secure by default** | Read-only access to your Kafka clusters, tenant isolation, encrypted cluster credentials and a hash-chained audit log. |
 | **Learn** | An experimental engine built from first principles: durable log, partitions, group commit, wire protocol. Benchmarks are published with their environment. |
 
@@ -213,7 +214,7 @@ At 40,000 req/s the uncorrected p99 looks healthy while requests wait seconds be
 
 ### Security baseline
 
-The threat model ([T-1 to T-18](docs/security/threat-model.md)) names each risk and the test that verifies its control.
+The threat model ([T-1 to T-22](docs/security/threat-model.md)) names each risk and its control. The [December 2026 review](docs/security/review-2026-12.md) maps each control to the test or scan that verifies it and lists five open gaps.
 
 | Threat | Control | Decision |
 |---|---|---|
@@ -321,8 +322,10 @@ docker-compose.yml  local stack: Kafka, PostgreSQL, control plane, demo producer
 | Control plane and console | [Control plane](docs/control-plane/README.md), [OpenAPI](docs/api/openapi.yaml), [console](docs/console/README.md), [Docker Compose](docs/deploy/compose.md), [demo producer](demo-producer/README.md) |
 | Reliability lab | [Lab guide](docs/lab/README.md) |
 | Diagnostics | [Rules and API](docs/diagnostics/README.md), [evaluation](docs/diagnostics/evaluation.md) |
-| Benchmarks | [Method and results](docs/benchmarks/README.md) |
-| Security | [Threat model](docs/security/threat-model.md), [SECURITY.md](SECURITY.md) |
+| Deploy and operate | [Production stack](docs/deploy/production.md), [observability](docs/deploy/observability.md), [AWS](docs/deploy/aws.md), [runbooks](docs/runbooks/README.md) |
+| API and CLI | [API reference](docs/api/README.md), [CLI](docs/cli/README.md) |
+| Benchmarks | [Method](docs/benchmarks/README.md), [all results](docs/benchmarks/results.md) |
+| Security | [Threat model](docs/security/threat-model.md), [review 2026-12](docs/security/review-2026-12.md), [scan results](docs/security/scan-results.md), [SECURITY.md](SECURITY.md) |
 | Plan and review | [Roadmap](docs/plan/roadmap.md), [Audit](docs/AUDIT.md) |
 | Learning | [Curriculum](docs/learning/curriculum.md), [Lesson 01: the durable log](docs/learning/01-durable-log.md) |
 | Setup | [Local setup](docs/setup.md) |
@@ -342,7 +345,7 @@ A phase is done only when its software works end to end, its tests pass in CI an
 | 6 | Benchmarks, profiling, measured optimisation | ✅ |
 | 7 | Experimental replication | ✅ |
 | 8 | Diagnostics (rules first, optional LLM later) | ✅ |
-| 9 | Deploy, observe, harden | ⬜ |
+| 9 | Deploy, observe, harden | ✅ |
 | 10 | Public release and iteration | ⬜ |
 
 ## Design principles

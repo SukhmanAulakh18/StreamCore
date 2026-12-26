@@ -76,7 +76,7 @@ Structured telemetry interface → deterministic rules (shipped in v0.1) → opt
   - Status: cases and rules gate done; model scored only when run with a key. See [evaluation](../diagnostics/evaluation.md).
 - **Status:** done on 2026-12-22 (ADR-0023). Rule-based reports with cited evidence in the API and the console; an optional model, off by default, that reads only the stored snapshot and whose answer is labelled unverified; and 31 synthetic incidents that score the rules in every build. The evaluation found one false positive in `consumer-lag-growing`, fixed by scaling it with throughput. Rules on case set v1: main cause right in 0.774 of cases, cause recall 0.880, cause precision 1.000, no false alarms on the 6 healthy cases. Not done, and listed in the evaluation docs: model scores (the model evaluation has not been run with an API key), incidents captured from real lab runs, and ranking causes in mixed incidents (the main cause is wrong in 4 of 5).
 
-## Phase 9: Deploy, observe, harden 🟡
+## Phase 9: Deploy, observe, harden ✅
 Production images, OpenTelemetry, Prometheus and Grafana dashboards, backups, secrets, HTTPS, Terraform for one small environment with budget alerts, runbooks, SDK and CLI, API docs, a security test pass, published benchmark results.
 
 - **Design:** [ADR-0024](../adr/0024-deploy-observe-harden.md).
@@ -89,7 +89,8 @@ Production images, OpenTelemetry, Prometheus and Grafana dashboards, backups, se
 - **M9.4, API docs, CLI and SDK:** static API docs, personal access tokens, a Java CLI and its client library.
   - Status: implemented on 2026-12-22; API docs build, tokens, CLI and Java client checked locally. See [CLI](../cli/README.md) and [API reference](../api/README.md).
 - **M9.5, security and benchmarks:** an OWASP ZAP baseline and API scan in CI, a threat-model review with a test for each control, and one page of published benchmark results.
-  - Status: security test pass done on 2026-12-25 (ZAP scan run locally, CI job added but not yet run; [review](../security/review-2026-12.md) lists five gaps). The benchmark page is not part of this pass.
+  - Status: done on 2026-12-25. The ZAP scan runs in CI and finds no High or Medium alert; the [review](../security/review-2026-12.md) maps T-1 to T-22 to their tests and lists five gaps. The image scan finds no HIGH or CRITICAL vulnerability. Backups raise `BackupStale` when they stop. [Benchmark results](../benchmarks/results.md) collects every published measurement with its source.
+- **Status:** done on 2026-12-26 (ADR-0024). A one-host production stack behind Caddy with file secrets, a guard against unsafe defaults, encrypted backups and a restore drill; metrics, traces, logs, dashboards and alerts; scanned images with an SBOM; Terraform for one small AWS environment; personal access tokens, a CLI, a Java client and static API docs; a ZAP scan and a threat-model review in CI. The security pass also led to two high watermark fixes in the experimental engine and to replacing jqwik. Not done, and listed in the linked docs: nothing has been applied in a real AWS account or run with a public certificate or S3, alerts are not delivered anywhere (no Alertmanager), the five review gaps (two Medium: payload reads by every member, and no Gradle dependency verification or CodeQL), and the CI fault failure of 2026-12-25, which was not reproduced.
 
 ## Phase 10: Public release and iteration ⬜
 External testers (goal: 5, then 50), feedback loop, documented known limitations.
