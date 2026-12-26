@@ -28,7 +28,7 @@ The roadmap asks for external testers (5, then 50), a feedback loop and document
 
 ### M10.3: Feedback loop
 - GitHub issue forms: bug report (version, deploy mode, steps, expected and actual), quickstart report (time from `git clone` to seeing topics, where the reader got stuck, environment) and feature request. Blank issues off; security issues go to `SECURITY.md`.
-- `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), `SUPPORT.md`, and a short triage guide: labels, a response target of 3 working days, and the rule that every fixed bug gets a regression test (already in `AGENTS.md`).
+- a short `CODE_OF_CONDUCT.md`, `SUPPORT.md`, and a short triage guide: labels, a response target of 3 working days, and the rule that every fixed bug gets a regression test (already in `AGENTS.md`).
 - No telemetry, as above.
 
 ### M10.4: Known limitations
