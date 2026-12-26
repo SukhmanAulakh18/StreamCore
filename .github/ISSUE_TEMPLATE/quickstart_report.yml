@@ -1,0 +1,75 @@
+name: Quickstart report
+description: How long it took you to go from git clone to seeing topics and consumer lag.
+title: "[Quickstart]: "
+labels: ["quickstart", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Follow [docs/quickstart.md](https://github.com/SukhmanAulakh18/StreamCore/blob/main/docs/quickstart.md) and time yourself from `git clone` until you see the topics and consumer lag.
+
+        **This number is published** in [docs/testers/results.md](https://github.com/SukhmanAulakh18/StreamCore/blob/main/docs/testers/results.md) with a link to this issue. This issue is public: do not include credentials or event payloads. A report that did not finish is as useful as one that did.
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: The release version or the output of `git rev-parse --short HEAD`.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Name and version
+    validations:
+      required: true
+  - type: input
+    id: cpu
+    attributes:
+      label: CPU
+      placeholder: Model and number of cores
+    validations:
+      required: true
+  - type: input
+    id: ram
+    attributes:
+      label: RAM
+    validations:
+      required: true
+  - type: input
+    id: docker-version
+    attributes:
+      label: Docker version
+      description: Output of `docker version` (server version) and `docker compose version`.
+    validations:
+      required: true
+  - type: input
+    id: time
+    attributes:
+      label: Time from git clone to seeing topics and consumer lag
+      description: Start and end time, or the number of minutes. If you did not get there, write "did not finish" and how long you tried.
+    validations:
+      required: true
+  - type: textarea
+    id: stuck
+    attributes:
+      label: Where did you get stuck?
+      description: Write "nowhere" if you did not. Remove credentials and payloads from anything you paste.
+    validations:
+      required: true
+  - type: input
+    id: step
+    attributes:
+      label: Which quickstart step?
+      description: The step number or heading. Leave empty if you did not get stuck.
+  - type: textarea
+    id: help
+    attributes:
+      label: What would have helped?
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: Publishing
+      options:
+        - label: I agree that this report, including the time, may be published in docs/testers/results.md with a link to this issue.
+          required: true

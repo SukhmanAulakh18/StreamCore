@@ -63,7 +63,11 @@ Imperative subject under 72 characters ("Add chunked segment reads"), a blank li
 
 ## Conduct
 
-Be respectful and constructive. A separate CODE_OF_CONDUCT is not added yet.
+Be respectful and constructive. The [Code of Conduct](CODE_OF_CONDUCT.md) applies.
+
+## Issues and support
+
+Where to ask and what to include is in [SUPPORT.md](SUPPORT.md). How issues are handled is in the [triage guide](docs/triage.md).
 
 ## Security
 
