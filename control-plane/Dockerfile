@@ -8,7 +8,7 @@ COPY console/ ./
 RUN npm run build
 
 # The image's own Gradle (8.14.3, the wrapper's version) is used so the build does not download a distribution.
-FROM gradle:8.14.3-jdk21@sha256:21bd311ed01360c189b8870c6b6e988199ff10f72d445d02fb39d3cff9da91d7 AS build
+FROM gradle:8.14.8-jdk21@sha256:0e135e8bed414358490af1b62ebc251d9608e8824798e40118cbc47f0f3dc016 AS build
 WORKDIR /src
 COPY settings.gradle.kts ./
 COPY gradle/libs.versions.toml gradle/
