@@ -97,7 +97,7 @@ External testers (goal: 5, then 50), feedback loop, documented known limitations
 
 - **Design:** [ADR-0025](../adr/0025-public-release.md).
 - **M10.1, release artifacts:** one version from the Git tag, a changelog, and a release workflow that publishes multi-arch images by digest with build provenance and an SBOM, plus the CLI jar and checksums. Only the maintainer tags.
-- **M10.2, quickstart:** one page from `git clone` to topics and consumer lag, whose commands CI runs from a clean checkout.
+- **M10.2, quickstart:** one page from `git clone` to topics and consumer lag, whose commands CI runs from a clean checkout. Status: [the page](../quickstart.md) and its CI job (`scripts/quickstart-check.sh`) are written; the check passed in a development sandbox with prebuilt images, and the job has not yet run in CI.
 - **M10.3, feedback loop:** issue forms (bug, quickstart report, feature), a code of conduct, a support page and a triage guide. No telemetry.
 - **M10.4, known limitations:** one page with everything recorded as not done or not verified, linked from the README, the quickstart and the release notes.
 - **M10.5, tester rounds:** 5 testers, then 50. Results are published only from real reports. The phase is done when v0.1.0 is released and 5 reports are recorded, with the 15-minute onboarding measure reported from them.

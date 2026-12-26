@@ -97,7 +97,7 @@ To change a key's secret value because it leaked, rotate as above and then re-en
 - **`port is already allocated` on 8080 or 9094.** Another process uses it. Stop that process, or change the left-hand side of the mapping in `docker-compose.yml` (keep `127.0.0.1:`).
 - **The console shows no topics yet.** The demo producer creates them shortly after Kafka is up; reload after a few seconds. `docker compose logs demo-producer` shows its status line every 10 seconds (rates and lag, never payloads).
 - **Reset everything.** `docker compose down -v`, then `up` again.
-- **Apple Silicon and other ARM machines.** The pinned base images publish `linux/arm64` variants (checked with `docker buildx imagetools inspect` for `apache/kafka:4.4.0`, `postgres:17-alpine`, `eclipse-temurin:21-jre-alpine`, `node:24-alpine` and `gradle:8.14.3-jdk21`). The Compose file pins them by digest, which refers to the multi-platform index, so Docker selects the right variant. A full ARM run of the stack has not been tested.
+- **Apple Silicon and other ARM machines.** The pinned base images publish `linux/arm64` variants (checked with `docker buildx imagetools inspect` for `apache/kafka:4.4.0`, `postgres:17-alpine`, `eclipse-temurin:21-jre-alpine`, `node:24-alpine` and `gradle:8.14.8-jdk21`). The Compose file pins them by digest, which refers to the multi-platform index, so Docker selects the right variant. A full ARM run of the stack has not been tested.
 
 ## Sandbox cluster and the lab profile
 

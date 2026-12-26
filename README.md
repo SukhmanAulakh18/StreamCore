@@ -17,7 +17,7 @@
 </div>
 
 > [!NOTE]
-> **Status:** Phases 0 to 9 are complete, including experimental replication, rule-based diagnostics and a one-host production stack. The engine is experimental: not production-ready and not Kafka-compatible. Version 0.1 has not been released. See the [roadmap](#roadmap).
+> **Status:** Phases 0 to 9 are complete, including experimental replication, rule-based diagnostics and a one-host production stack. The engine is experimental: not production-ready and not Kafka-compatible. Version 0.1 has not been released. See the [known limitations](docs/known-limitations.md) and the [roadmap](#roadmap).
 
 ### At a glance
 
@@ -258,7 +258,7 @@ A leader that is partitioned from the majority cannot acknowledge: removing a sl
 
 ## Quick start
 
-Prerequisites: Git and Docker with Compose v2.
+You need Git and Docker with Compose v2.
 
 ```bash
 git clone https://github.com/SukhmanAulakh18/StreamCore.git
@@ -266,15 +266,9 @@ cd StreamCore
 docker compose up -d --build --wait
 ```
 
-Open <http://localhost:8080> and register. The first account on a fresh install becomes the owner of the workspace `local`, where the demo cluster `local-compose` is already registered, with topics `orders`, `payments` and `customer-events`, three consumer groups and a demo workload. After that first account, registration is closed and the owner invites others. The first start builds the images and takes a few minutes. Ports bind to loopback only (`127.0.0.1:8080` for the console and API).
+Open <http://localhost:8080> and register. The first account owns the workspace `local`, where a demo cluster with topics, consumer groups and lag is already registered.
 
-Stop the stack and delete its data:
-
-```bash
-docker compose down -v
-```
-
-More in [docs/deploy/compose.md](docs/deploy/compose.md).
+The [quickstart](docs/quickstart.md) has the full path: what you need, what to expect at each step, connecting your own cluster and troubleshooting.
 
 ### Build and run the engine
 
@@ -328,6 +322,7 @@ docker-compose.yml  local stack: Kafka, PostgreSQL, control plane, demo producer
 | Security | [Threat model](docs/security/threat-model.md), [review 2026-12](docs/security/review-2026-12.md), [scan results](docs/security/scan-results.md), [SECURITY.md](SECURITY.md) |
 | Plan and review | [Roadmap](docs/plan/roadmap.md), [Audit](docs/AUDIT.md) |
 | Learning | [Curriculum](docs/learning/curriculum.md), [Lesson 01: the durable log](docs/learning/01-durable-log.md) |
+| Getting started | [Quickstart](docs/quickstart.md), [known limitations](docs/known-limitations.md), [testing StreamCore](docs/testers/README.md) |
 | Setup | [Local setup](docs/setup.md) |
 
 ## Roadmap

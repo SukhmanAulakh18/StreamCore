@@ -220,3 +220,30 @@ jobs:
       - name: Stop the stack
         if: always()
         run: docker compose down -v
+
+  quickstart:
+    # Runs the command blocks of docs/quickstart.md from a fresh clone (ADR-0025, M10.2). Always runs: it takes a
+    # change to almost anything to break the page, and a paths filter would leave the check missing on some pull requests.
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Lint the check script
+        run: shellcheck scripts/quickstart-check.sh
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        id: buildx
+      # Fills the builder from the cache the e2e job writes, so the page's own "up --build" finds the layers.
+      - name: Build images
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        with:
+          source: .
+          files: docker-compose.yml
+          targets: app,demo-producer
+          set: |
+            app.cache-from=type=gha,scope=app
+            demo-producer.cache-from=type=gha,scope=demo-producer
+      - name: Run the quickstart
+        env:
+          BUILDX_BUILDER: ${{ steps.buildx.outputs.name }}
+        run: scripts/quickstart-check.sh
