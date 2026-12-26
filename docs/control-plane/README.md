@@ -44,8 +44,6 @@ register, login and the invite preview needs a caller: a session, an API key or 
   `/audit/verify` recomputes the chain and reports `firstBrokenId`. Details never hold passwords, keys or credentials. A
   trigger rejects UPDATE, DELETE and TRUNCATE. Truncating the tail of a chain (removing the newest rows) is not detectable
   without an external anchor.
-- **Clusters.** Credentials and non-PLAINTEXT security protocols are not supported yet (arrive in 4.2 with the keyring):
-  such requests get 400, and `credentialSummary` is always null.
 
 ### Database roles
 
@@ -278,7 +276,6 @@ The lab operations (`docs/api/openapi.yaml`, tag `lab`) run the `lab` library in
   topics.
 - SSE: at most 16 streams per process and 4 per workspace, each ends after 5 minutes (the client reconnects), one sample every 1 to 60 seconds (default 2), keep-alive comment every 15 seconds.
 - Consumer: `max.poll.records=500`, `fetch.max.bytes=4 MiB`.
-- Only `PLAINTEXT` clusters are supported until milestone 4.2.
 - Audit list pages are at most 200 rows; verification reads the chain in batches.
 
 ## Redaction (threat T-9)
