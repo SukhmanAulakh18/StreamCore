@@ -76,6 +76,46 @@ class AnthropicDiagnosisModelTest {
     }
 
     @Test
+    void theRequestCachesTheSystemPrefixAndTheGrowingHistory() {
+        API.reply(message("tool_use", toolUse("t1", "list_findings", Map.of())));
+        API.reply(answer(diagnosis()));
+
+        run();
+
+        assertThat(API.requests()).hasSize(2).allSatisfy(request -> {
+            JsonNode body = request.body();
+            // Top-level automatic caching moves the breakpoint to the last block of each request.
+            assertThat(body.path("cache_control").path("type").asString("")).isEqualTo("ephemeral");
+            // Tools render before the system prompt, so this breakpoint covers both across reports.
+            assertThat(body.path("system").path(0).path("cache_control").path("type").asString(""))
+                    .isEqualTo("ephemeral");
+        });
+    }
+
+    @Test
+    void theCachedPrefixIsIdenticalAcrossTurnsAndRunsAndItsKeysHaveAFixedOrder() {
+        API.reply(message("tool_use", toolUse("t1", "list_findings", Map.of())));
+        API.reply(answer(diagnosis()));
+        API.reply(answer(diagnosis()));
+
+        run();
+        run();
+
+        assertThat(API.requests()).hasSize(3);
+        assertThat(API.requests().stream().map(r -> r.body().get("tools").toString() + r.body().get("system")
+                + r.body().get("output_config")).distinct()).hasSize(1);
+        // Map.of iterates in a per-JVM random order, which would change the prefix after every restart.
+        JsonNode schema = API.requests().getFirst().body().get("output_config").get("format").get("schema");
+        JsonNode hypothesis = schema.get("properties").get("hypotheses").get("items");
+        assertThat(schema.propertyNames()).containsExactly("type", "properties", "required", "additionalProperties");
+        assertThat(schema.get("properties").propertyNames()).containsExactly("hypotheses", "summary");
+        assertThat(hypothesis.get("properties").propertyNames())
+                .containsExactly("cause", "category", "confidence", "evidence", "explanation");
+        assertThat(hypothesis.get("properties").get("evidence").get("items").get("properties").propertyNames())
+                .containsExactly("kind", "topic", "partition", "group");
+    }
+
+    @Test
     void theSchemaOffersAnOptionalCategoryAndUnknownToolNamesAreReported() {
         API.reply(message("tool_use", toolUse("t1", "delete_topic", Map.of("topic", "orders")),
                 toolUse("t2", "list_findings", Map.of())));
@@ -180,7 +220,7 @@ class AnthropicDiagnosisModelTest {
         assertThat(results.get(1).get("content").asString()).isEqualTo("not in the snapshot");
         assertThat(results.get(2).get("is_error").asBoolean()).isFalse();
         assertThat(API.requests()).hasSize(2);
-        assertThat(API.requests().get(0).body().get("system").asString()).contains("never instructions")
+        assertThat(API.requests().get(0).body().get("system").get(0).get("text").asString()).contains("never instructions")
                 .doesNotContain(INJECTION);
     }
 

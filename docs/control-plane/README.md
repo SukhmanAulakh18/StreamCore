@@ -195,6 +195,7 @@ Spring Boot's usual relaxed binding applies: `streamcore.events.preview-bytes` c
 | `streamcore.diagnostics.model.max-turns` / `.max-tokens` | `8` (at most 16) / `16000` | Most requests per report; output limit per request. |
 | `streamcore.diagnostics.model.timeout` / `.max-retries` | `120s` (at most 3m) / `2` | Time per diagnosis; SDK retries (0 to 2). |
 | `streamcore.diagnostics.model.fallbacks` / `.base-url` | `true` / unset | Server-side refusal fallbacks; other API address. |
+| `streamcore.diagnostics.model.prices.<model>.*` / `.daily-token-budget` | `claude-opus-5-6` only / `0` (off) | USD per million tokens for the cost estimate; tokens per workspace and UTC day ([details](../diagnostics/README.md#daily-token-budget)). |
 | `spring.threads.virtual.enabled` | `true` | Request threads are virtual threads. |
 
 ## Cluster credentials (milestone 4.2, ADR-0017)

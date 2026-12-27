@@ -61,6 +61,7 @@ public class DiagnosticsService {
     private final SnapshotCollector collector;
     private final DiagnosisModel model;
     private final StreamcoreMetrics metrics;
+    private final long dailyTokenBudget;
     private final Semaphore permits = new Semaphore(MAX_RUNNING_PER_PROCESS);
     private final ExecutorService executor = Executors.newFixedThreadPool(MAX_RUNNING_PER_PROCESS, r -> {
         Thread t = new Thread(r, "diagnostics");
@@ -83,6 +84,7 @@ public class DiagnosticsService {
         this.clock = clock;
         StreamcoreProperties.Diagnostics config = properties.diagnostics();
         this.thresholds = config.thresholds();
+        this.dailyTokenBudget = config.model().dailyTokenBudget();
         this.collector = new SnapshotCollector(config.window(), config.maxTopics(), config.maxGroups(),
                 properties.kafka().connectionTestTimeoutMs(), clock, Thread::sleep);
     }
@@ -169,7 +171,7 @@ public class DiagnosticsService {
                 finish(ws, id, DiagnosticReport.FAILED, null, List.of(), UNFINISHED_ERROR, null);
             } else {
                 List<Finding> findings = Rules.evaluate(snapshot, thresholds);
-                DiagnosticReport.ModelSection section = runModel(snapshot, findings);
+                DiagnosticReport.ModelSection section = runModel(ws, snapshot, findings);
                 // The model call may have been interrupted by a shutdown: the findings are still written.
                 Thread.interrupted();
                 finish(ws, id, DiagnosticReport.DONE, snapshot, findings, null, section);
@@ -185,18 +187,35 @@ public class DiagnosticsService {
     }
 
     /** A model failure never fails the report: the rule findings are the result. */
-    private DiagnosticReport.ModelSection runModel(DiagnosticSnapshot snapshot, List<Finding> findings) {
+    private DiagnosticReport.ModelSection runModel(UUID ws, DiagnosticSnapshot snapshot, List<Finding> findings) {
         try {
+            if (overBudget(ws)) {
+                metrics.modelCall(ModelResult.Status.SKIPPED_BUDGET);
+                metrics.modelRun(ModelResult.Outcome.SKIPPED_BUDGET, null);
+                return DiagnosticReport.ModelSection.overBudget();
+            }
             ModelResult result = model.diagnose(snapshot, findings);
             metrics.modelCall(result.status());
+            metrics.modelRun(result.outcome(), result.estimatedCostUsd());
             return DiagnosticReport.ModelSection.of(result);
         } catch (RuntimeException e) {
             log.warn("Diagnosis model failed: {}", e.getClass().getName());
             metrics.modelCall(ModelResult.Status.FAILED);
-            String error = "model request failed (unexpected failure)";
-            return new DiagnosticReport.ModelSection(false, error, ModelResult.Status.FAILED, null, null, null, null,
-                    null, null, null, null, null, null, null, error);
+            metrics.modelRun(ModelResult.Outcome.ERROR, null);
+            return DiagnosticReport.ModelSection.failed("model request failed (unexpected failure)");
         }
+    }
+
+    /**
+     * Whether the workspace has used its tokens for this UTC day. A soft limit: the reports being collected right now
+     * are not in the sum.
+     */
+    private boolean overBudget(UUID ws) {
+        if (dailyTokenBudget == 0 || model instanceof NoModel) {
+            return false;
+        }
+        Instant today = now().truncatedTo(ChronoUnit.DAYS);
+        return tx.inWorkspace(ws, () -> repository.modelTokensSince(ws, today)) >= dailyTokenBudget;
     }
 
     private void finish(UUID ws, UUID id, String status, DiagnosticSnapshot snapshot, List<Finding> findings,

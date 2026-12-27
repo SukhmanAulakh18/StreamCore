@@ -9,6 +9,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.config.StreamcoreProper
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.DiagnosisModel;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.DiagnosisModelConfig;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.FakeMessagesApi;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -17,6 +18,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -40,6 +42,9 @@ class DiagnosticsModelApiTest extends IntegrationTestBase {
                     16000, Duration.ofSeconds(20), true, API.url(), 0), name -> FakeMessagesApi.KEY);
         }
     }
+
+    @Autowired
+    MeterRegistry meters;
 
     @BeforeEach
     void reset() {
@@ -113,5 +118,45 @@ class DiagnosticsModelApiTest extends IntegrationTestBase {
         assertThat(model.get("error").asString()).isEqualTo("model request failed (turn limit reached)");
         assertThat(model.get("turns").asInt()).isEqualTo(2);
         assertThat(audit(report.get("id").asString())).containsEntry("model_status", "FAILED");
+    }
+
+    @Test
+    void theReportRecordsUsageLatencyAndEstimatedCost() {
+        double runs = runs("ok");
+        API.reply(message("claude-opus-5-6", Map.of("input_tokens", 1000, "output_tokens", 500,
+                "cache_creation_input_tokens", 2000, "cache_read_input_tokens", 3000), "end_turn", noHypotheses()));
+
+        JsonNode report = report(registerKafka());
+
+        JsonNode model = report.get("model");
+        assertThat(model.path("effort").asString("")).as(model.toString()).isEqualTo("medium");
+        assertThat(model.path("inputTokens").asLong()).isEqualTo(1000);
+        assertThat(model.path("cacheCreationInputTokens").asLong(-1)).isEqualTo(2000);
+        assertThat(model.path("cacheReadInputTokens").asLong(-1)).isEqualTo(3000);
+        assertThat(model.path("latencyMs").asLong(-1)).isNotNegative();
+        // 1000 x 4.00 + 500 x 20.00 + 2000 x 5.00 + 3000 x 0.20, per million.
+        assertThat(model.path("estimatedCostUsd").asDouble(-1)).isEqualTo(0.0246);
+        assertThat(runs("ok")).isEqualTo(runs + 1);
+    }
+
+    @Test
+    void anUnpricedServedModelHasNoCost() {
+        API.reply(message("some-other-model", Map.of("input_tokens", 10, "output_tokens", 5), "end_turn",
+                noHypotheses()));
+
+        JsonNode model = report(registerKafka()).get("model");
+
+        assertThat(model.get("model").asString()).isEqualTo("some-other-model");
+        assertThat(model.has("estimatedCostUsd")).as(model.toString()).isTrue();
+        assertThat(model.get("estimatedCostUsd").isNull()).isTrue();
+    }
+
+    private static Object noHypotheses() {
+        return FakeMessagesApi.text("{\"hypotheses\":[],\"summary\":\"healthy\"}");
+    }
+
+    private double runs(String outcome) {
+        var counter = meters.find("streamcore.diagnostics.model.runs").tag("outcome", outcome).counter();
+        return counter == null ? 0 : counter.count();
     }
 }

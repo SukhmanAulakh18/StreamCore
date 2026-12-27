@@ -1,9 +1,13 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.config;
 
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Thresholds;
+import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /** All {@code streamcore.*} settings. Defaults here are the documented defaults. */
@@ -142,7 +146,8 @@ public record StreamcoreProperties(
 
         /**
          * The optional model (ADR-0023). The API key is not a property: it is read from {@code ANTHROPIC_API_KEY}.
-         * {@code timeout} bounds one diagnosis; an unset {@code baseUrl} means the Claude API.
+         * {@code timeout} bounds one diagnosis; an unset {@code baseUrl} means the Claude API. {@code prices} are used
+         * to estimate a report's cost; {@code dailyTokenBudget} is per workspace and UTC day, 0 meaning no limit.
          */
         public record Model(
                 @DefaultValue("none") Provider provider,
@@ -153,11 +158,31 @@ public record StreamcoreProperties(
                 @DefaultValue("120s") Duration timeout,
                 @DefaultValue("true") boolean fallbacks,
                 String baseUrl,
-                @DefaultValue("2") int maxRetries) {
+                @DefaultValue("2") int maxRetries,
+                Map<String, Price> prices,
+                @DefaultValue("0") long dailyTokenBudget) {
 
             public enum Provider { NONE, ANTHROPIC }
 
+            /** Default prices and no budget. */
+            public Model(Provider provider, String model, String effort, int maxTurns, int maxTokens, Duration timeout,
+                    boolean fallbacks, String baseUrl, int maxRetries) {
+                this(provider, model, effort, maxTurns, maxTokens, timeout, fallbacks, baseUrl, maxRetries, null, 0);
+            }
+
+            @ConstructorBinding
             public Model {
+                // Configured prices add to, or replace, the built-in ones.
+                Map<String, Price> all = new LinkedHashMap<>();
+                all.put("claude-opus-5-6", Price.CLAUDE_OPUS_5_6);
+                if (prices != null) {
+                    all.putAll(prices);
+                }
+                prices = Map.copyOf(all);
+                if (dailyTokenBudget < 0) {
+                    throw new IllegalArgumentException(
+                            "streamcore.diagnostics.model.daily-token-budget must be 0 (off) or more.");
+                }
                 if (model.isBlank()) {
                     throw new IllegalArgumentException("streamcore.diagnostics.model.model must not be blank.");
                 }
@@ -176,6 +201,24 @@ public record StreamcoreProperties(
                 if (!timeout.isPositive() || timeout.compareTo(Duration.ofMinutes(3)) > 0) {
                     throw new IllegalArgumentException(
                             "streamcore.diagnostics.model.timeout must be above 0 and at most 3m.");
+                }
+            }
+        }
+
+        /**
+         * USD per million tokens. An estimate only: the built-in values are as of 2026-12; check
+         * https://www.anthropic.com/pricing before relying on them.
+         */
+        public record Price(BigDecimal input, BigDecimal output, BigDecimal cacheRead, BigDecimal cacheWrite) {
+
+            static final Price CLAUDE_OPUS_5_6 = new Price(new BigDecimal("4.00"), new BigDecimal("20.00"),
+                    new BigDecimal("0.20"), new BigDecimal("5.00"));
+
+            public Price {
+                if (input == null || output == null || cacheRead == null || cacheWrite == null || input.signum() < 0
+                        || output.signum() < 0 || cacheRead.signum() < 0 || cacheWrite.signum() < 0) {
+                    throw new IllegalArgumentException("Each entry of streamcore.diagnostics.model.prices needs input,"
+                            + " output, cache-read and cache-write, none below 0.");
                 }
             }
         }

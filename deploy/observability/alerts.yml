@@ -62,6 +62,29 @@ groups:
         annotations:
           summary: "A diagnosis model call failed; reports still carry the rule findings."
           runbook: docs/runbooks/diagnostics-model.md#diagnostics-model-failures
+      # Runs skipped for the token budget are neither failures nor runs here. increase() extrapolates, hence 4.5 for 5.
+      - alert: DiagnosisModelFailing
+        expr: >-
+          sum(increase(streamcore_diagnostics_model_runs_total{outcome!~"ok|skipped_budget"}[30m]))
+          / sum(increase(streamcore_diagnostics_model_runs_total{outcome!="skipped_budget"}[30m])) > 0.2
+          and sum(increase(streamcore_diagnostics_model_runs_total{outcome!="skipped_budget"}[30m])) > 4.5
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 20% of diagnosis model runs failed in the last 30 minutes."
+          runbook: docs/runbooks/diagnostics-model.md#diagnosis-model-failing
+      # Off by default: the limit below is infinite. To enable it, replace +Inf with a USD amount per 24 hours.
+      - record: streamcore:diagnosis_model_daily_spend_limit_usd
+        expr: vector(+Inf)
+      - alert: DiagnosisModelSpendHigh
+        expr: >-
+          sum(increase(streamcore_diagnostics_model_cost_usd_total[24h]))
+          > on() streamcore:diagnosis_model_daily_spend_limit_usd
+        labels:
+          severity: warning
+        annotations:
+          summary: "The estimated diagnosis model cost of the last 24 hours is over the configured limit."
+          runbook: docs/runbooks/diagnostics-model.md#diagnosis-model-spend-high
       # No success for 26 h, a failure newer than the last success, or no success at all. The last clause needs a
       # running node-exporter, so it cannot fire in the local stack, which has none.
       - alert: BackupStale

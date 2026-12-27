@@ -35,6 +35,8 @@ Rules: `deploy/observability/alerts.yml`. No Alertmanager is configured: alerts 
 | `AuditAnchorStale` | [audit-chain.md](audit-chain.md#audit-anchor-stale) |
 | `ReplayJobFailures` | [replay-failures.md](replay-failures.md#replay-job-failures) |
 | `DiagnosticsModelFailures` | [diagnostics-model.md](diagnostics-model.md#diagnostics-model-failures) |
+| `DiagnosisModelFailing` | [diagnostics-model.md](diagnostics-model.md#diagnosis-model-failing) |
+| `DiagnosisModelSpendHigh` | [diagnostics-model.md](diagnostics-model.md#diagnosis-model-spend-high) |
 | `BackupStale` | [backup-stale.md](backup-stale.md#backup-stale) |
 
 There is no alert for a full disk or an expiring certificate.

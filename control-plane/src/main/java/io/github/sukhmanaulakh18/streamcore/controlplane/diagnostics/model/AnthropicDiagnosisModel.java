@@ -15,6 +15,7 @@ import com.anthropic.errors.PermissionDeniedException;
 import com.anthropic.errors.RateLimitException;
 import com.anthropic.errors.UnauthorizedException;
 import com.anthropic.models.beta.AnthropicBeta;
+import com.anthropic.models.beta.messages.BetaCacheControlEphemeral;
 import com.anthropic.models.beta.messages.BetaContentBlock;
 import com.anthropic.models.beta.messages.BetaContentBlockParam;
 import com.anthropic.models.beta.messages.BetaJsonOutputFormat;
@@ -23,18 +24,26 @@ import com.anthropic.models.beta.messages.BetaMessageParam;
 import com.anthropic.models.beta.messages.BetaOutputConfig;
 import com.anthropic.models.beta.messages.BetaStopReason;
 import com.anthropic.models.beta.messages.BetaThinkingConfigAdaptive;
+import com.anthropic.models.beta.messages.BetaTextBlockParam;
 import com.anthropic.models.beta.messages.BetaTool;
 import com.anthropic.models.beta.messages.BetaToolChoiceAuto;
 import com.anthropic.models.beta.messages.BetaToolResultBlockParam;
 import com.anthropic.models.beta.messages.BetaToolUseBlock;
+import com.anthropic.models.beta.messages.BetaUsage;
 import com.anthropic.models.beta.messages.BetaUserMessageParam;
 import com.anthropic.models.beta.messages.MessageCreateParams;
 import io.github.sukhmanaulakh18.streamcore.controlplane.config.StreamcoreProperties;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticSnapshot;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Finding;
+import io.micrometer.observation.Observation;
+import java.io.InterruptedIOException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
@@ -46,6 +55,10 @@ import tools.jackson.databind.json.JsonMapper;
  * The Claude Messages API behind {@link DiagnosisModel}: a manual tool loop over one stored snapshot, ending in a
  * structured JSON answer that {@link DiagnosisValidator} checks. The history is append-only. The SDK does the HTTP
  * retries; the only request sent again here is one that ended in {@code schema_enforcement_failed}.
+ *
+ * <p>Prompt caching has two breakpoints: one on the system prompt, which also covers the tool definitions before it and
+ * is the same for every report, and the automatic one on the last block of each request, so a turn can reuse the
+ * history of the turn before. Nothing before the first breakpoint may vary between requests.
  */
 final class AnthropicDiagnosisModel implements DiagnosisModel, AutoCloseable {
 
@@ -57,6 +70,7 @@ final class AnthropicDiagnosisModel implements DiagnosisModel, AutoCloseable {
     private final AnthropicClient client;
 
     private final Consumer<String> onUnknownTool;
+    private final ModelTelemetry telemetry;
 
     AnthropicDiagnosisModel(StreamcoreProperties.Diagnostics.Model config, String apiKey) {
         this(config, apiKey, name -> { });
@@ -65,7 +79,13 @@ final class AnthropicDiagnosisModel implements DiagnosisModel, AutoCloseable {
     /** {@code onUnknownTool} is told the name of every tool the model asks for that is not allowlisted. */
     AnthropicDiagnosisModel(
             StreamcoreProperties.Diagnostics.Model config, String apiKey, Consumer<String> onUnknownTool) {
+        this(config, apiKey, onUnknownTool, ModelTelemetry.none());
+    }
+
+    AnthropicDiagnosisModel(StreamcoreProperties.Diagnostics.Model config, String apiKey,
+            Consumer<String> onUnknownTool, ModelTelemetry telemetry) {
         this.config = config;
+        this.telemetry = telemetry;
         this.onUnknownTool = onUnknownTool;
         AnthropicOkHttpClient.Builder builder = AnthropicOkHttpClient.builder()
                 .apiKey(apiKey)
@@ -89,17 +109,60 @@ final class AnthropicDiagnosisModel implements DiagnosisModel, AutoCloseable {
         private int toolCalls;
         private long inputTokens;
         private long outputTokens;
+        private long cacheCreationTokens;
+        private long cacheReadTokens;
+        private final long started = System.nanoTime();
+        /** USD so far; null once a response came from a model without a price. */
+        private BigDecimal cost = BigDecimal.ZERO;
+        private boolean answered;
         private String servedModel;
         private String stopReason;
 
-        ModelResult result(ModelResult.Status status, Diagnosis diagnosis, String error) {
+        /** Adds one response's usage to the totals and to the telemetry. */
+        void add(BetaMessage message, Observation observation) {
+            BetaUsage usage = message.usage();
+            long input = usage.inputTokens();
+            long output = usage.outputTokens();
+            long creation = usage.cacheCreationInputTokens().orElse(0L);
+            long read = usage.cacheReadInputTokens().orElse(0L);
+            inputTokens += input;
+            outputTokens += output;
+            cacheCreationTokens += creation;
+            cacheReadTokens += read;
+            answered = true;
+            StreamcoreProperties.Diagnostics.Price price = config.prices().get(servedModel);
+            if (price == null) {
+                cost = null;
+            } else if (cost != null) {
+                cost = cost.add(price.input().multiply(BigDecimal.valueOf(input))
+                        .add(price.output().multiply(BigDecimal.valueOf(output)))
+                        .add(price.cacheWrite().multiply(BigDecimal.valueOf(creation)))
+                        .add(price.cacheRead().multiply(BigDecimal.valueOf(read)))
+                        .movePointLeft(6));
+            }
+            // A metric tag must come from a fixed set, so an unexpected model id is "other" there.
+            boolean known = price != null || config.model().equals(servedModel);
+            telemetry.response(observation, config, known ? servedModel : "other",
+                    message.stopReason().map(s -> s.known()).map(k -> k.name().toLowerCase(Locale.ROOT))
+                            .orElse("none"),
+                    input, output, creation, read);
+        }
+
+        ModelResult result(ModelResult.Status status, ModelResult.Outcome outcome, Diagnosis diagnosis, String error) {
             String served = servedModel == null ? config.model() : servedModel;
             return new ModelResult(status, PROVIDER, served, served.equals(config.model()) ? null : config.model(),
-                    turns, toolCalls, inputTokens, outputTokens, stopReason, diagnosis, error);
+                    config.effort(), turns, toolCalls, inputTokens, outputTokens, cacheCreationTokens, cacheReadTokens,
+                    stopReason, Duration.ofNanos(System.nanoTime() - started).toMillis(),
+                    answered && cost != null ? cost.setScale(6, RoundingMode.HALF_UP) : null, outcome, diagnosis,
+                    error);
         }
 
         ModelResult failed(String reason) {
-            return result(ModelResult.Status.FAILED, null, "model request failed (" + reason + ")");
+            return failed(reason, ModelResult.Outcome.ERROR);
+        }
+
+        ModelResult failed(String reason, ModelResult.Outcome outcome) {
+            return result(ModelResult.Status.FAILED, outcome, null, "model request failed (" + reason + ")");
         }
     }
 
@@ -111,8 +174,17 @@ final class AnthropicDiagnosisModel implements DiagnosisModel, AutoCloseable {
         } catch (RuntimeException e) {
             // Exception messages can carry request details (T-3): keep a fixed text and log the type only.
             log.warn("Diagnosis model failed: {}", e.getClass().getName());
-            return run.failed(reason(e));
+            return run.failed(reason(e), timedOut(e) ? ModelResult.Outcome.TIMEOUT : ModelResult.Outcome.ERROR);
         }
+    }
+
+    private static boolean timedOut(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof InterruptedIOException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String reason(RuntimeException e) {
@@ -141,14 +213,10 @@ final class AnthropicDiagnosisModel implements DiagnosisModel, AutoCloseable {
         while (run.turns < config.maxTurns()) {
             Duration remaining = Duration.ofNanos(deadline - System.nanoTime());
             if (!remaining.isPositive() || Thread.currentThread().isInterrupted()) {
-                return run.failed("timed out");
+                return run.failed("timed out", ModelResult.Outcome.TIMEOUT);
             }
             run.turns++;
-            BetaMessage message = client.beta().messages()
-                    .create(request(history), RequestOptions.builder().timeout(remaining).build());
-            run.servedModel = message.model().asString();
-            run.inputTokens += message.usage().inputTokens();
-            run.outputTokens += message.usage().outputTokens();
+            BetaMessage message = send(run, history, remaining);
             BetaStopReason stop = message.stopReason().orElse(null);
             run.stopReason = stop == null ? null : stop.asString();
             for (BetaContentBlock block : message.content()) {
@@ -158,7 +226,7 @@ final class AnthropicDiagnosisModel implements DiagnosisModel, AutoCloseable {
             if (BetaStopReason.SCHEMA_ENFORCEMENT_FAILED.equals(stop)) {
                 // Discard the response and run none of its tool calls; send the same request once more.
                 if (resent) {
-                    return run.failed("answer did not match the schema");
+                    return run.failed("answer did not match the schema", ModelResult.Outcome.SCHEMA_FAILED);
                 }
                 resent = true;
             } else if (BetaStopReason.TOOL_USE.equals(stop)) {
@@ -173,24 +241,49 @@ final class AnthropicDiagnosisModel implements DiagnosisModel, AutoCloseable {
                 run.toolCalls += results.size();
                 history.add(user(results));
             } else if (BetaStopReason.REFUSAL.equals(stop)) {
-                return run.result(ModelResult.Status.REFUSED, null, "the model declined to answer");
+                return run.result(ModelResult.Status.REFUSED, ModelResult.Outcome.REFUSAL, null,
+                        "the model declined to answer");
             } else if (BetaStopReason.MAX_TOKENS.equals(stop)) {
-                return run.failed("answer cut off at max-tokens");
+                return run.failed("answer cut off at max-tokens", ModelResult.Outcome.MAX_TOKENS);
             } else if (BetaStopReason.END_TURN.equals(stop)) {
                 String text = null;
                 for (BetaContentBlock block : message.content()) {
                     text = block.text().map(t -> t.text()).orElse(text);
                 }
                 if (text == null) {
-                    return run.failed("invalid response");
+                    return run.failed("invalid response", ModelResult.Outcome.SCHEMA_FAILED);
                 }
-                return run.result(ModelResult.Status.OK,
-                        DiagnosisValidator.validate(JSON.readTree(text), snapshot), null);
+                Diagnosis diagnosis;
+                try {
+                    diagnosis = DiagnosisValidator.validate(JSON.readTree(text), snapshot);
+                } catch (JacksonException | IllegalArgumentException e) {
+                    log.warn("Diagnosis model answer rejected: {}", e.getClass().getName());
+                    return run.failed("invalid response", ModelResult.Outcome.SCHEMA_FAILED);
+                }
+                return run.result(ModelResult.Status.OK, ModelResult.Outcome.OK, diagnosis, null);
             } else {
                 return run.failed("unexpected stop reason");
             }
         }
         return run.failed("turn limit reached");
+    }
+
+    /** One request, with its span. */
+    private BetaMessage send(Run run, List<BetaMessageParam> history, Duration remaining) {
+        Observation observation = telemetry.start(config);
+        try {
+            BetaMessage message = client.beta().messages()
+                    .create(request(history), RequestOptions.builder().timeout(remaining).build());
+            run.servedModel = message.model().asString();
+            run.add(message, observation);
+            return message;
+        } catch (RuntimeException e) {
+            // The exported span keeps the type only: TelemetryPrivacy drops events and status descriptions.
+            observation.highCardinalityKeyValue("error.type", e.getClass().getSimpleName()).error(e);
+            throw e;
+        } finally {
+            observation.stop();
+        }
     }
 
     private static BetaMessageParam user(List<BetaContentBlockParam> content) {
@@ -220,7 +313,11 @@ final class AnthropicDiagnosisModel implements DiagnosisModel, AutoCloseable {
         MessageCreateParams.Builder request = MessageCreateParams.builder()
                 .model(config.model())
                 .maxTokens(config.maxTokens())
-                .system(ModelPrompt.SYSTEM)
+                .systemOfBetaTextBlockParams(List.of(BetaTextBlockParam.builder()
+                        .text(ModelPrompt.SYSTEM)
+                        .cacheControl(BetaCacheControlEphemeral.builder().build())
+                        .build()))
+                .cacheControl(BetaCacheControlEphemeral.builder().build())
                 .thinking(BetaThinkingConfigAdaptive.builder().build())
                 .outputConfig(BetaOutputConfig.builder()
                         .effort(BetaOutputConfig.Effort.of(config.effort()))
@@ -253,28 +350,43 @@ final class AnthropicDiagnosisModel implements DiagnosisModel, AutoCloseable {
                 .build();
     }
 
+    /** The keys keep this order on every start: the schema is part of the cached prefix. */
     private static BetaJsonOutputFormat.Schema answerSchema() {
         Map<String, Object> string = Map.of("type", "string");
-        Map<String, Object> evidence = object(Map.of(
-                "kind", Map.of("type", "string", "enum", List.of("topic", "partition", "group", "group-partition")),
+        Map<String, Object> evidence = object(ordered(
+                "kind", enumeration(List.of("topic", "partition", "group", "group-partition")),
                 "topic", string,
                 "partition", Map.of("type", "integer"),
                 "group", string), List.of("kind"));
-        Map<String, Object> hypothesis = object(Map.of(
+        Map<String, Object> hypothesis = object(ordered(
                 "cause", string,
-                "category", Map.of("type", "string", "enum", CauseCategory.ALL),
-                "confidence", Map.of("type", "string", "enum", List.of("low", "medium", "high")),
-                "evidence", Map.of("type", "array", "items", evidence),
+                "category", enumeration(CauseCategory.ALL),
+                "confidence", enumeration(List.of("low", "medium", "high")),
+                "evidence", ordered("type", "array", "items", evidence),
                 "explanation", string), List.of("cause", "confidence", "evidence", "explanation"));
-        Map<String, Object> answer = object(Map.of(
-                "hypotheses", Map.of("type", "array", "items", hypothesis),
+        Map<String, Object> answer = object(ordered(
+                "hypotheses", ordered("type", "array", "items", hypothesis),
                 "summary", string), List.of("hypotheses", "summary"));
         BetaJsonOutputFormat.Schema.Builder schema = BetaJsonOutputFormat.Schema.builder();
         answer.forEach((key, value) -> schema.putAdditionalProperty(key, JsonValue.from(value)));
         return schema.build();
     }
 
+    private static Map<String, Object> enumeration(List<String> values) {
+        return ordered("type", "string", "enum", values);
+    }
+
     private static Map<String, Object> object(Map<String, Object> properties, List<String> required) {
-        return Map.of("type", "object", "properties", properties, "required", required, "additionalProperties", false);
+        return ordered("type", "object", "properties", properties, "required", required,
+                "additionalProperties", false);
+    }
+
+    /** A map of the given key and value pairs that keeps their order, unlike {@code Map.of}. */
+    private static Map<String, Object> ordered(Object... pairs) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            map.put((String) pairs[i], pairs[i + 1]);
+        }
+        return map;
     }
 }

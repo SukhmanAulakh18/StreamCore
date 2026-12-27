@@ -32,6 +32,26 @@ function Hypothesis({ h, base }: { h: DiagnosticHypothesis; base: string }) {
   );
 }
 
+/** What the run used, also when it gave no answer: it was billed either way. */
+function Usage({ model }: { model: DiagnosticModelSection }) {
+  const parts = [
+    model.effort ? `${model.model} (effort ${model.effort})` : model.model,
+    `${fmtInt(model.turns ?? 0)} turns`,
+    `${fmtInt(model.toolCalls ?? 0)} tool calls`,
+    `${fmtInt(model.inputTokens ?? 0)} input tokens`,
+    `${fmtInt(model.outputTokens ?? 0)} output tokens`,
+    model.cacheReadInputTokens === null ? null : `${fmtInt(model.cacheReadInputTokens)} read from cache`,
+    model.cacheCreationInputTokens === null ? null : `${fmtInt(model.cacheCreationInputTokens)} written to cache`,
+    model.latencyMs === null ? null : `${(model.latencyMs / 1000).toFixed(1)} s`,
+    model.estimatedCostUsd === null ? "cost unknown" : `~$${model.estimatedCostUsd.toFixed(4)}`,
+  ];
+  return (
+    <p aria-label="Model usage" className="num text-xs text-muted">
+      {parts.filter((p) => p !== null).join(" · ")}
+    </p>
+  );
+}
+
 /** The optional model's answer, shown after and apart from the rule findings. Its text is only ever plain text. */
 export function ModelPanel({ model, base }: { model: DiagnosticModelSection; base: string }) {
   return (
@@ -60,12 +80,9 @@ export function ModelPanel({ model, base }: { model: DiagnosticModelSection; bas
               ))}
             </ol>
           )}
-          <p className="num text-xs text-muted">
-            {fmtInt(model.turns ?? 0)} turns · {fmtInt(model.toolCalls ?? 0)} tool calls ·{" "}
-            {fmtInt(model.inputTokens ?? 0)} input tokens · {fmtInt(model.outputTokens ?? 0)} output tokens
-          </p>
         </>
       )}
+      {model.turns ? <Usage model={model} /> : null}
     </section>
   );
 }

@@ -89,6 +89,8 @@ key is not a property, and is never logged, stored or put in a report. Settings 
 | `max-turns` | `8` | Most requests per report, 1 to 16. |
 | `max-tokens` | `16000` | Output limit of each request. |
 | `timeout` | `120s` | Time for one diagnosis, at most 3 minutes. Each request gets what is left; SDK retries of a request can extend it. |
+| `prices` | see below | USD per million tokens, used for the cost estimate. |
+| `daily-token-budget` | `0` | Tokens per workspace and UTC day; 0 is no limit. |
 | `max-retries` | `2` | Retries by the SDK, 0 to 2. |
 | `fallbacks` | `true` | Server-side refusal fallbacks: the API may answer with another model, which the report then names. Turn off if the API rejects the request for your model. |
 | `base-url` | unset | Another API address, used by tests. The key is sent there. |
@@ -97,8 +99,48 @@ key is not a property, and is never logged, stored or put in a report. Settings 
 zero data retention, unless Anthropic has authorised your organisation otherwise, set
 `streamcore.diagnostics.model.model=claude-opus-5-5`.
 
-**Cost.** Each report with the model enabled is one or more API requests billed to the owner of the key. The report shows
-the number of requests (`turns`) and the input and output tokens.
+**Cost.** Each report with the model enabled is one or more API requests billed to the owner of the key.
+
+### Usage recorded with a report
+
+The `model` part of a report holds the requested and serving model, `effort`, `turns`, `toolCalls`, `stopReason`,
+`latencyMs` (the whole run), `estimatedCostUsd` and four token counts: `inputTokens` (input that was not cached),
+`cacheCreationInputTokens`, `cacheReadInputTokens` and `outputTokens`. The console shows them under the answer, also for
+a run that failed. Reports made before these fields existed hold null.
+
+`estimatedCostUsd` is an **estimate**: each response's tokens times the configured price of the model that served it, in
+USD per million tokens. It is null when no response arrived or a serving model has no price. It does not know about
+discounts, taxes, requests whose response never arrived, or the attempt a server-side fallback declined. The built-in
+prices for `claude-opus-5-6` are as of 2026-12; check <https://www.anthropic.com/pricing> before relying on them:
+
+```yaml
+streamcore:
+  diagnostics:
+    model:
+      prices:
+        claude-opus-5-6: { input: 4.00, output: 20.00, cache-read: 0.20, cache-write: 5.00 }
+```
+
+Configured entries add to the built-in one or replace it; give all four prices.
+
+### Prompt caching
+
+Every request asks for two cache breakpoints (`cache_control` of type `ephemeral`): one on the system prompt, which also
+covers the tool definitions rendered before it and is the same for every report, and the automatic one on the last block
+of the request, so the next turn can reuse the history. Models only cache a prefix above a minimum length, a few thousand
+tokens for Opus-tier models, and a shorter one silently is not cached. The instructions and tools here are likely shorter
+than that, so reuse across reports may not happen at all. Caching is configured; whether it takes effect has not been
+verified, and will be only by a run against the real API (ADR-0027, M11.1), seen in `cacheReadInputTokens`.
+
+### Daily token budget
+
+`daily-token-budget` (default `0`, off) limits the tokens of one workspace per UTC day: all four counts of the reports
+started since midnight. Once they reach the budget, the model is not called: the report is written by the rules alone
+with `model.status` `SKIPPED_BUDGET` and a reason saying so. It is a **soft limit**: a report that is already being
+collected is not in the sum, so each one running when the limit is reached, on any replica, can overshoot it by its own
+use (a workspace has at most two). Deleting a cluster deletes its reports, and their tokens leave the sum.
+
+Metrics, traces and alerts for the model are described in [observability](../deploy/observability.md).
 
 ### What the model sees
 

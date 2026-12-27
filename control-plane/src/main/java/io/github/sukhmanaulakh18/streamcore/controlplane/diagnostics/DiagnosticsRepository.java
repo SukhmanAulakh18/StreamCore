@@ -50,6 +50,16 @@ public class DiagnosticsRepository {
                 .param("ws", ws).query(Long.class).single();
     }
 
+    /** Model tokens of the workspace's reports started at or after {@code since}, cached ones included. */
+    long modelTokensSince(UUID ws, Instant since) {
+        return jdbc.sql("select coalesce(sum(coalesce((model ->> 'inputTokens')::bigint, 0)"
+                        + " + coalesce((model ->> 'outputTokens')::bigint, 0)"
+                        + " + coalesce((model ->> 'cacheCreationInputTokens')::bigint, 0)"
+                        + " + coalesce((model ->> 'cacheReadInputTokens')::bigint, 0)), 0)"
+                        + " from diagnostic_reports where workspace_id = :ws and started_at >= :since")
+                .param("ws", ws).param("since", Timestamp.from(since)).query(Long.class).single();
+    }
+
     void insert(UUID ws, UUID id, UUID clusterId, String startedBy, Instant startedAt,
             DiagnosticReport.ModelSection model) {
         jdbc.sql("insert into diagnostic_reports (id, workspace_id, cluster_id, status, started_at, started_by,"

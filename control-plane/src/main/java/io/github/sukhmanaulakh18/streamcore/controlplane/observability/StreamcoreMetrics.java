@@ -6,6 +6,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.replay.ReplayDtos;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.stereotype.Component;
@@ -24,6 +25,8 @@ public class StreamcoreMetrics {
     public static final String LAB_RUNS = "streamcore.lab.runs";
     public static final String DIAGNOSTICS_REPORTS = "streamcore.diagnostics.reports";
     public static final String MODEL_CALLS = "streamcore.diagnostics.model.calls";
+    public static final String MODEL_RUNS = "streamcore.diagnostics.model.runs";
+    public static final String MODEL_COST = "streamcore.diagnostics.model.cost.usd";
     public static final String KAFKA_ADMIN = "streamcore.kafka.admin";
     public static final String AUDIT_VERIFY = "streamcore.audit.verify";
 
@@ -49,6 +52,10 @@ public class StreamcoreMetrics {
         for (ModelResult.Status s : ModelResult.Status.values()) {
             counter(MODEL_CALLS, "status", s.name());
         }
+        for (ModelResult.Outcome o : ModelResult.Outcome.values()) {
+            counter(MODEL_RUNS, "outcome", tag(o));
+        }
+        registry.counter(MODEL_COST);
         counter(AUDIT_VERIFY, "result", "ok");
         counter(AUDIT_VERIFY, "result", "broken");
     }
@@ -69,6 +76,20 @@ public class StreamcoreMetrics {
 
     public void modelCall(ModelResult.Status status) {
         counter(MODEL_CALLS, "status", status.name()).increment();
+    }
+
+    /** A model run ended or was skipped for its budget. Both arguments may be null: no model, or no known price. */
+    public void modelRun(ModelResult.Outcome outcome, BigDecimal estimatedCostUsd) {
+        if (outcome != null) {
+            counter(MODEL_RUNS, "outcome", tag(outcome)).increment();
+        }
+        if (estimatedCostUsd != null) {
+            registry.counter(MODEL_COST).increment(estimatedCostUsd.doubleValue());
+        }
+    }
+
+    private static String tag(ModelResult.Outcome outcome) {
+        return outcome.name().toLowerCase(Locale.ROOT);
     }
 
     public void auditVerified(boolean ok) {

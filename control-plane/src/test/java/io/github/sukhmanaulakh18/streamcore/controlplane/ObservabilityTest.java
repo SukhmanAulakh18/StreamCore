@@ -6,6 +6,17 @@ import com.sun.net.httpserver.HttpServer;
 import io.github.sukhmanaulakh18.streamcore.controlplane.lab.LabService;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.Filter;
+import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.ModelResult;
+import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.ModelTelemetry;
+import io.github.sukhmanaulakh18.streamcore.controlplane.observability.StreamcoreMetrics;
+import io.micrometer.core.instrument.DistributionSummary;
+import io.micrometer.core.instrument.Timer;
+import java.util.regex.Pattern;
+import java.util.regex.Matcher;
+import java.util.ArrayList;
+import java.nio.file.Path;
+import java.nio.file.Files;
+import java.math.BigDecimal;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -214,6 +225,38 @@ class ObservabilityTest extends ReplayTestBase {
                 localOwner().email, workspaceId(tenant.slug()).toString(), local.toString(), sandbox,
                 USER_PASSWORD, TEST_KEYRING, TEST_KEYRING.substring(TEST_KEYRING.indexOf(':') + 1), APP_PASSWORD,
                 tenant.owner().cookie("SC_SESSION"));
+    }
+
+    @Autowired
+    MeterRegistry modelMeters;
+
+    @Autowired
+    StreamcoreMetrics modelMetrics;
+
+    @Test
+    void theDashboardAndAlertsUseOnlyModelMetricsThatAreExported() throws IOException {
+        modelMetrics.modelCall(ModelResult.Status.OK);
+        modelMetrics.modelRun(ModelResult.Outcome.OK, BigDecimal.ONE);
+        modelMeters.counter(ModelTelemetry.CACHE_TOKENS, "type", "read").increment();
+        DistributionSummary.builder(ModelTelemetry.TOKEN_USAGE).tag("gen_ai.token.type", "input")
+                .register(modelMeters).record(1);
+        Timer.builder(ModelTelemetry.DURATION).publishPercentileHistogram().register(modelMeters)
+                .record(Duration.ofSeconds(1));
+        String scrape = management("/actuator/prometheus").body();
+
+        Path root = Path.of(System.getProperty("project.root"), "deploy/observability");
+        List<String> used = new ArrayList<>();
+        for (String file : List.of("alerts.yml", "grafana/dashboards/streamcore-overview.json")) {
+            Matcher m = Pattern.compile("(?:gen_ai_client_|streamcore_diagnostics_model_)[a-z_]+")
+                    .matcher(Files.readString(root.resolve(file)));
+            while (m.find()) {
+                used.add(m.group());
+            }
+        }
+        assertThat(used).contains("streamcore_diagnostics_model_runs_total",
+                "streamcore_diagnostics_model_cost_usd_total", "gen_ai_client_token_usage_sum",
+                "gen_ai_client_operation_duration_seconds_bucket");
+        assertThat(used).allSatisfy(name -> assertThat(scrape).contains("\n" + name));
     }
 
     @Test

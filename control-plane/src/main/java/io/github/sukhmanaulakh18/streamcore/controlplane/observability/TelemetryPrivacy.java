@@ -27,8 +27,12 @@ import org.springframework.context.annotation.Configuration;
 @Configuration(proxyBeanMethods = false)
 class TelemetryPrivacy {
 
-    static final Set<String> SPAN_ATTRIBUTES =
-            Set.of("method", "status", "outcome", "uri", "exception", "error", "code.function", "code.namespace");
+    static final Set<String> SPAN_ATTRIBUTES = Set.of("method", "status", "outcome", "uri", "exception", "error",
+            "code.function", "code.namespace", "error.type",
+            // A diagnosis model request: model ids, a stop reason and token counts.
+            "gen_ai.operation.name", "gen_ai.provider.name", "gen_ai.request.model", "gen_ai.response.model",
+            "gen_ai.response.finish_reasons", "gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens",
+            "gen_ai.usage.cache_creation.input_tokens", "gen_ai.usage.cache_read.input_tokens");
     private static final Set<String> METHODS =
             Set.of("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE");
 

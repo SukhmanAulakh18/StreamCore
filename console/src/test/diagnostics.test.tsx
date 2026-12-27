@@ -25,13 +25,15 @@ const finding = (ruleId: string, severity: DiagnosticFinding["severity"], over: 
 
 const modelSection = (over: Partial<DiagnosticModelSection> = {}): DiagnosticModelSection => ({
   used: false, reason: "no model configured", status: "SKIPPED", provider: null, model: null, requestedModel: null,
-  turns: null, toolCalls: null, inputTokens: null, outputTokens: null, stopReason: null, hypotheses: [], summary: null,
+  effort: null, turns: null, toolCalls: null, inputTokens: null, outputTokens: null, cacheCreationInputTokens: null,
+  cacheReadInputTokens: null, stopReason: null, latencyMs: null, estimatedCostUsd: null, hypotheses: [], summary: null,
   droppedEvidence: null, error: null, ...over,
 });
 
 const answered = (over: Partial<DiagnosticModelSection> = {}) =>
   modelSection({
-    used: true, reason: null, status: "OK", provider: "anthropic", model: "claude-opus-5-6", turns: 2, toolCalls: 3,
+    used: true, reason: null, status: "OK", provider: "anthropic", model: "claude-opus-5-6", effort: "medium", turns: 2, toolCalls: 3,
+    cacheCreationInputTokens: 2000, cacheReadInputTokens: 3000, latencyMs: 4210, estimatedCostUsd: 0.0246,
     inputTokens: 1200, outputTokens: 80, stopReason: "end_turn", summary: "Billing stopped.", droppedEvidence: 1,
     hypotheses: [
       {
@@ -99,6 +101,23 @@ describe("diagnostic report", () => {
     expect(within(panel).getByText(/2 turns · 3 tool calls · 1,200 input tokens · 80 output tokens/)).toBeInTheDocument();
     const headings = screen.getAllByRole("heading").map((h) => h.textContent);
     expect(headings.indexOf("Model")).toBeGreaterThan(headings.indexOf("Title of lag"));
+  });
+
+  it("shows what the answer used: model, tokens, cache, latency and estimated cost", async () => {
+    showReport(report([], { model: answered() }));
+    const usage = await screen.findByLabelText("Model usage");
+    expect(usage).toHaveTextContent("claude-opus-5-6");
+    expect(usage).toHaveTextContent("1,200 input tokens");
+    expect(usage).toHaveTextContent("3,000 read from cache");
+    expect(usage).toHaveTextContent("2,000 written to cache");
+    expect(usage).toHaveTextContent("80 output tokens");
+    expect(usage).toHaveTextContent("4.2 s");
+    expect(usage).toHaveTextContent("~$0.0246");
+  });
+
+  it("says the cost is unknown for a model without a price, and shows the usage of a failed run", async () => {
+    showReport(report([], { model: answered({ used: false, status: "FAILED", reason: "model request failed (turn limit reached)", estimatedCostUsd: null }) }));
+    expect(await screen.findByLabelText("Model usage")).toHaveTextContent("cost unknown");
   });
 
   it("shows model text as plain text, never as markup or markdown", async () => {

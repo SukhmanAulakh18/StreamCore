@@ -570,7 +570,7 @@ export interface DiagnosticFinding {
   nextChecks: string[];
 }
 
-export type DiagnosticModelStatus = "OK" | "REFUSED" | "FAILED" | "SKIPPED";
+export type DiagnosticModelStatus = "OK" | "REFUSED" | "FAILED" | "SKIPPED" | "SKIPPED_BUDGET";
 
 export interface DiagnosticEvidenceRef {
   kind: DiagnosticEvidence["kind"];
@@ -600,11 +600,18 @@ export interface DiagnosticModelSection {
   model: string | null;
   /** Set only when another model than the requested one served the response. */
   requestedModel: string | null;
+  effort: string | null;
   turns: number | null;
   toolCalls: number | null;
+  /** Uncached input; cached input is counted in the two cache fields. */
   inputTokens: number | null;
   outputTokens: number | null;
+  cacheCreationInputTokens: number | null;
+  cacheReadInputTokens: number | null;
   stopReason: string | null;
+  latencyMs: number | null;
+  /** An estimate from configured prices; null when the serving model has none. */
+  estimatedCostUsd: number | null;
   hypotheses: DiagnosticHypothesis[];
   summary: string | null;
   droppedEvidence: number | null;

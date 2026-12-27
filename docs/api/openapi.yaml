@@ -1598,15 +1598,24 @@ components:
       properties:
         used: { type: boolean, description: True only when a validated model answer is included. }
         reason: { type: [string, "null"], description: Why no model answer is included; null when used. }
-        status: { type: string, enum: [OK, REFUSED, FAILED, SKIPPED] }
+        status: { type: string, enum: [OK, REFUSED, FAILED, SKIPPED, SKIPPED_BUDGET], description: SKIPPED_BUDGET when the workspace has used its daily token budget. }
         provider: { type: [string, "null"] }
         model: { type: [string, "null"], description: The model id that served the last response. }
         requestedModel: { type: [string, "null"], description: Set only when it differs from model. }
+        effort: { type: [string, "null"] }
         turns: { type: [integer, "null"] }
         toolCalls: { type: [integer, "null"] }
-        inputTokens: { type: [integer, "null"] }
+        inputTokens: { type: [integer, "null"], description: Input tokens that were not cached. }
         outputTokens: { type: [integer, "null"] }
+        cacheCreationInputTokens: { type: [integer, "null"], description: Input tokens written to the prompt cache. }
+        cacheReadInputTokens: { type: [integer, "null"], description: Input tokens read from the prompt cache. }
         stopReason: { type: [string, "null"] }
+        latencyMs: { type: [integer, "null"], description: Time of the whole model run. }
+        estimatedCostUsd:
+          type: [number, "null"]
+          description: >-
+            An estimate from the configured prices, not a bill. Null when no response arrived or a serving model has no
+            price.
         hypotheses: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/DiagnosticHypothesis" } }
         summary: { type: [string, "null"], maxLength: 600 }
         droppedEvidence: { type: [integer, "null"] }

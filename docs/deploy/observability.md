@@ -26,7 +26,12 @@ Besides the standard Spring Boot metrics (`http_server_requests_seconds`, `jvm_*
 | `streamcore_replay_jobs_total` | counter | `state`: planned, approved, running, succeeded, failed, cancelled, rejected, expired. Counts transitions; a resumed job does not count `running` again. |
 | `streamcore_lab_runs_total` | counter | `result`: passed, failed, error. Cancelled runs are not counted. |
 | `streamcore_diagnostics_reports_total` | counter | `status`: DONE, FAILED |
-| `streamcore_diagnostics_model_calls_total` | counter | `status`: OK, REFUSED, FAILED, SKIPPED. SKIPPED includes every report made with no model configured. |
+| `streamcore_diagnostics_model_calls_total` | counter | `status`: OK, REFUSED, FAILED, SKIPPED, SKIPPED_BUDGET. SKIPPED includes every report made with no model configured. |
+| `streamcore_diagnostics_model_runs_total` | counter | `outcome`: ok, refusal, schema_failed, max_tokens, timeout, error, skipped_budget. Runs with a model configured. |
+| `streamcore_diagnostics_model_cost_usd_total` | counter | none. Estimated cost in USD; runs on a model without a configured price add nothing. |
+| `gen_ai_client_operation_duration_seconds` | histogram | one observation per model request: `gen_ai_operation_name` (chat), `gen_ai_provider_name` (anthropic), `gen_ai_request_model`, `gen_ai_response_model`, `gen_ai_response_finish_reasons`, `error` (exception class or none). |
+| `gen_ai_client_token_usage` | summary (`_count`, `_sum`) | `gen_ai_token_type`: input, output, and the model tags above. `input` includes cached tokens. |
+| `streamcore_diagnostics_model_cache_tokens_total` | counter | `type`: creation, read. The cached part of the input tokens. |
 | `streamcore_kafka_admin_seconds` | histogram | `operation`: open, describe_cluster, list_topics, describe_topics, topic_configs, list_groups, describe_groups, committed_offsets, end_offsets, scan (record reads). `outcome`: success, timeout, authentication, authorization, not_found, error. The replay producer is not timed. |
 | `streamcore_audit_verify_total` | counter | `result`: ok, broken |
 
@@ -34,11 +39,13 @@ Counters are per process and start at zero after a restart.
 
 ### Label policy
 
-Tag values come from fixed sets only: never a topic name, group id, cluster name, email, workspace id or other text from a user or a cluster. HTTP metrics carry the route template (`/api/v1/workspaces/{ws}/...`), and an unknown request method is recorded as `OTHER`. New metrics must follow the same rule.
+Tag values come from fixed sets only: never a topic name, group id, cluster name, email, workspace id or other text from a user or a cluster. HTTP metrics carry the route template (`/api/v1/workspaces/{ws}/...`), and an unknown request method is recorded as `OTHER`. New metrics must follow the same rule. The model ids come from the configuration; a serving model that is neither the requested one nor one with a configured price is labelled `other`.
 
 ## Traces
 
-Every HTTP request and scheduled task is a span. Sampling is `1.0` by default (`STREAMCORE_TRACE_SAMPLING`). Before export, spans keep only these attributes: `method`, `status`, `outcome`, `uri` (the route template), `exception` (class name), `error`, `code.function`, `code.namespace`. The request path, span events (exception messages and stack traces) and status descriptions are removed, so no payload, record key, header, credential or invite token leaves the process. There are no spans for Kafka or database calls yet.
+Every HTTP request and scheduled task is a span. Sampling is `1.0` by default (`STREAMCORE_TRACE_SAMPLING`). Before export, spans keep only these attributes: `method`, `status`, `outcome`, `uri` (the route template), `exception` (class name), `error`, `code.function`, `code.namespace`, and for diagnosis model requests `error.type` and the `gen_ai.*` attributes below. The request path, span events (exception messages and stack traces) and status descriptions are removed, so no payload, record key, header, credential or invite token leaves the process. There are no spans for Kafka or database calls yet.
+
+Each request to the diagnosis model is a span named `chat <model>`, following the OpenTelemetry GenAI conventions as far as Micrometer observations allow (all values are strings): `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.response.finish_reasons`, `gen_ai.usage.input_tokens` (cached ones included), `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_creation.input_tokens` and `gen_ai.usage.cache_read.input_tokens`. No prompt, answer, tool input or snapshot content is recorded. The span is not a child of the request that started the report.
 
 Logs carry the trace id whether or not spans are exported. A client's W3C `traceparent` header is honoured.
 
@@ -104,6 +111,8 @@ Defined in `deploy/observability/alerts.yml`. No Alertmanager is configured, so 
 | `AuditAnchorStale` | for 5 minutes: no nightly check passed in 26 hours, or ever ([production stack](production.md) only) | `docs/runbooks/audit-chain.md#audit-anchor-stale` |
 | `ReplayJobFailures` | a replay job failed in the last 15 minutes | `docs/runbooks/replay-failures.md#replay-job-failures` |
 | `DiagnosticsModelFailures` | a model call failed in the last 15 minutes | `docs/runbooks/diagnostics-model.md#diagnostics-model-failures` |
+| `DiagnosisModelFailing` | more than 20% of at least 5 model runs failed in 30 minutes | `docs/runbooks/diagnostics-model.md#diagnosis-model-failing` |
+| `DiagnosisModelSpendHigh` | the estimated model cost of the last 24 hours is over a limit you set; off by default | `docs/runbooks/diagnostics-model.md#diagnosis-model-spend-high` |
 | `BackupStale` | for 5 minutes: the last backup failed, is older than 26 hours, or none ever succeeded ([production stack](production.md) only) | `docs/runbooks/backup-stale.md#backup-stale` |
 
 The application verifies an audit chain only when someone asks (`POST .../audit-events/verification`). The [nightly check](../runbooks/audit-chain.md#nightly-check) in the production stack verifies all of them; without it `AuditChainBroken` cannot fire on its own.

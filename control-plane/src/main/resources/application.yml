@@ -15,6 +15,7 @@ management:
       percentiles-histogram:
         "[http.server.requests]": true
         "[streamcore.kafka.admin]": true
+        "[gen_ai.client.operation.duration]": true
   observations:
     enable:
       # Security filter observations add spans and metrics with little value here.

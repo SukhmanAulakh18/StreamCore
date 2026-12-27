@@ -81,9 +81,12 @@ public final class FakeMessagesApi implements AutoCloseable {
     }
 
     public static String message(String stopReason, Object... content) {
+        return message("claude-opus-5-6", Map.of("input_tokens", 100, "output_tokens", 20), stopReason, content);
+    }
+
+    public static String message(String model, Map<String, Object> usage, String stopReason, Object... content) {
         return JSON.writeValueAsString(Map.of("id", "msg_test", "type", "message", "role", "assistant",
-                "model", "claude-opus-5-6", "content", List.of(content), "stop_reason", stopReason,
-                "usage", Map.of("input_tokens", 100, "output_tokens", 20)));
+                "model", model, "content", List.of(content), "stop_reason", stopReason, "usage", usage));
     }
 
     public static Object thinking() {

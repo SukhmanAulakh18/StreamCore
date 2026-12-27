@@ -32,7 +32,11 @@ class StreamcoreMetricsTest {
                 .containsExactlyInAnyOrder("result=passed", "result=failed", "result=error");
         assertThat(tags("streamcore.diagnostics.reports")).containsExactlyInAnyOrder("status=DONE", "status=FAILED");
         assertThat(tags("streamcore.diagnostics.model.calls"))
-                .containsExactlyInAnyOrder("status=OK", "status=REFUSED", "status=FAILED", "status=SKIPPED");
+                .containsExactlyInAnyOrder("status=OK", "status=REFUSED", "status=FAILED", "status=SKIPPED",
+                        "status=SKIPPED_BUDGET");
+        assertThat(tags("streamcore.diagnostics.model.runs")).containsExactlyInAnyOrder("outcome=ok",
+                "outcome=refusal", "outcome=schema_failed", "outcome=max_tokens", "outcome=timeout", "outcome=error",
+                "outcome=skipped_budget");
         assertThat(tags("streamcore.audit.verify")).containsExactlyInAnyOrder("result=ok", "result=broken");
     }
 
