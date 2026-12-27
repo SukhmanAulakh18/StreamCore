@@ -29,3 +29,4 @@ One file per decision, never edited after it is accepted (supersede it with a ne
 | [0023](0023-diagnostics.md) | Diagnostics: a telemetry snapshot, deterministic rules, an optional model and a scored evaluation set | Accepted |
 | [0024](0024-deploy-observe-harden.md) | Deploy, observe, harden: metrics and traces, a production Compose stack, one Terraform environment and a security test pass | Accepted |
 | [0025](0025-public-release.md) | Public release: versioned and signed artifacts, a tested quickstart, a feedback loop and known limitations | Accepted |
+| [0026](0026-workspace-guardrails.md) | Workspace guardrails: a second approver for production replays and payload visibility by role | Accepted |

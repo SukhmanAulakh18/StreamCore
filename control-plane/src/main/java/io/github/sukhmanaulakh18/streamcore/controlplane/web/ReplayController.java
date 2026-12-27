@@ -36,7 +36,7 @@ public class ReplayController {
     public Paging.Page<Job> list(
             WorkspaceContext ctx, @RequestParam(required = false) Integer limit,
             @RequestParam(required = false) String cursor, @RequestParam(required = false) String status) {
-        return replays.list(ctx.id(), limit, cursor, status);
+        return replays.view(ctx, replays.list(ctx.id(), limit, cursor, status));
     }
 
     @MinRole(Role.OPERATOR)
@@ -46,34 +46,34 @@ public class ReplayController {
             @RequestBody Create body) {
         Created result = replays.create(ctx, idempotencyKey, body);
         if (result.existing()) {
-            return ResponseEntity.ok(result.job());
+            return ResponseEntity.ok(replays.view(ctx, result.job()));
         }
         return ResponseEntity.status(HttpStatus.CREATED)
                 .location(URI.create("/api/v1/workspaces/" + ctx.slug() + "/replays/" + result.job().id()))
-                .body(result.job());
+                .body(replays.view(ctx, result.job()));
     }
 
     @MinRole(Role.VIEWER)
     @GetMapping("/{replayId}")
     public Job get(WorkspaceContext ctx, @PathVariable String replayId) {
-        return replays.get(ctx.id(), replayId);
+        return replays.view(ctx, replays.get(ctx.id(), replayId));
     }
 
     @MinRole(Role.OPERATOR)
     @PostMapping("/{replayId}/approve")
     public Job approve(WorkspaceContext ctx, @PathVariable String replayId, @RequestBody(required = false) Approve body) {
-        return replays.approve(ctx, replayId, body == null ? null : body.confirmTopic());
+        return replays.view(ctx, replays.approve(ctx, replayId, body == null ? null : body.confirmTopic()));
     }
 
     @MinRole(Role.OPERATOR)
     @PostMapping("/{replayId}/reject")
     public Job reject(WorkspaceContext ctx, @PathVariable String replayId) {
-        return replays.reject(ctx, replayId);
+        return replays.view(ctx, replays.reject(ctx, replayId));
     }
 
     @MinRole(Role.OPERATOR)
     @PostMapping("/{replayId}/cancel")
     public Job cancel(WorkspaceContext ctx, @PathVariable String replayId) {
-        return replays.cancel(ctx, replayId);
+        return replays.view(ctx, replays.cancel(ctx, replayId));
     }
 }

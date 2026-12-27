@@ -9,7 +9,8 @@ Status: proposal for Phase 3–4. Written as a contract to review before impleme
 users              (id uuid pk, email text unique not null check (email = lower(email)), password_hash text not null,
                     display_name text, created_at)                       -- Argon2id
 workspaces         (id uuid pk, slug text unique not null check (slug ~ '^[a-z0-9][a-z0-9-]{2,39}$' or slug = 'local'),
-                    name text not null)
+                    name text not null, require_second_approver boolean not null default false,
+                    payload_min_role text not null default 'viewer')      -- guardrails, ADR-0026
 memberships        (workspace_id fk, user_id fk, role text not null check (role in ('owner','admin','operator','viewer')),
                     pk (workspace_id, user_id))
 invites            (id uuid pk, workspace_id fk, email text, role text, token_hash bytea unique, created_by fk,

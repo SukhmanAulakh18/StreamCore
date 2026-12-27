@@ -107,7 +107,8 @@ export type PayloadEncoding = "utf8" | "json" | "base64";
 
 export interface Payload {
   encoding: PayloadEncoding;
-  text: string;
+  /** Null when the content is hidden for the caller's role (ADR-0026). */
+  text: string | null;
   sizeBytes: number;
   truncated: boolean;
   redacted: boolean;
@@ -133,6 +134,8 @@ export interface KafkaEvent {
   key: Payload | null;
   value: Payload | null;
   headers: EventHeader[];
+  /** True when the caller's role is below the workspace's payload role. */
+  redacted: boolean;
   dlq: DlqInfo | null;
 }
 
@@ -211,6 +214,12 @@ export interface Workspace {
   slug: string;
   name: string;
   createdAt: string;
+}
+
+export interface WorkspaceSettings {
+  requireSecondApprover: boolean;
+  payloadMinRole: Role;
+  warning: string | null;
 }
 
 export interface Membership {

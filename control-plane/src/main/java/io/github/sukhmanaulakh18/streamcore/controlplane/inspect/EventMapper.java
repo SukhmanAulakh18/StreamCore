@@ -57,7 +57,7 @@ public class EventMapper {
         return new Event(
                 r.partition(), r.offset(), Instant.ofEpochMilli(Math.max(0, r.timestampMs())).toString(),
                 key == null ? null : key.payload(), value == null ? null : value.payload(), headers,
-                dlq.decode(r.headers()));
+                dlq.decode(r.headers()), false);
     }
 
     private static boolean contains(Decoded d, String needle) {

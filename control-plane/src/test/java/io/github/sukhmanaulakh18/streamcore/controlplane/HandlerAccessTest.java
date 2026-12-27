@@ -2,9 +2,14 @@ package io.github.sukhmanaulakh18.streamcore.controlplane;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.MinRole;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.SessionOnly;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.TokenAllowed;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -26,6 +31,7 @@ class HandlerAccessTest extends IntegrationTestBase {
             "POST /api/v1/invites/{}",
             "PATCH /api/v1/workspaces/{}/members/{}",
             "DELETE /api/v1/workspaces/{}/members/{}",
+            "PATCH /api/v1/workspaces/{}/settings",
             "GET /api/v1/workspaces/{}/invites",
             "POST /api/v1/workspaces/{}/invites",
             "DELETE /api/v1/workspaces/{}/invites/{}",
@@ -45,6 +51,47 @@ class HandlerAccessTest extends IntegrationTestBase {
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
     private RequestMappingHandlerMapping mapping;
+
+    /**
+     * Handlers whose response can contain an event, so payload content. Each must hide it below the workspace's payload
+     * role (ADR-0026); add one here only together with that and a test in {@code GuardrailsApiTest}.
+     */
+    private static final Set<String> RETURNS_EVENTS = Set.of(
+            "GET /api/v1/workspaces/{}/clusters/{}/topics/{}/events",
+            "GET /api/v1/workspaces/{}/replays",
+            "POST /api/v1/workspaces/{}/replays",
+            "GET /api/v1/workspaces/{}/replays/{}",
+            "POST /api/v1/workspaces/{}/replays/{}/approve",
+            "POST /api/v1/workspaces/{}/replays/{}/reject",
+            "POST /api/v1/workspaces/{}/replays/{}/cancel");
+
+    @Test
+    void onlyTheListedHandlersReturnEvents() {
+        Set<String> found = new TreeSet<>();
+        mapping.getHandlerMethods().forEach((info, handler) -> info.getPatternValues().forEach(path -> {
+            if (path.startsWith("/api/") && reachesEvent(handler.getMethod().getGenericReturnType(), new HashSet<>())) {
+                info.getMethodsCondition().getMethods().forEach(m ->
+                        found.add(m.name() + " " + path.replaceAll("\\{[^}/]*}", "{}")));
+            }
+        }));
+        assertThat(found).containsExactlyInAnyOrderElementsOf(RETURNS_EVENTS);
+    }
+
+    /** Follows type arguments and record components, which covers how response bodies are declared here. */
+    private static boolean reachesEvent(Type type, Set<Type> seen) {
+        if (!seen.add(type)) {
+            return false;
+        }
+        if (type instanceof ParameterizedType p) {
+            return reachesEvent(p.getRawType(), seen)
+                    || Arrays.stream(p.getActualTypeArguments()).anyMatch(a -> reachesEvent(a, seen));
+        }
+        if (type instanceof Class<?> c) {
+            return c == Dtos.Event.class || c.isRecord()
+                    && Arrays.stream(c.getRecordComponents()).anyMatch(r -> reachesEvent(r.getGenericType(), seen));
+        }
+        return false;
+    }
 
     @Test
     void handlerAnnotationsMatchTheDocumentedAccess() throws Exception {

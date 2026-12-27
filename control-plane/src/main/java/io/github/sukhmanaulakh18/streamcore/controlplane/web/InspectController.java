@@ -3,6 +3,7 @@ package io.github.sukhmanaulakh18.streamcore.controlplane.web;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Role;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.MinRole;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceContext;
+import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceSettingsService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.ConsumerGroupService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.DlqList;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.EventPage;
@@ -32,10 +33,12 @@ public class InspectController {
     private final EventService events;
     private final ConsumerGroupService groups;
     private final TopicSettingsService settings;
+    private final WorkspaceSettingsService guardrails;
 
     public InspectController(TopicService topics, EventService events, ConsumerGroupService groups,
-            TopicSettingsService settings) {
+            TopicSettingsService settings, WorkspaceSettingsService guardrails) {
         this.settings = settings;
+        this.guardrails = guardrails;
         this.topics = topics;
         this.events = events;
         this.groups = groups;
@@ -63,7 +66,8 @@ public class InspectController {
             @RequestParam(required = false) Integer partition, @RequestParam(required = false) Long fromOffset,
             @RequestParam(required = false) Integer fromEnd, @RequestParam(required = false) Integer limit,
             @RequestParam(required = false) String filter) {
-        return events.browse(ctx.id(), clusterId, topic, partition, fromOffset, fromEnd, limit, filter);
+        return events.browse(ctx.id(), clusterId, topic, partition, fromOffset, fromEnd, limit, filter,
+                guardrails.payloadsVisible(ctx));
     }
 
     @MinRole(Role.ADMIN)

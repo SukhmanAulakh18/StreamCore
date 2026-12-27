@@ -132,4 +132,29 @@ public class WorkspaceRepository {
         return new MemberRow(new UserView(rs.getObject("id", UUID.class), rs.getString("email"), rs.getString("display_name")),
                 rs.getString("role"), rs.getObject("created_at", OffsetDateTime.class).toInstant());
     }
+
+    public record Guardrails(boolean requireSecondApprover, String payloadMinRole) {}
+
+    private static final String GUARDRAILS = "select require_second_approver, payload_min_role from workspaces where id = :id";
+
+    public Optional<Guardrails> guardrails(UUID id) {
+        return jdbc.sql(GUARDRAILS).param("id", id)
+                .query((rs, i) -> new Guardrails(rs.getBoolean(1), rs.getString(2))).optional();
+    }
+
+    /** The settings, with the row locked until the transaction ends. */
+    public Guardrails lockGuardrails(UUID id) {
+        return jdbc.sql(GUARDRAILS + " for no key update").param("id", id)
+                .query((rs, i) -> new Guardrails(rs.getBoolean(1), rs.getString(2))).single();
+    }
+
+    public void setGuardrails(UUID id, boolean requireSecondApprover, String payloadMinRole) {
+        jdbc.sql("update workspaces set require_second_approver = :second, payload_min_role = :role where id = :id")
+                .param("second", requireSecondApprover).param("role", payloadMinRole).param("id", id).update();
+    }
+
+    public int adminCount(UUID id) {
+        return jdbc.sql("select count(*) from memberships where workspace_id = :id and role in ('admin', 'owner')")
+                .param("id", id).query(Integer.class).single();
+    }
 }

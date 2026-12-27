@@ -31,7 +31,7 @@ public class EventService {
 
     public EventPage browse(
             UUID ws, String clusterId, String topic, Integer partition, Long fromOffset, Integer fromEnd,
-            Integer limitParam, String filter) {
+            Integer limitParam, String filter, boolean contentVisible) {
         List<ApiException.FieldError> errors = new ArrayList<>();
         if (partition == null || partition < 0) {
             errors.add(new ApiException.FieldError("partition", "Is required and must be 0 or greater."));
@@ -50,6 +50,10 @@ public class EventService {
         }
         if (!errors.isEmpty()) {
             throw ApiException.validation(errors);
+        }
+        // A filter tells the caller whether hidden content matches.
+        if (!contentVisible && filter != null && !filter.isEmpty()) {
+            throw ApiException.forbidden("Filtering by content needs a role that may see payloads in this workspace.");
         }
         int limit = limitParam == null ? DEFAULT_LIMIT : limitParam;
         String needle = EventMapper.needle(filter);
@@ -81,7 +85,8 @@ public class EventService {
             List<Event> items = new ArrayList<>();
             ScanResult scan = session.scan(topic, partition, from, end, MAX_SCAN, record -> {
                 if (mapper.matches(record, needle)) {
-                    items.add(mapper.toEvent(record));
+                    Event event = mapper.toEvent(record);
+                    items.add(contentVisible ? event : event.withoutContent());
                 }
                 return items.size() >= limit;
             });

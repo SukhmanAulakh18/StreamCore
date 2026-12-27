@@ -12,6 +12,8 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.TokenAllowed;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.Workspace;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceContext;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceService;
+import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceSettings;
+import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceSettingsService;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
@@ -40,12 +42,16 @@ public class WorkspaceController {
 
     public record InviteBody(String role, String note) {}
 
+    public record SettingsBody(Boolean requireSecondApprover, String payloadMinRole) {}
+
     private final WorkspaceService workspaces;
     private final InviteService invites;
+    private final WorkspaceSettingsService settings;
 
-    public WorkspaceController(WorkspaceService workspaces, InviteService invites) {
+    public WorkspaceController(WorkspaceService workspaces, InviteService invites, WorkspaceSettingsService settings) {
         this.workspaces = workspaces;
         this.invites = invites;
+        this.settings = settings;
     }
 
     @GetMapping("/workspaces")
@@ -72,6 +78,19 @@ public class WorkspaceController {
     @MinRole(Role.ADMIN)
     public Workspace rename(WorkspaceContext ctx, @RequestBody NameBody body) {
         return workspaces.rename(ctx, body.name());
+    }
+
+    @GetMapping("/workspaces/{ws}/settings")
+    @MinRole(Role.VIEWER)
+    public WorkspaceSettings settings(WorkspaceContext ctx) {
+        return settings.get(ctx.id());
+    }
+
+    @SessionOnly
+    @PatchMapping("/workspaces/{ws}/settings")
+    @MinRole(Role.OWNER)
+    public WorkspaceSettings updateSettings(WorkspaceContext ctx, @RequestBody SettingsBody body) {
+        return settings.update(ctx, body.requireSecondApprover(), body.payloadMinRole());
     }
 
     @GetMapping("/workspaces/{ws}/members")

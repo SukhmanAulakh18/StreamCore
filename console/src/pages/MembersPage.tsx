@@ -4,6 +4,7 @@ import { api, ApiError } from "@/api/client";
 import type { Role } from "@/api/types";
 import { Confirm } from "@/components/Confirm";
 import { errorMessage } from "@/components/form";
+import { GuardrailsSection } from "@/components/GuardrailsSection";
 import { EmptyState, ErrorState, Loading, PageHeader } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -140,6 +141,7 @@ export function MembersPage() {
           ) : null}
         </>
       )}
+      <GuardrailsSection />
     </div>
   );
 }

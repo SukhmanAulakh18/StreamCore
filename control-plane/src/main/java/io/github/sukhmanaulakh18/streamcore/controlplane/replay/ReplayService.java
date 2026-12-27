@@ -8,6 +8,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.cluster.Cluster;
 import io.github.sukhmanaulakh18.streamcore.controlplane.cluster.ClusterService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.config.StreamcoreProperties;
 import io.github.sukhmanaulakh18.streamcore.controlplane.db.WorkspaceTx;
+import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.Event;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.SessionRunner;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.TopicService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.kafka.KafkaModels.PartitionMetadata;
@@ -26,6 +27,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.web.ApiException;
 import io.github.sukhmanaulakh18.streamcore.controlplane.web.Cursors;
 import io.github.sukhmanaulakh18.streamcore.controlplane.web.Paging;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceContext;
+import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceSettingsService;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -58,17 +60,20 @@ public class ReplayService {
     private final SessionRunner runner;
     private final WorkspaceTx tx;
     private final AuditLog audit;
+    private final WorkspaceSettingsService settings;
     private final StreamcoreProperties properties;
     private final Clock clock;
 
     public ReplayService(ClusterService clusters, ReplayRepository repository, ReplayPlanner planner, SessionRunner runner,
-            WorkspaceTx tx, AuditLog audit, StreamcoreProperties properties, Clock clock) {
+            WorkspaceTx tx, AuditLog audit, WorkspaceSettingsService settings, StreamcoreProperties properties,
+            Clock clock) {
         this.clusters = clusters;
         this.repository = repository;
         this.planner = planner;
         this.runner = runner;
         this.tx = tx;
         this.audit = audit;
+        this.settings = settings;
         this.properties = properties;
         this.clock = clock;
     }
@@ -87,6 +92,10 @@ public class ReplayService {
             return new Created(existing.get().job(), true);
         }
         Validated v = validate(body);
+        // The plan's record count would answer what a filter asks of hidden content (ADR-0026).
+        if (v.source().filter() != null && !settings.payloadsVisible(ctx)) {
+            throw ApiException.forbidden("Filtering by content needs a role that may see payloads in this workspace.");
+        }
         Cluster sourceCluster = clusters.get(ws, v.source().clusterId().toString());
         Cluster targetCluster = clusters.get(ws, v.target().clusterId().toString());
         if (v.source().clusterId().equals(v.target().clusterId()) && v.source().topic().equals(v.target().topic())) {
@@ -214,6 +223,29 @@ public class ReplayService {
         }
     }
 
+    // ---- payload visibility -----------------------------------------------------------------------------------
+
+    /** The job as this caller may see it: below the workspace's payload role, no content (ADR-0026). */
+    public Job view(WorkspaceContext ctx, Job job) {
+        return settings.payloadsVisible(ctx) ? job : withoutContent(job);
+    }
+
+    public Paging.Page<Job> view(WorkspaceContext ctx, Paging.Page<Job> page) {
+        return settings.payloadsVisible(ctx)
+                ? page : new Paging.Page<>(page.items().stream().map(ReplayService::withoutContent).toList(), page.nextCursor());
+    }
+
+    private static Job withoutContent(Job j) {
+        Source s = j.source();
+        Plan p = j.plan();
+        return new Job(j.id(), j.status(),
+                new Source(s.clusterId(), s.topic(), s.partition(), s.fromOffset(), s.toOffset(), null), j.target(),
+                j.options(), new Plan(p.records(), p.bytes(), p.firstOffset(), p.lastOffset(), p.production(),
+                        p.samples().stream().map(Event::withoutContent).toList()),
+                j.recordsDone(), j.lastSourceOffset(), j.requestedBy(), j.approvedBy(), j.createdAt(), j.updatedAt(),
+                j.expiresAt(), j.error());
+    }
+
     // ---- read -------------------------------------------------------------------------------------------------
 
     public Job get(UUID ws, String replayId) {
@@ -275,9 +307,12 @@ public class ReplayService {
                 throw ApiException.forbidden("A production replay needs confirmTopic equal to the target topic name.");
             }
         }
+        UUID approver = requester(ws, ctx.caller());
+        if (production && approver.equals(job.requestedBy().id()) && settings.requiresSecondApprover(ws)) {
+            throw ApiException.forbidden("A second admin must approve this replay: you planned it.");
+        }
         revalidate(ws, job);
 
-        UUID approver = requester(ws, ctx.caller());
         Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
         Job approved = tx.inWorkspace(ws, () -> {
             if (!repository.approve(ws, job.id(), approver, now, target.isSandbox(), target.bootstrapServers())) {

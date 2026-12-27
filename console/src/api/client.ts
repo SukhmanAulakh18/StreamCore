@@ -50,6 +50,7 @@ import type {
   TopicSummaryPage,
   Workspace,
   WorkspaceCreate,
+  WorkspaceSettings,
 } from "./types";
 
 export const API = "/api/v1";
@@ -192,6 +193,9 @@ export const api = {
   updateMember: (ws: string, userId: string, role: Role) =>
     request<Member>(`${wsBase(ws)}/members/${seg(userId)}`, { method: "PATCH", body: { role } }),
   removeMember: (ws: string, userId: string) => request<void>(`${wsBase(ws)}/members/${seg(userId)}`, { method: "DELETE" }),
+  getSettings: (ws: string, signal?: AbortSignal) => request<WorkspaceSettings>(`${wsBase(ws)}/settings`, sig(signal)),
+  updateSettings: (ws: string, body: Partial<Pick<WorkspaceSettings, "requireSecondApprover" | "payloadMinRole">>) =>
+    request<WorkspaceSettings>(`${wsBase(ws)}/settings`, { method: "PATCH", body }),
   listInvites: (ws: string, signal?: AbortSignal) => request<{ items: Invite[] }>(`${wsBase(ws)}/invites`, sig(signal)),
   createInvite: (ws: string, body: InviteCreate) => request<InviteCreated>(`${wsBase(ws)}/invites`, { method: "POST", body }),
   revokeInvite: (ws: string, id: string) => request<void>(`${wsBase(ws)}/invites/${seg(id)}`, { method: "DELETE" }),

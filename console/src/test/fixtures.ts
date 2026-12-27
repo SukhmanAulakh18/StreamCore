@@ -9,7 +9,7 @@ export const sandbox: Cluster = {
 export const prod: Cluster = { ...sandbox, id: "c-prod", name: "payments-prod", bootstrapServers: "prod:9092", isSandbox: false };
 
 export const event = (offset: number, extra: Partial<KafkaEvent> = {}): KafkaEvent => ({
-  partition: 0, offset, timestamp: "2026-12-01T10:00:00Z", key: pl("k" + offset), value: pl("v" + offset), headers: [], dlq: null, ...extra,
+  partition: 0, offset, timestamp: "2026-12-01T10:00:00Z", key: pl("k" + offset), value: pl("v" + offset), headers: [], dlq: null, redacted: false, ...extra,
 });
 
 export const user = { id: "u-1", email: "ada@example.com", displayName: "Ada Admin" };

@@ -25,12 +25,15 @@ Before trying it, read the [known limitations](https://github.com/SukhmanAulakh1
 - One-host production stack behind Caddy (HTTPS), encrypted backups with a restore drill, metrics, traces, logs, dashboards, alerts and runbooks.
 - Terraform for one small AWS environment (checked statically, not applied).
 - Personal access tokens, a Java CLI and client library, and static API docs.
+- Optional second approver for production replays, per workspace and off by default.
+- Optional payload visibility by role: an owner can hide record keys, values and header values below a chosen role.
 
 ### Security
 
 - Credential encryption, audit log, SSRF guard, tenant isolation tests.
 - A password change ends the user's other sessions and revokes their personal access tokens. Login rate-limit counters are kept in PostgreSQL, so all instances share them.
 - A guard in the production profile that refuses unsafe defaults, file-based secrets and hardened images with an SBOM and a scan in CI.
+- A nightly audit-chain check against anchors in an S3 bucket with Object Lock, with alerts for a broken chain and a stale check.
 - An OWASP ZAP baseline and API scan in CI, and a [threat-model review](https://github.com/SukhmanAulakh18/StreamCore/blob/main/docs/security/review-2026-12.md) that lists five gaps.
 
 [Unreleased]: https://github.com/SukhmanAulakh18/StreamCore/commits/main

@@ -69,7 +69,7 @@ Output goes to `console/dist`. The Gradle build copies it into the control plane
 | `/w/:ws/clusters/:clusterId/diagnostics/:reportId` | One report: sample window, counts and a note when the snapshot was capped; findings grouped by severity with explanation, evidence (linked to topics and groups) and next checks; "No rule matched" when empty; the stored error when failed; whether a model was used |
 | `/w/:ws/replays` and `/replays/:replayId` | Replay jobs (status filter, source to target, records done of planned, requested by, approved by, created); a job shows its plan, progress, error, expiry and the actions Approve, Reject and Cancel |
 | `/w/:ws/lab`, `/lab/runs` and `/lab/runs/:runId` | Reliability lab: experiment catalogue with a Run dialog; runs table; a run with its report |
-| `/w/:ws/members` | Name, email, role, joined. Admins change roles (the owner option only for owners) and remove members with confirmation; a last-owner 409 is explained |
+| `/w/:ws/members` | Name, email, role, joined. Admins change roles (the owner option only for owners) and remove members with confirmation; a last-owner 409 is explained. A Guardrails section shows the [workspace guardrails](../control-plane/README.md#workspace-guardrails-adr-0026), editable by owners, with the one-admin warning; hidden content elsewhere reads "Payload hidden for your role" |
 | `/w/:ws/invites` | Open invites (role, note, created by, expires), create, revoke |
 | `/w/:ws/api-keys` | Keys (name, prefix, role, created by, created, expires, last used, revoked badge), create, revoke with confirmation |
 | `/w/:ws/audit` | Newest-first events (time, actor, action, target, details), action filter, Load older events, Verify chain (ok, number checked, first broken id) |

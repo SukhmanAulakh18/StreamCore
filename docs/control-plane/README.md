@@ -44,8 +44,9 @@ register, login and the invite preview needs a caller: a session, an API key or 
   set at the start of each transaction. Details in
   [`data-model-and-api.md`](../architecture/data-model-and-api.md).
 - **Audit log.** Every state change and every login, failed login and logout is an append-only row in a hash chain per
-  workspace (plus a `global` chain for account events). `GET /api/v1/workspaces/{ws}/audit` lists it and
-  `/audit/verify` recomputes the chain and reports `firstBrokenId`. Details never hold passwords, keys or credentials. A
+  workspace (plus a `global` chain for account events). `GET /api/v1/workspaces/{ws}/audit-events` lists it and
+  `POST /api/v1/workspaces/{ws}/audit-events/verification` recomputes the chain and reports `firstBrokenId`. In production a
+  nightly job also checks every chain against earlier anchors kept in a locked S3 bucket (`docs/runbooks/audit-chain.md`). Details never hold passwords, keys or credentials. A
   trigger rejects UPDATE, DELETE and TRUNCATE. Truncating the tail of a chain (removing the newest rows) is not detectable
   without an external anchor.
 
@@ -235,7 +236,7 @@ The credentials are serialised to JSON and encrypted with AES-256-GCM under a fr
 
 **Replay lifecycle.** `planned` (dry run done, nothing written) then `approved`, `running`, and `succeeded`, `failed` or `cancelled`; or `rejected` or `expired` (24 h unapproved; also marked by a sweep). Planning (operator): the source range is scanned in cycles of at most 10,000 records, the filter is applied to redacted text exactly like the event browser, and the plan holds count, bytes (key plus value), first and last matching offset and up to 20 redacted samples. 422 when nothing matches, more than `maxRecords` match, the range starts before the earliest retained offset, source equals target, or the range is too large to scan in time; 404 when a cluster is not in the workspace or the target topic does not exist (a replay never creates topics). A repeated `Idempotency-Key` returns the existing job with 200 even if the body differs.
 
-**Approval.** An operator may approve a sandbox replay. A production replay (target not a sandbox, at plan or at approval time) needs an admin and `confirmTopic` equal to the target topic, else 403. It is approved only in a signed-in session: an access token or an API key gets 403, whatever its role (ADR-0024). At approval the source range is checked again (start offset at most `fromOffset`, end beyond the planned last offset, topics exist), else 409. Approve, reject and cancel by API keys are attributed to the key's creator. Cancel: an approved job is cancelled at once; a running one gets a cancel flag, read within `cancel-poll`, and stops before its next record (the response still says `running`); records already written stay.
+**Approval.** An operator may approve a sandbox replay. A production replay (target not a sandbox, at plan or at approval time) needs an admin and `confirmTopic` equal to the target topic, else 403; with [`requireSecondApprover`](#workspace-guardrails-adr-0026) it also needs someone other than the planner. It is approved only in a signed-in session: an access token or an API key gets 403, whatever its role (ADR-0024). At approval the source range is checked again (start offset at most `fromOffset`, end beyond the planned last offset, topics exist), else 409. Approve, reject and cancel by API keys are attributed to the key's creator. Cancel: an approved job is cancelled at once; a running one gets a cancel flag, read within `cancel-poll`, and stops before its next record (the response still says `running`); records already written stay.
 
 **Execution and delivery.** A worker claims a job with a conditional update inside the job's workspace, takes a lease, and runs it with an idempotent `acks=all` producer using the target cluster's decrypted credentials. Records keep key, headers and timestamp per the options and gain `streamcore-replay-id`, `streamcore-source` (`topic/partition/offset`) and `streamcore-replayed-at` (any such headers already present are replaced). Rate limit: token bucket at `recordsPerSecond` with a burst of a tenth of a second. Progress (`recordsDone`, `lastSourceOffset`) is saved after a flush every 1,000 records or 5 s and at the end. **Delivery is at least once**: after a crash a resumed job restarts at `lastSourceOffset + 1`, so records written after the last checkpoint are written again; de-duplicate by `streamcore-source`. If fewer records than planned are found at the end (the source changed), the job is `failed`. Approval records the target cluster's sandbox flag and bootstrap servers; the worker compares them before it runs or resumes the job and fails the job (nothing written) if either changed. Jobs approved before V6 are not checked. Only one job runs per target cluster (an advisory lock serialises claims); others wait as `approved`. Stopping the control plane leaves running jobs running; they resume after the lease expires. A broker may auto-create a topic on a producer's metadata request; the worker checks the target topic first, so a topic deleted after that check could still be re-created by the broker (not tested).
 
@@ -285,6 +286,23 @@ The lab operations (`docs/api/openapi.yaml`, tag `lab`) run the `lab` library in
 - SSE: at most 16 streams per process and 4 per workspace, each ends after 5 minutes (the client reconnects), one sample every 1 to 60 seconds (default 2), keep-alive comment every 15 seconds.
 - Consumer: `max.poll.records=500`, `fetch.max.bytes=4 MiB`.
 - Audit list pages are at most 200 rows; verification reads the chain in batches.
+
+## Workspace guardrails (ADR-0026)
+
+Two settings per workspace, both off by default. `GET /api/v1/workspaces/{ws}/settings` (any member) returns them;
+`PATCH` on the same path changes them, for an owner in a signed-in session only (an API key or access token gets 403).
+A change is audited as `workspace.settings_changed` with old and new values. The console shows them on the Members page.
+
+- **`requireSecondApprover`** (default `false`). The person who planned a production replay cannot approve it (403, "a
+  second admin must approve this replay"). A replay planned with a key or token belongs to its creator or owner. Sandbox
+  replays are unaffected; the planner may still reject or cancel. With only one admin or owner the response carries a
+  `warning`: production replays that person plans cannot be approved until a second admin joins (an operator's plan can
+  still be approved by them).
+- **`payloadMinRole`** (default `viewer`). Below this role, events (event browser and DLQs) and replay samples have
+  `redacted: true`, `text: null` in key, value and header values, and `dlq: null`. Partition, offset, timestamp, sizes
+  and header names remain. A non-empty `filter`, when browsing or planning a replay, is 403, and a stored replay's filter
+  is returned as null. Lab reports are not affected: the keys they can name are synthetic. This limits what StreamCore
+  shows, not who can read Kafka.
 
 ## Redaction (threat T-9)
 

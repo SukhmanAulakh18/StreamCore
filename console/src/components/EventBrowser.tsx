@@ -19,7 +19,17 @@ import { useCan } from "@/lib/workspace";
 
 type Mode = "earliest" | "offset" | "newest";
 
-function prettyJson(p: Payload): string {
+function Hidden() {
+  return <span className="text-muted italic">Payload hidden for your role</span>;
+}
+
+/** One preview in a table cell: null, hidden, or the text. */
+function Preview({ p }: { p: Payload | null }) {
+  if (!p) return <span className="text-muted">null</span>;
+  return p.text === null ? <Hidden /> : <>{p.text}</>;
+}
+
+function prettyJson(p: Payload & { text: string }): string {
   if (p.encoding !== "json" || p.truncated) return p.text;
   try {
     return JSON.stringify(JSON.parse(p.text), null, 2);
@@ -29,7 +39,7 @@ function prettyJson(p: Payload): string {
 }
 
 function PayloadBadges({ p }: { p: Payload | null }) {
-  if (!p) return null;
+  if (!p || p.text === null) return null;
   return (
     <>
       {p.encoding === "base64" ? <Badge tone="accent">base64</Badge> : null}
@@ -46,16 +56,18 @@ function PayloadBlock({ title, p }: { title: string; p: Payload | null }) {
         <h3 className="text-sm font-semibold">{title}</h3>
         {p ? (
           <>
-            <Badge>{p.encoding}</Badge>
+            {p.text === null ? null : <Badge>{p.encoding}</Badge>}
             <PayloadBadges p={p} />
             <span className="num text-xs text-muted">{fmtBytes(p.sizeBytes)}</span>
           </>
         ) : null}
       </div>
-      {p ? (
-        <pre className="max-h-96 overflow-auto rounded-lg border border-border bg-surface-2 p-3 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap">{prettyJson(p)}</pre>
+      {p && p.text !== null ? (
+        <pre className="max-h-96 overflow-auto rounded-lg border border-border bg-surface-2 p-3 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap">{prettyJson({ ...p, text: p.text })}</pre>
       ) : (
-        <p className="text-sm text-muted">null</p>
+        <p className="text-sm">
+          <Preview p={p} />
+        </p>
       )}
     </section>
   );
@@ -130,7 +142,7 @@ export function EventDetails({
                       <TR key={`${h.key}-${i}`}>
                         <TD className="font-mono text-xs break-all">{h.key}</TD>
                         <TD className="font-mono text-xs break-all">
-                          {h.value ? h.value.text : <span className="text-muted">null</span>} <PayloadBadges p={h.value} />
+                          <Preview p={h.value} /> <PayloadBadges p={h.value} />
                         </TD>
                       </TR>
                     ))}
@@ -165,17 +177,23 @@ export function EventRow({ e, onOpen, showError = false }: { e: KafkaEvent; onOp
         </button>
       </TD>
       <TD className="num whitespace-nowrap text-muted">{fmtTime(e.timestamp)}</TD>
-      <TD className="max-w-40 truncate font-mono text-xs text-muted">{e.key ? e.key.text : <span className="text-muted">null</span>}</TD>
+      <TD className="max-w-40 truncate font-mono text-xs text-muted"><Preview p={e.key} /></TD>
       <TD className="max-w-md font-mono text-xs">
         <div className="flex items-center gap-1.5">
-          <span className="truncate">{e.value ? e.value.text : <span className="text-muted">null</span>}</span>
+          <span className="truncate">
+            <Preview p={e.value} />
+          </span>
           <PayloadBadges p={e.value} />
         </div>
       </TD>
       <TD className="num text-right">{e.headers.length}</TD>
       {showError ? (
         <TD className="max-w-56 overflow-hidden">
-          {e.dlq ? (
+          {e.redacted ? (
+            <span className="text-xs">
+              <Hidden />
+            </span>
+          ) : e.dlq ? (
             <div className="flex min-w-0 items-center gap-1.5">
               <Badge tone="danger" className="shrink-0">error</Badge>
               <span className="min-w-0 truncate font-mono text-xs">{e.dlq.exceptionClass ?? e.dlq.exceptionMessage ?? ""}</span>

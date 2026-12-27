@@ -363,6 +363,52 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Problem" }
 
+  /api/v1/workspaces/{ws}/settings:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      tags: [workspaces]
+      operationId: getWorkspaceSettings
+      summary: The workspace's guardrails (ADR-0026).
+      x-streamcore-min-role: viewer
+      responses:
+        "200":
+          description: The settings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkspaceSettings" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+    patch:
+      tags: [workspaces]
+      operationId: updateWorkspaceSettings
+      summary: Change the guardrails. Owner only, in a signed-in session; audited.
+      description: A field left out stays as it is. At least one is required.
+      x-streamcore-min-role: owner
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                requireSecondApprover: { type: boolean }
+                payloadMinRole: { type: string, enum: [viewer, operator, admin, owner] }
+      responses:
+        "200":
+          description: The settings after the change.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkspaceSettings" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+
   /api/v1/workspaces/{ws}/members:
     parameters:
       - $ref: "#/components/parameters/Workspace"
@@ -887,7 +933,8 @@ paths:
       description: |
         Read-only: an assigned consumer with no group (ADR-0014). Values are decoded as UTF-8
         when valid, otherwise returned as base64. JSON values are redacted by field name before
-        anything else happens; `filter` matches the redacted key and value text. A request scans
+        anything else happens. Below the workspace's `payloadMinRole` content is hidden and a
+        `filter` is 403; `filter` matches the redacted key and value text. A request scans
         at most 10,000 records; if the scan limit is reached before `limit` matches are found,
         the page is returned with `scanLimitReached: true` and `nextOffset` set to resume.
       parameters:
@@ -1050,7 +1097,8 @@ paths:
       summary: Plan a replay. Computes a dry run and writes nothing to Kafka.
       description: |
         The job starts in `planned` with its plan. It runs only after approval. A repeated
-        `Idempotency-Key` returns the existing job with 200 instead of creating another.
+        `Idempotency-Key` returns the existing job with 200 instead of creating another. A `filter`
+        from a caller below the workspace's `payloadMinRole` is 403; samples are hidden from such a caller.
       x-streamcore-min-role: operator
       parameters:
         - name: Idempotency-Key
@@ -1119,6 +1167,8 @@ paths:
         (non-sandbox target) needs an admin and `confirmTopic` equal to the target topic name;
         otherwise 403. A production job cannot be approved with a personal access token or a workspace API key
         (403), whatever its role or confirmTopic: only a signed-in admin approves it. The plan is re-validated; if the source range is gone, 409.
+        When the workspace's `requireSecondApprover` is on, the person who planned a production replay (the creator of the
+        key or token that planned it) gets 403: a second admin must approve.
       x-streamcore-min-role: operator
       requestBody:
         required: false
@@ -1847,8 +1897,13 @@ components:
 
     Event:
       type: object
-      required: [partition, offset, timestamp, key, value, headers, dlq]
+      required: [partition, offset, timestamp, key, value, headers, dlq, redacted]
       properties:
+        redacted:
+          type: boolean
+          description: >-
+            True when the caller's role is below the workspace's `payloadMinRole` (ADR-0026): every `text` in key, value
+            and header values is null and `dlq` is null. Positions, sizes and header names remain.
         partition: { type: integer }
         offset: { type: integer, format: int64 }
         timestamp: { type: string, format: date-time }
@@ -1869,10 +1924,12 @@ components:
       required: [encoding, text, sizeBytes, truncated, redacted]
       properties:
         encoding: { type: string, enum: [utf8, json, base64] }
-        text: { type: string, description: 'Preview, at most the configured preview size.' }
+        text:
+          type: [string, "null"]
+          description: Preview, at most the configured preview size. Null only when the content is hidden for the caller's role.
         sizeBytes: { type: integer, description: 'Size of the original bytes.' }
         truncated: { type: boolean }
-        redacted: { type: boolean, description: 'True when at least one field was replaced with "[REDACTED]".' }
+        redacted: { type: boolean, description: 'True when at least one field was replaced with "[REDACTED]", or the whole text is hidden.' }
     EventPage:
       type: object
       required: [items, partition, startOffset, endOffset, nextOffset, scanned, scanLimitReached]
@@ -2001,6 +2058,20 @@ components:
       properties:
         user: { $ref: "#/components/schemas/User" }
         workspaces: { type: array, items: { $ref: "#/components/schemas/Membership" } }
+    WorkspaceSettings:
+      type: object
+      required: [requireSecondApprover, payloadMinRole, warning]
+      properties:
+        requireSecondApprover:
+          type: boolean
+          description: When true, the person who planned a production replay cannot approve it. Default false.
+        payloadMinRole:
+          type: string
+          enum: [viewer, operator, admin, owner]
+          description: The lowest role that sees record keys, values and header values. Default viewer.
+        warning:
+          type: [string, "null"]
+          description: Set when a second approver is required and there is only one admin or owner.
     Workspace:
       type: object
       required: [id, slug, name, createdAt]
@@ -2201,7 +2272,12 @@ components:
             partition: { type: integer, minimum: 0 }
             fromOffset: { type: integer, format: int64, minimum: 0 }
             toOffset: { type: integer, format: int64, minimum: 0, description: 'Inclusive.' }
-            filter: { type: string, maxLength: 200, description: 'Same matching as the event browser (redacted text).' }
+            filter:
+              type: [string, "null"]
+              maxLength: 200
+              description: >-
+                Same matching as the event browser (redacted text). Null in responses to a caller below the workspace's
+                payload role.
     ReplayTarget:
           type: object
           additionalProperties: false
