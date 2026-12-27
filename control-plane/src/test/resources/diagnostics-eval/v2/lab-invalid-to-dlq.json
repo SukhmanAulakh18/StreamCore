@@ -1,0 +1,117 @@
+{
+  "id" : "lab-invalid-to-dlq",
+  "title" : "Lab: invalid records sent to the DLQ",
+  "origin" : "lab",
+  "split" : "tune",
+  "description" : "20 % of the records are invalid and the consumer sends them to its dead letter queue.",
+  "lab" : {
+    "experiment" : "invalid_schema",
+    "bugs" : [ ],
+    "config" : {
+      "events" : 6000,
+      "maxDurationSeconds" : 600,
+      "ratePerSecond" : 50
+    },
+    "warmupSeconds" : 25,
+    "capturedOn" : "2026-12-27",
+    "labelReason" : "invalid_schema with no seeded bug: about 10 invalid records per second are written to the dead letter queue while the consumer keeps up with the rest."
+  },
+  "snapshot" : {
+    "clusterId" : "lab-cluster",
+    "firstAt" : "2026-12-27T19:00:22.324219Z",
+    "secondAt" : "2026-12-27T19:00:37.436611Z",
+    "windowMillis" : 15112,
+    "cluster" : {
+      "brokerCount" : 1,
+      "controllerId" : 1
+    },
+    "topics" : [ {
+      "name" : "lab-00000000-0000-0000-0000-000000000004-orders",
+      "internal" : false,
+      "dlq" : false,
+      "partitions" : [ {
+        "partition" : 0,
+        "leader" : 1,
+        "replicas" : [ 1 ],
+        "isr" : [ 1 ],
+        "startOffset" : 0,
+        "endOffset1" : 356,
+        "endOffset2" : 574
+      }, {
+        "partition" : 1,
+        "leader" : 1,
+        "replicas" : [ 1 ],
+        "isr" : [ 1 ],
+        "startOffset" : 0,
+        "endOffset1" : 527,
+        "endOffset2" : 820
+      }, {
+        "partition" : 2,
+        "leader" : 1,
+        "replicas" : [ 1 ],
+        "isr" : [ 1 ],
+        "startOffset" : 0,
+        "endOffset1" : 437,
+        "endOffset2" : 682
+      } ]
+    }, {
+      "name" : "lab-00000000-0000-0000-0000-000000000004-orders-dlq",
+      "internal" : false,
+      "dlq" : true,
+      "partitions" : [ {
+        "partition" : 0,
+        "leader" : 1,
+        "replicas" : [ 1 ],
+        "isr" : [ 1 ],
+        "startOffset" : 0,
+        "endOffset1" : 232,
+        "endOffset2" : 384
+      } ]
+    } ],
+    "groups" : [ {
+      "id" : "lab-00000000-0000-0000-0000-000000000004-processor",
+      "state1" : "STABLE",
+      "state2" : "STABLE",
+      "members" : 1,
+      "partitions" : [ {
+        "topic" : "lab-00000000-0000-0000-0000-000000000004-orders",
+        "partition" : 0,
+        "committed1" : 356,
+        "committed2" : 573,
+        "endOffset1" : 356,
+        "endOffset2" : 574,
+        "ownerMemberId" : "consumer-lab-00000000-0000-0000-0000-000000000004-processor-8-01d82065-4121-448d-9896-c292fdb386fe"
+      }, {
+        "topic" : "lab-00000000-0000-0000-0000-000000000004-orders",
+        "partition" : 1,
+        "committed1" : 526,
+        "committed2" : 820,
+        "endOffset1" : 527,
+        "endOffset2" : 820,
+        "ownerMemberId" : "consumer-lab-00000000-0000-0000-0000-000000000004-processor-8-01d82065-4121-448d-9896-c292fdb386fe"
+      }, {
+        "topic" : "lab-00000000-0000-0000-0000-000000000004-orders",
+        "partition" : 2,
+        "committed1" : 436,
+        "committed2" : 682,
+        "endOffset1" : 437,
+        "endOffset2" : 682,
+        "ownerMemberId" : "consumer-lab-00000000-0000-0000-0000-000000000004-processor-8-01d82065-4121-448d-9896-c292fdb386fe"
+      } ]
+    } ],
+    "limits" : {
+      "maxTopics" : 500,
+      "maxGroups" : 200,
+      "topicsCapped" : false,
+      "groupsCapped" : false
+    }
+  },
+  "expected" : {
+    "primary" : "dlq-inflow",
+    "causes" : [ "dlq-inflow" ],
+    "evidence" : [ {
+      "kind" : "topic",
+      "topic" : "lab-00000000-0000-0000-0000-000000000004-orders-dlq"
+    } ]
+  }
+}

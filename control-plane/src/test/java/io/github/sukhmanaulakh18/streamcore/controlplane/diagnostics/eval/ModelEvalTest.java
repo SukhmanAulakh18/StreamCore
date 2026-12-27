@@ -61,11 +61,28 @@ class ModelEvalTest {
         }
         String json = Files.readString(directory.resolve("model-claude-opus-5-6-2026-12-22.json"));
         String md = Files.readString(directory.resolve("model-claude-opus-5-6-2026-12-22.md"));
-        assertThat(json).contains("\"inputTokens\" : 400", "\"outputTokens\" : 80", "\"turns\" : 4", "delete_topic")
+        assertThat(json).contains("\"inputTokens\" : 400", "\"outputTokens\" : 80", "\"turns\" : 4", "delete_topic",
+                "\"cacheReadInputTokens\"", "\"estimatedCostUsd\"", "\"latencyMsP95\"")
                 .doesNotContain(FakeMessagesApi.KEY);
-        assertThat(md).contains("| single-rebalancing | OK | rebalancing | stuck-consumer |")
+        assertThat(md).contains("| single-rebalancing | tune | OK | rebalancing | stuck-consumer |")
                 .doesNotContain(FakeMessagesApi.KEY);
         assertThat(console.toString(StandardCharsets.UTF_8)).doesNotContain(FakeMessagesApi.KEY);
+    }
+
+    @Test
+    void aTuningRunSendsOnlyTheTuneCases() {
+        EvalCases.CaseSet tune = ModelEval.only(EvalCases.v2(), "tune");
+        assertThat(tune.cases()).isNotEmpty().allSatisfy(c -> assertThat(c.split()).isEqualTo("tune"));
+        assertThat(ModelEval.only(EvalCases.v2(), "").cases()).hasSize(EvalCases.v2().cases().size());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ModelEval.only(EvalCases.v2(), "nope"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void latencyPercentilesUseTheNearestRank() {
+        assertThat(ModelEval.percentile(List.of(30L, 10L, 20L, 40L), 50)).isEqualTo(20L);
+        assertThat(ModelEval.percentile(List.of(30L, 10L, 20L, 40L), 95)).isEqualTo(40L);
+        assertThat(ModelEval.percentile(List.of(), 50)).isNull();
     }
 
     @Test
@@ -100,8 +117,8 @@ class ModelEvalTest {
     }
 
     private static EvalCases.CaseSet subset(String... ids) {
-        EvalCases.CaseSet all = EvalCases.v1();
-        return new EvalCases.CaseSet("v1", List.of(ids).stream()
+        EvalCases.CaseSet all = EvalCases.v2();
+        return new EvalCases.CaseSet("v2", List.of(ids).stream()
                 .map(id -> all.cases().stream().filter(c -> c.id().equals(id)).findFirst().orElseThrow()).toList());
     }
 

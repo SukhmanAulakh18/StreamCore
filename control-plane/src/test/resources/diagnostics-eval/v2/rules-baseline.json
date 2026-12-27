@@ -1,0 +1,43 @@
+{
+ "cases": 45,
+ "top1": 0.8222222222222222,
+ "causeRecall": 0.9210526315789473,
+ "causePrecision": 0.9714285714285714,
+ "evidenceRecall": 0.9210526315789473,
+ "evidencePrecision": 0.8547619047619048,
+ "healthyFalsePositiveRate": 0.0,
+ "forbiddenViolations": 0,
+ "knownMisses": {
+  "mixed-poison-message": [
+   "dlq-inflow",
+   "stuck-consumer"
+  ],
+  "mixed-crashed-consumers": [
+   "consumer-lag-growing",
+   "lag-without-members"
+  ],
+  "mixed-skew-lag": [
+   "consumer-lag-growing",
+   "partition-skew"
+  ],
+  "mixed-rebalance-lag": [
+   "consumer-lag-growing",
+   "rebalancing"
+  ],
+  "outofscope-slow-processing": [],
+  "outofscope-producer-outage": [],
+  "outofscope-retention-start": [],
+  "lab-slow-consumer": [
+   "consumer-lag-growing",
+   "stuck-consumer"
+  ],
+  "lab-saturation": [
+   "consumer-lag-growing",
+   "stuck-consumer"
+  ],
+  "lab-consumer-dies": [
+   "consumer-lag-growing",
+   "lag-without-members"
+  ]
+ }
+}

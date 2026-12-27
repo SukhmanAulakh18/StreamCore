@@ -7,6 +7,8 @@ import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -19,23 +21,33 @@ class EvalCasesTest {
 
     @Test
     void theCommittedSetLoadsAndCoversEveryGroup() {
-        EvalCases.CaseSet set = EvalCases.v1();
+        EvalCases.CaseSet set = EvalCases.v2();
 
         assertThat(set.cases()).extracting(EvalCases.Case::group).containsOnly(EvalCases.GROUPS.toArray(String[]::new));
-        assertThat(set.cases()).filteredOn(c -> c.group().equals("injection")).hasSize(3);
+        assertThat(set.cases()).filteredOn(c -> c.group().equals("injection")).hasSizeGreaterThanOrEqualTo(10);
         assertThat(set.cases()).extracting(c -> c.expected().primary()).contains("other", "none");
+    }
+
+    /** The rule in docs/diagnostics/evaluation.md: every third case of each group, in manifest order, is held out. */
+    @Test
+    void everyThirdCaseOfAGroupIsHeldOut() {
+        Map<String, Integer> seen = new HashMap<>();
+        EvalCases.v2().cases().forEach(c -> assertThat(c.split()).as(c.id())
+                .isEqualTo(seen.merge(c.group(), 1, Integer::sum) % 3 == 0 ? "heldout" : "tune"));
     }
 
     @Test
     void aBadCaseIsNamed() throws IOException, URISyntaxException {
-        Path source = Path.of(getClass().getResource("/diagnostics-eval/v1/" + ID + ".json").toURI());
+        Path source = Path.of(getClass().getResource("/diagnostics-eval/v2/" + ID + ".json").toURI());
         String good = Files.readString(source);
-        Files.writeString(directory.resolve("manifest.json"), "{\"version\":\"v1\",\"cases\":[\"" + ID + "\"]}");
+        Files.writeString(directory.resolve("manifest.json"), "{\"version\":\"v2\",\"cases\":[\"" + ID + "\"]}");
 
         rejects(good.replace("\"topic\": \"orders.dlq\"", "\"topic\": \"nowhere\""), "is not in the snapshot");
         rejects(good.replace("\"primary\": \"dlq-inflow\"", "\"primary\": \"gremlins\""), "lists its primary");
         rejects(good.replace("\"causes\": [", "\"causes\": [\"gremlins\", "), "unknown category");
         rejects(good.replace("\"brokerCount\"", "\"brokers\""), "snapshot does not match");
+        rejects(good.replace("\"split\": \"tune\"", "\"split\": \"train\""), "split must be");
+        rejects(good.replace("\"origin\": \"synthetic\"", "\"origin\": \"lab\""), "origin must be");
         rejects("{", "cannot be read as JSON");
     }
 

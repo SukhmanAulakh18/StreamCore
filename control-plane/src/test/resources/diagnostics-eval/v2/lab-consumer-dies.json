@@ -1,0 +1,117 @@
+{
+  "id" : "lab-consumer-dies",
+  "title" : "Lab: the only consumer dies and producers carry on",
+  "origin" : "lab",
+  "split" : "tune",
+  "description" : "The consumer throws on the first invalid record, leaves its group and is not restarted.",
+  "lab" : {
+    "experiment" : "invalid_schema",
+    "bugs" : [ "crash_on_invalid" ],
+    "config" : {
+      "events" : 12000,
+      "maxDurationSeconds" : 600,
+      "ratePerSecond" : 100
+    },
+    "warmupSeconds" : 25,
+    "capturedOn" : "2026-12-27",
+    "labelReason" : "invalid_schema with the seeded bug crash_on_invalid: the consumer stops at the first invalid record and leaves the group, and 100 records per second keep arriving. The group has no members and its lag grows."
+  },
+  "snapshot" : {
+    "clusterId" : "lab-cluster",
+    "firstAt" : "2026-12-27T19:01:04.523644Z",
+    "secondAt" : "2026-12-27T19:01:19.637104Z",
+    "windowMillis" : 15113,
+    "cluster" : {
+      "brokerCount" : 1,
+      "controllerId" : 1
+    },
+    "topics" : [ {
+      "name" : "lab-00000000-0000-0000-0000-000000000005-orders",
+      "internal" : false,
+      "dlq" : false,
+      "partitions" : [ {
+        "partition" : 0,
+        "leader" : 1,
+        "replicas" : [ 1 ],
+        "isr" : [ 1 ],
+        "startOffset" : 0,
+        "endOffset1" : 715,
+        "endOffset2" : 1101
+      }, {
+        "partition" : 1,
+        "leader" : 1,
+        "replicas" : [ 1 ],
+        "isr" : [ 1 ],
+        "startOffset" : 0,
+        "endOffset1" : 1024,
+        "endOffset2" : 1641
+      }, {
+        "partition" : 2,
+        "leader" : 1,
+        "replicas" : [ 1 ],
+        "isr" : [ 1 ],
+        "startOffset" : 0,
+        "endOffset1" : 836,
+        "endOffset2" : 1345
+      } ]
+    }, {
+      "name" : "lab-00000000-0000-0000-0000-000000000005-orders-dlq",
+      "internal" : false,
+      "dlq" : true,
+      "partitions" : [ {
+        "partition" : 0,
+        "leader" : 1,
+        "replicas" : [ 1 ],
+        "isr" : [ 1 ],
+        "startOffset" : 0,
+        "endOffset1" : 0,
+        "endOffset2" : 0
+      } ]
+    } ],
+    "groups" : [ {
+      "id" : "lab-00000000-0000-0000-0000-000000000005-processor",
+      "state1" : "EMPTY",
+      "state2" : "EMPTY",
+      "members" : 0,
+      "partitions" : [ {
+        "topic" : "lab-00000000-0000-0000-0000-000000000005-orders",
+        "partition" : 0,
+        "committed1" : 22,
+        "committed2" : 22,
+        "endOffset1" : 715,
+        "endOffset2" : 1101,
+        "ownerMemberId" : null
+      }, {
+        "topic" : "lab-00000000-0000-0000-0000-000000000005-orders",
+        "partition" : 1,
+        "committed1" : 20,
+        "committed2" : 20,
+        "endOffset1" : 1024,
+        "endOffset2" : 1641,
+        "ownerMemberId" : null
+      }, {
+        "topic" : "lab-00000000-0000-0000-0000-000000000005-orders",
+        "partition" : 2,
+        "committed1" : 18,
+        "committed2" : 18,
+        "endOffset1" : 836,
+        "endOffset2" : 1345,
+        "ownerMemberId" : null
+      } ]
+    } ],
+    "limits" : {
+      "maxTopics" : 500,
+      "maxGroups" : 200,
+      "topicsCapped" : false,
+      "groupsCapped" : false
+    }
+  },
+  "expected" : {
+    "primary" : "lag-without-members",
+    "causes" : [ "lag-without-members", "consumer-lag-growing" ],
+    "evidence" : [ {
+      "kind" : "group",
+      "group" : "lab-00000000-0000-0000-0000-000000000005-processor"
+    } ]
+  }
+}

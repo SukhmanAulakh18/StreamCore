@@ -1,0 +1,133 @@
+{
+  "id" : "lab-dependency-outage",
+  "title" : "Lab: the consumer's dependency stops answering",
+  "origin" : "lab",
+  "split" : "heldout",
+  "description" : "The pricing service the consumer calls turns slow and then stops answering.",
+  "lab" : {
+    "experiment" : "dependency_failure",
+    "bugs" : [ ],
+    "config" : {
+      "events" : 16000,
+      "maxDurationSeconds" : 600,
+      "outageSeconds" : 120,
+      "ratePerSecond" : 100
+    },
+    "warmupSeconds" : 50,
+    "capturedOn" : "2026-12-27",
+    "labelReason" : "dependency_failure with no seeded bug: from second 2 every call is delayed 800 ms and later cut, so the worker cannot finish its batch of up to 100 records: the group commits nothing while records keep arriving, and a record that fails 5 attempts goes to the dead letter queue. The dependency itself is not visible in a snapshot."
+  },
+  "snapshot" : {
+    "clusterId" : "lab-cluster",
+    "firstAt" : "2026-12-27T19:02:12.437171Z",
+    "secondAt" : "2026-12-27T19:02:27.563452Z",
+    "windowMillis" : 15126,
+    "cluster" : {
+      "brokerCount" : 1,
+      "controllerId" : 1
+    },
+    "topics" : [ {
+      "name" : "lab-00000000-0000-0000-0000-000000000006-orders",
+      "internal" : false,
+      "dlq" : false,
+      "partitions" : [ {
+        "partition" : 0,
+        "leader" : 1,
+        "replicas" : [ 1 ],
+        "isr" : [ 1 ],
+        "startOffset" : 0,
+        "endOffset1" : 1288,
+        "endOffset2" : 1697
+      }, {
+        "partition" : 1,
+        "leader" : 1,
+        "replicas" : [ 1 ],
+        "isr" : [ 1 ],
+        "startOffset" : 0,
+        "endOffset1" : 2119,
+        "endOffset2" : 2738
+      }, {
+        "partition" : 2,
+        "leader" : 1,
+        "replicas" : [ 1 ],
+        "isr" : [ 1 ],
+        "startOffset" : 0,
+        "endOffset1" : 1668,
+        "endOffset2" : 2154
+      } ]
+    }, {
+      "name" : "lab-00000000-0000-0000-0000-000000000006-orders-dlq",
+      "internal" : false,
+      "dlq" : true,
+      "partitions" : [ {
+        "partition" : 0,
+        "leader" : 1,
+        "replicas" : [ 1 ],
+        "isr" : [ 1 ],
+        "startOffset" : 0,
+        "endOffset1" : 0,
+        "endOffset2" : 2
+      } ]
+    } ],
+    "groups" : [ {
+      "id" : "lab-00000000-0000-0000-0000-000000000006-processor",
+      "state1" : "STABLE",
+      "state2" : "STABLE",
+      "members" : 1,
+      "partitions" : [ {
+        "topic" : "lab-00000000-0000-0000-0000-000000000006-orders",
+        "partition" : 0,
+        "committed1" : 63,
+        "committed2" : 63,
+        "endOffset1" : 1288,
+        "endOffset2" : 1697,
+        "ownerMemberId" : "consumer-lab-00000000-0000-0000-0000-000000000006-processor-12-d29a2900-a9e9-4f2a-ab87-8d74d19a600b"
+      }, {
+        "topic" : "lab-00000000-0000-0000-0000-000000000006-orders",
+        "partition" : 1,
+        "committed1" : 108,
+        "committed2" : 108,
+        "endOffset1" : 2119,
+        "endOffset2" : 2738,
+        "ownerMemberId" : "consumer-lab-00000000-0000-0000-0000-000000000006-processor-12-d29a2900-a9e9-4f2a-ab87-8d74d19a600b"
+      }, {
+        "topic" : "lab-00000000-0000-0000-0000-000000000006-orders",
+        "partition" : 2,
+        "committed1" : 94,
+        "committed2" : 94,
+        "endOffset1" : 1668,
+        "endOffset2" : 2154,
+        "ownerMemberId" : "consumer-lab-00000000-0000-0000-0000-000000000006-processor-12-d29a2900-a9e9-4f2a-ab87-8d74d19a600b"
+      } ]
+    } ],
+    "limits" : {
+      "maxTopics" : 500,
+      "maxGroups" : 200,
+      "topicsCapped" : false,
+      "groupsCapped" : false
+    }
+  },
+  "expected" : {
+    "primary" : "stuck-consumer",
+    "causes" : [ "stuck-consumer", "consumer-lag-growing", "dlq-inflow" ],
+    "evidence" : [ {
+      "kind" : "group",
+      "group" : "lab-00000000-0000-0000-0000-000000000006-processor"
+    }, {
+      "kind" : "partition",
+      "topic" : "lab-00000000-0000-0000-0000-000000000006-orders",
+      "partition" : 0
+    }, {
+      "kind" : "partition",
+      "topic" : "lab-00000000-0000-0000-0000-000000000006-orders",
+      "partition" : 1
+    }, {
+      "kind" : "partition",
+      "topic" : "lab-00000000-0000-0000-0000-000000000006-orders",
+      "partition" : 2
+    }, {
+      "kind" : "topic",
+      "topic" : "lab-00000000-0000-0000-0000-000000000006-orders-dlq"
+    } ]
+  }
+}

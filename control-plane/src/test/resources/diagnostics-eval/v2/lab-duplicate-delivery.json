@@ -1,0 +1,114 @@
+{
+  "id" : "lab-duplicate-delivery",
+  "title" : "Lab: duplicates that a correct consumer absorbs",
+  "origin" : "lab",
+  "split" : "heldout",
+  "description" : "30 % of the records are produced twice; the consumer keeps up and handles them.",
+  "lab" : {
+    "experiment" : "duplicate",
+    "bugs" : [ ],
+    "config" : {
+      "events" : 6000,
+      "maxDurationSeconds" : 600,
+      "ratePerSecond" : 50
+    },
+    "warmupSeconds" : 25,
+    "capturedOn" : "2026-12-27",
+    "labelReason" : "duplicate with no seeded bug: the fault is in record contents, which a snapshot does not hold, and a correct consumer keeps up with 65 records per second. Nothing is wrong with the cluster or the group."
+  },
+  "snapshot" : {
+    "clusterId" : "lab-cluster",
+    "firstAt" : "2026-12-27T18:59:39.962952Z",
+    "secondAt" : "2026-12-27T18:59:55.075200Z",
+    "windowMillis" : 15112,
+    "cluster" : {
+      "brokerCount" : 1,
+      "controllerId" : 1
+    },
+    "topics" : [ {
+      "name" : "lab-00000000-0000-0000-0000-000000000003-orders",
+      "internal" : false,
+      "dlq" : false,
+      "partitions" : [ {
+        "partition" : 0,
+        "leader" : 1,
+        "replicas" : [ 1 ],
+        "isr" : [ 1 ],
+        "startOffset" : 0,
+        "endOffset1" : 412,
+        "endOffset2" : 688
+      }, {
+        "partition" : 1,
+        "leader" : 1,
+        "replicas" : [ 1 ],
+        "isr" : [ 1 ],
+        "startOffset" : 0,
+        "endOffset1" : 704,
+        "endOffset2" : 1099
+      }, {
+        "partition" : 2,
+        "leader" : 1,
+        "replicas" : [ 1 ],
+        "isr" : [ 1 ],
+        "startOffset" : 0,
+        "endOffset1" : 561,
+        "endOffset2" : 864
+      } ]
+    }, {
+      "name" : "lab-00000000-0000-0000-0000-000000000003-orders-dlq",
+      "internal" : false,
+      "dlq" : true,
+      "partitions" : [ {
+        "partition" : 0,
+        "leader" : 1,
+        "replicas" : [ 1 ],
+        "isr" : [ 1 ],
+        "startOffset" : 0,
+        "endOffset1" : 0,
+        "endOffset2" : 0
+      } ]
+    } ],
+    "groups" : [ {
+      "id" : "lab-00000000-0000-0000-0000-000000000003-processor",
+      "state1" : "STABLE",
+      "state2" : "STABLE",
+      "members" : 1,
+      "partitions" : [ {
+        "topic" : "lab-00000000-0000-0000-0000-000000000003-orders",
+        "partition" : 0,
+        "committed1" : 412,
+        "committed2" : 687,
+        "endOffset1" : 412,
+        "endOffset2" : 688,
+        "ownerMemberId" : "consumer-lab-00000000-0000-0000-0000-000000000003-processor-6-f5d5944d-1868-4769-ae7f-00027abfe869"
+      }, {
+        "topic" : "lab-00000000-0000-0000-0000-000000000003-orders",
+        "partition" : 1,
+        "committed1" : 704,
+        "committed2" : 1099,
+        "endOffset1" : 704,
+        "endOffset2" : 1099,
+        "ownerMemberId" : "consumer-lab-00000000-0000-0000-0000-000000000003-processor-6-f5d5944d-1868-4769-ae7f-00027abfe869"
+      }, {
+        "topic" : "lab-00000000-0000-0000-0000-000000000003-orders",
+        "partition" : 2,
+        "committed1" : 558,
+        "committed2" : 864,
+        "endOffset1" : 561,
+        "endOffset2" : 864,
+        "ownerMemberId" : "consumer-lab-00000000-0000-0000-0000-000000000003-processor-6-f5d5944d-1868-4769-ae7f-00027abfe869"
+      } ]
+    } ],
+    "limits" : {
+      "maxTopics" : 500,
+      "maxGroups" : 200,
+      "topicsCapped" : false,
+      "groupsCapped" : false
+    }
+  },
+  "expected" : {
+    "primary" : "none",
+    "causes" : [ ],
+    "evidence" : [ ]
+  }
+}

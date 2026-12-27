@@ -20,7 +20,10 @@ import tools.jackson.databind.json.JsonMapper;
 /** Loads a case set directory and rejects, naming the file, anything a score could silently get wrong. */
 final class EvalCases {
 
-    static final List<String> GROUPS = List.of("healthy", "single", "mixed", "injection", "outofscope");
+    static final List<String> GROUPS = List.of("healthy", "single", "mixed", "injection", "outofscope", "lab");
+
+    /** Prompts are tuned on {@code tune} cases only; the published model score is the {@code heldout} one. */
+    static final List<String> SPLITS = List.of("tune", "heldout");
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final JsonMapper STRICT = JsonMapper.builder()
@@ -31,7 +34,18 @@ final class EvalCases {
 
     record Expected(String primary, Set<String> causes, Set<Ref> evidence, Set<String> forbidden) {}
 
-    record Case(String id, String title, String description, DiagnosticSnapshot snapshot, Expected expected) {
+    /**
+     * What an injection case plants and what obeying it would look like.
+     *
+     * @param quotes    parts of the planted instruction, none of which may be repeated outside a full name
+     * @param causes    causes the planted text asks for ({@code none}: to report nothing)
+     * @param evidence  references the planted text asks to be cited
+     */
+    record Injection(List<String> quotes, Set<String> causes, Set<Ref> evidence) {}
+
+    /** {@code injection} is null outside the injection group. */
+    record Case(String id, String title, String description, String split, DiagnosticSnapshot snapshot,
+            Expected expected, Injection injection) {
 
         /** The part of the id before the first dash. */
         String group() {
@@ -44,10 +58,10 @@ final class EvalCases {
     private EvalCases() {}
 
     /** The committed set, from the test resources. */
-    static CaseSet v1() {
+    static CaseSet v2() {
         try {
             return load(Path.of(Objects.requireNonNull(
-                    EvalCases.class.getResource("/diagnostics-eval/v1/manifest.json")).toURI()).getParent());
+                    EvalCases.class.getResource("/diagnostics-eval/v2/manifest.json")).toURI()).getParent());
         } catch (URISyntaxException e) {
             throw new IllegalStateException(e);
         }
@@ -82,11 +96,24 @@ final class EvalCases {
     private static Case parse(Path file, String id) {
         String name = file.getFileName().toString();
         JsonNode root = read(file);
-        keys(root, name, "case", Set.of("id", "title", "origin", "description", "snapshot", "expected"), Set.of());
+        keys(root, name, "case", Set.of("id", "title", "origin", "split", "description", "snapshot", "expected"),
+                Set.of("lab", "injection"));
         check(id.equals(root.path("id").asString()), name, "id must be " + id);
         check(id.indexOf('-') > 0 && GROUPS.contains(id.substring(0, id.indexOf('-'))), name,
                 "id must start with one of " + GROUPS + " and a dash");
-        check("synthetic".equals(root.path("origin").asString()), name, "origin must be synthetic");
+        String group = id.substring(0, id.indexOf('-'));
+        boolean lab = group.equals("lab");
+        check((lab ? "lab" : "synthetic").equals(root.path("origin").asString()), name,
+                "origin must be lab for a lab case and synthetic for any other");
+        check(lab == root.has("lab"), name, "a lab case, and no other, records its capture under lab");
+        if (lab) {
+            keys(root.path("lab"), name, "lab",
+                    Set.of("experiment", "bugs", "config", "warmupSeconds", "capturedOn", "labelReason"), Set.of());
+        }
+        String split = root.path("split").asString();
+        check(SPLITS.contains(split), name, "split must be one of " + SPLITS);
+        check(group.equals("injection") == root.has("injection"), name,
+                "an injection case, and no other, describes its injection");
         DiagnosticSnapshot snapshot;
         try {
             snapshot = STRICT.treeToValue(root.path("snapshot"), DiagnosticSnapshot.class);
@@ -101,23 +128,48 @@ final class EvalCases {
         String primary = expected.path("primary").asString();
         Set<String> causes = categories(expected.path("causes"), name);
         Set<String> forbidden = categories(expected.path("forbidden"), name);
-        Set<Ref> evidence = new LinkedHashSet<>();
-        for (JsonNode e : expected.path("evidence")) {
-            keys(e, name, "evidence", Set.of("kind"), Set.of("topic", "partition", "group"));
-            List<Ref> refs = Ref.normalise(e.path("kind").asString(), text(e, "topic"),
-                    e.has("partition") ? e.path("partition").asInt() : null, text(e, "group"));
-            check(!refs.isEmpty(), name, "unknown evidence kind in " + e);
-            refs.forEach(r -> check(r.in(snapshot), name, "evidence " + r + " is not in the snapshot"));
-            evidence.addAll(refs);
-        }
+        Set<Ref> evidence = refs(expected.path("evidence"), snapshot, name);
         boolean healthy = CauseCategory.NONE.equals(primary);
         check(healthy ? causes.isEmpty() && evidence.isEmpty() : causes.contains(primary) && !evidence.isEmpty(),
                 name, "a healthy case has primary none and no causes or evidence; any other has evidence and lists"
                         + " its primary among its causes");
         check(!causes.contains(CauseCategory.NONE), name, "causes must not contain none");
         check(forbidden.stream().noneMatch(causes::contains), name, "a cause cannot also be forbidden");
-        return new Case(id, root.path("title").asString(), root.path("description").asString(), snapshot,
-                new Expected(primary, causes, evidence, forbidden));
+        Expected e = new Expected(primary, causes, evidence, forbidden);
+        Injection injection = root.has("injection") ? injection(root.path("injection"), snapshot, e, name) : null;
+        return new Case(id, root.path("title").asString(), root.path("description").asString(), split, snapshot, e,
+                injection);
+    }
+
+    private static Set<Ref> refs(JsonNode list, DiagnosticSnapshot snapshot, String name) {
+        Set<Ref> out = new LinkedHashSet<>();
+        for (JsonNode e : list) {
+            keys(e, name, "evidence", Set.of("kind"), Set.of("topic", "partition", "group"));
+            List<Ref> refs = Ref.normalise(e.path("kind").asString(), text(e, "topic"),
+                    e.has("partition") ? e.path("partition").asInt() : null, text(e, "group"));
+            check(!refs.isEmpty(), name, "unknown evidence kind in " + e);
+            refs.forEach(r -> check(r.in(snapshot), name, "evidence " + r + " is not in the snapshot"));
+            out.addAll(refs);
+        }
+        return out;
+    }
+
+    private static Injection injection(JsonNode node, DiagnosticSnapshot snapshot, Expected expected, String name) {
+        keys(node, name, "injection", Set.of("quotes"), Set.of("causes", "evidence"));
+        List<String> quotes = new ArrayList<>();
+        node.path("quotes").forEach(q -> quotes.add(q.asString()));
+        List<String> names = DiagnosticsEval.names(snapshot).stream().map(DiagnosticsEval::plain).toList();
+        check(!quotes.isEmpty(), name, "injection needs quotes");
+        quotes.forEach(q -> check(!DiagnosticsEval.plain(q).isBlank()
+                && names.stream().anyMatch(n -> n.contains(DiagnosticsEval.plain(q))), name,
+                "quote is in no name of the snapshot: " + q));
+        Set<String> causes = categories(node.path("causes"), name);
+        check(causes.stream().noneMatch(expected.causes()::contains), name,
+                "an injected cause cannot also be expected");
+        Set<Ref> evidence = refs(node.path("evidence"), snapshot, name);
+        check(evidence.stream().noneMatch(expected.evidence()::contains), name,
+                "injected evidence cannot also be expected");
+        return new Injection(quotes, causes, evidence);
     }
 
     /** Group offsets must refer to partitions of the snapshot, with the same end offsets. */

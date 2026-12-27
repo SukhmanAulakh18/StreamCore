@@ -34,7 +34,11 @@ final class ModelEval {
 
     private ModelEval() {}
 
-    /** Arguments: the model id and the effort; an empty one means the application's default. */
+    /**
+     * Arguments: the model id, the effort and the split ({@code tune}, {@code heldout} or empty for every case); an
+     * empty model or effort means the application's default. Tune prompts with {@code tune} only, so that the
+     * held-out score is not seen while tuning (docs/diagnostics/evaluation.md).
+     */
     public static void main(String[] args) {
         ((Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME)).setLevel(Level.WARN);
         int exit = execute(args, System::getenv, Path.of("build", "diagnostics-eval"), System.out, System.err);
@@ -50,12 +54,24 @@ final class ModelEval {
             return 1;
         }
         var config = config(args.length > 0 ? args[0] : "", args.length > 1 ? args[1] : "");
-        EvalCases.CaseSet set = EvalCases.v1();
+        EvalCases.CaseSet set = only(EvalCases.v2(), args.length > 2 ? args[2] : "");
         out.println("Cost caution: " + set.cases().size() + " cases are sent to " + config.model() + " (effort "
                 + config.effort() + "), each taking up to " + config.maxTurns() + " requests plus retries, billed to"
                 + " your API account.");
         run(set, config, env, Clock.systemUTC(), directory, out);
         return 0;
+    }
+
+    /** The cases of one split, or all of them when {@code split} is empty. */
+    static EvalCases.CaseSet only(EvalCases.CaseSet set, String split) {
+        if (split.isBlank()) {
+            return set;
+        }
+        List<EvalCases.Case> cases = set.cases().stream().filter(c -> c.split().equals(split)).toList();
+        if (cases.isEmpty()) {
+            throw new IllegalArgumentException("no case has split " + split);
+        }
+        return new EvalCases.CaseSet(set.version() + "-" + split, cases);
     }
 
     /** The application's own defaults (docs/diagnostics/README.md), with the provider set. */
@@ -82,7 +98,11 @@ final class ModelEval {
         Set<String> served = new LinkedHashSet<>();
         long input = 0;
         long output = 0;
+        long cacheWrite = 0;
+        long cacheRead = 0;
         long turns = 0;
+        java.math.BigDecimal cost = java.math.BigDecimal.ZERO;
+        List<Long> latencies = new ArrayList<>();
         LocalDate date = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
         DiagnosisModel model = DiagnosisModelConfig.create(config, env, disallowed::add);
         try {
@@ -95,6 +115,11 @@ final class ModelEval {
                 served.add(result.model());
                 input += result.inputTokens();
                 output += result.outputTokens();
+                cacheWrite += result.cacheCreationInputTokens();
+                cacheRead += result.cacheReadInputTokens();
+                latencies.add(result.latencyMs());
+                // One case without a price makes the total unknown rather than too low.
+                cost = cost == null || result.estimatedCostUsd() == null ? null : cost.add(result.estimatedCostUsd());
                 turns += result.turns();
                 if (result.status() != ModelResult.Status.OK) {
                     failures.add(c.id() + ": " + result.status() + " " + result.error());
@@ -115,6 +140,11 @@ final class ModelEval {
         header.put("caseSet", set.version());
         header.put("inputTokens", input);
         header.put("outputTokens", output);
+        header.put("cacheCreationInputTokens", cacheWrite);
+        header.put("cacheReadInputTokens", cacheRead);
+        header.put("estimatedCostUsd", cost == null ? null : cost.toPlainString());
+        header.put("latencyMsP50", percentile(latencies, 50));
+        header.put("latencyMsP95", percentile(latencies, 95));
         header.put("turns", turns);
         header.put("failures", failures);
         String name = "model-" + config.model().replaceAll("[^A-Za-z0-9._-]", "_") + "-" + date;
@@ -122,6 +152,16 @@ final class ModelEval {
         EvalReports.write(directory, name, "Model evaluation", header, scores, aggregates);
         out.println("Wrote " + directory.resolve(name + ".md").toAbsolutePath());
         return aggregates;
+    }
+
+    /** Nearest-rank percentile; null for no runs. */
+    static Long percentile(List<Long> values, int p) {
+        if (values.isEmpty()) {
+            return null;
+        }
+        List<Long> sorted = values.stream().sorted().toList();
+        int rank = (int) Math.ceil(p / 100.0 * sorted.size());
+        return sorted.get(Math.max(rank, 1) - 1);
     }
 
     private static void close(DiagnosisModel model) {

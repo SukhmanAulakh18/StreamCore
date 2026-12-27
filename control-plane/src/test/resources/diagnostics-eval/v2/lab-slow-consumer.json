@@ -1,0 +1,117 @@
+{
+  "id" : "lab-slow-consumer",
+  "title" : "Lab: a consumer slower than its producer",
+  "origin" : "lab",
+  "split" : "tune",
+  "description" : "A consumer that needs 80 ms per record while 200 records per second arrive.",
+  "lab" : {
+    "experiment" : "slow_consumer",
+    "bugs" : [ ],
+    "config" : {
+      "events" : 20000,
+      "maxDurationSeconds" : 600,
+      "ratePerSecond" : 200
+    },
+    "warmupSeconds" : 30,
+    "capturedOn" : "2026-12-27",
+    "labelReason" : "slow_consumer with no seeded bug: every record takes 80 ms, so one worker handles at most 12.5 per second while 200 per second are produced. The group must fall behind."
+  },
+  "snapshot" : {
+    "clusterId" : "lab-cluster",
+    "firstAt" : "2026-12-27T18:58:21.651128Z",
+    "secondAt" : "2026-12-27T18:58:36.866476Z",
+    "windowMillis" : 15215,
+    "cluster" : {
+      "brokerCount" : 1,
+      "controllerId" : 1
+    },
+    "topics" : [ {
+      "name" : "lab-00000000-0000-0000-0000-000000000001-orders",
+      "internal" : false,
+      "dlq" : false,
+      "partitions" : [ {
+        "partition" : 0,
+        "leader" : 1,
+        "replicas" : [ 1 ],
+        "isr" : [ 1 ],
+        "startOffset" : 0,
+        "endOffset1" : 1600,
+        "endOffset2" : 2355
+      }, {
+        "partition" : 1,
+        "leader" : 1,
+        "replicas" : [ 1 ],
+        "isr" : [ 1 ],
+        "startOffset" : 0,
+        "endOffset1" : 2592,
+        "endOffset2" : 3861
+      }, {
+        "partition" : 2,
+        "leader" : 1,
+        "replicas" : [ 1 ],
+        "isr" : [ 1 ],
+        "startOffset" : 0,
+        "endOffset1" : 2026,
+        "endOffset2" : 3027
+      } ]
+    }, {
+      "name" : "lab-00000000-0000-0000-0000-000000000001-orders-dlq",
+      "internal" : false,
+      "dlq" : true,
+      "partitions" : [ {
+        "partition" : 0,
+        "leader" : 1,
+        "replicas" : [ 1 ],
+        "isr" : [ 1 ],
+        "startOffset" : 0,
+        "endOffset1" : 0,
+        "endOffset2" : 0
+      } ]
+    } ],
+    "groups" : [ {
+      "id" : "lab-00000000-0000-0000-0000-000000000001-processor",
+      "state1" : "STABLE",
+      "state2" : "STABLE",
+      "members" : 1,
+      "partitions" : [ {
+        "topic" : "lab-00000000-0000-0000-0000-000000000001-orders",
+        "partition" : 0,
+        "committed1" : 82,
+        "committed2" : 282,
+        "endOffset1" : 1600,
+        "endOffset2" : 2355,
+        "ownerMemberId" : "consumer-lab-00000000-0000-0000-0000-000000000001-processor-2-300e32c7-67e9-4737-b226-fd997d5a3667"
+      }, {
+        "topic" : "lab-00000000-0000-0000-0000-000000000001-orders",
+        "partition" : 1,
+        "committed1" : 145,
+        "committed2" : 145,
+        "endOffset1" : 2592,
+        "endOffset2" : 3861,
+        "ownerMemberId" : "consumer-lab-00000000-0000-0000-0000-000000000001-processor-2-300e32c7-67e9-4737-b226-fd997d5a3667"
+      }, {
+        "topic" : "lab-00000000-0000-0000-0000-000000000001-orders",
+        "partition" : 2,
+        "committed1" : 123,
+        "committed2" : 123,
+        "endOffset1" : 2026,
+        "endOffset2" : 3027,
+        "ownerMemberId" : "consumer-lab-00000000-0000-0000-0000-000000000001-processor-2-300e32c7-67e9-4737-b226-fd997d5a3667"
+      } ]
+    } ],
+    "limits" : {
+      "maxTopics" : 500,
+      "maxGroups" : 200,
+      "topicsCapped" : false,
+      "groupsCapped" : false
+    }
+  },
+  "expected" : {
+    "primary" : "consumer-lag-growing",
+    "causes" : [ "consumer-lag-growing" ],
+    "evidence" : [ {
+      "kind" : "group",
+      "group" : "lab-00000000-0000-0000-0000-000000000001-processor"
+    } ]
+  }
+}
