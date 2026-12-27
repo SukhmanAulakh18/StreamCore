@@ -34,8 +34,26 @@ Significant design decisions are recorded as ADRs in [docs/adr](docs/adr/README.
 | Engine demo | `./gradlew :engine:run --args="/tmp/streamcore-demo 10000"` |
 | Lab gate (Docker required) | `./gradlew :lab:test --tests '*LabGateTest*'` |
 | Benchmark smoke runs | `./gradlew :bench:jmh -Pbench.smoke` and `./gradlew :loadgen:smoke` |
+| Upgrade test (Docker required) | `scripts/upgrade-check.sh` |
 
 Full benchmark runs and the rules for publishing results are in [docs/benchmarks/README.md](docs/benchmarks/README.md).
+
+The upgrade test starts the control plane of an older commit, seeds data through the API, then starts your checkout on the same database and checks that the data survived. It picks the newest `v*` tag older than your checkout, or commit `b940b03` while there is none; set `UPGRADE_FROM=<ref>` to choose another. A new database migration must pass it (CI job `upgrade`).
+
+## Updating dependencies
+
+Gradle checks every downloaded plugin and library against the SHA-256 checksums in [`gradle/verification-metadata.xml`](gradle/verification-metadata.xml), and the build fails on an unknown or changed file. PGP signatures are not checked: a checksum pins the exact bytes and needs no key server. Only `-sources.jar` and `-javadoc.jar` files are exempt, because IDEs download them on import and the build never runs them.
+
+After changing a version or adding a dependency in `gradle/libs.versions.toml`, regenerate the file and commit it with the change:
+
+```sh
+./gradlew --write-verification-metadata sha256 build -x test :bench:jmh -Pbench.smoke :control-plane:cyclonedxDirectBom
+./gradlew build    # must pass with the new file
+```
+
+- Review the diff: only the components you meant to change, and their dependencies, should appear. A new checksum for a version that was already listed is a warning sign, not something to accept.
+- Regenerating only adds entries. Remove the old version's `<component>` blocks by hand.
+- Dependabot's Gradle pull requests do not update this file, so they fail CI until someone runs the command above on the branch.
 
 ## Code conventions
 

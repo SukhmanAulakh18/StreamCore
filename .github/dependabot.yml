@@ -6,6 +6,8 @@
 # - Major versions of the platform (the Java runtime, Node, Gradle, PostgreSQL) are chosen in ADRs and changed by
 #   hand, with a data migration where one is needed. Dependabot ignores them; other major updates still arrive one
 #   pull request each.
+# - Gradle pull requests do not update gradle/verification-metadata.xml, so their CI fails until someone regenerates it
+#   on the branch (CONTRIBUTING.md, "Updating dependencies").
 version: 2
 updates:
   - package-ecosystem: gradle

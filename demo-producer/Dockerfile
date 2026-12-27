@@ -3,7 +3,7 @@
 FROM gradle:8.14.8-jdk21@sha256:0e135e8bed414358490af1b62ebc251d9608e8824798e40118cbc47f0f3dc016 AS build
 WORKDIR /src
 COPY settings.gradle.kts ./
-COPY gradle/libs.versions.toml gradle/
+COPY gradle/libs.versions.toml gradle/verification-metadata.xml gradle/
 COPY engine/build.gradle.kts engine/
 COPY control-plane/build.gradle.kts control-plane/
 COPY demo-producer/build.gradle.kts demo-producer/
