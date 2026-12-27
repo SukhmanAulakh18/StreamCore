@@ -429,6 +429,28 @@ class ReplicationTest {
         }
     }
 
+    /** A follower whose own disk fails must stop, not treat it as a network error and carry on. */
+    @Test
+    void aFollowerWhoseLocalAppendFailsIsStoppedAndDoesNotRetry() throws Exception {
+        try (ClusterHarness h = cluster()) {
+            ClusterView.PartitionInfo p = info(h);
+            int follower = (p.leader() + 1) % 3;
+            produce(h, p.leader(), recs("a", 0, 5), p.leaderEpoch(), ProduceRequest.ACKS_ALL);
+            Log log = h.node(follower).broker().replicaLog(TP);
+            ClusterHarness.await("follower has the first records", WAIT, () -> log.endOffset() == 5);
+
+            log.setAppendFailureForTesting(new IOException("injected: No space left on device"));
+            produce(h, p.leader(), recs("b", 5, 5), p.leaderEpoch(), ProduceRequest.ACKS_LEADER);
+
+            ClusterHarness.await("follower stopped", WAIT, () -> h.node(follower).replicas().failed(TP));
+            assertThat(h.node(follower).replicas().failureReason(TP)).contains("No space left on device");
+            // The fault is one-shot: a fetcher that retried would now get further.
+            Thread.sleep(1_000);
+            assertThat(log.endOffset()).isEqualTo(5);
+            assertThat(h.node(follower).replicas().highWatermarkOrMinusOne(TP)).isLessThanOrEqualTo(5);
+        }
+    }
+
     @Test
     void aRestartedFollowerReloadsItsHighWatermarkAndEpochsAndCatchesUp() throws Exception {
         try (ClusterHarness h = cluster()) {

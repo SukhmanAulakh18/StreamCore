@@ -7,6 +7,7 @@ import io.github.sukhmanaulakh18.streamcore.engine.protocol.OffsetForLeaderEpoch
 import io.github.sukhmanaulakh18.streamcore.engine.protocol.ReplicaFetchRequest;
 import io.github.sukhmanaulakh18.streamcore.engine.protocol.ReplicaFetchResponse;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.Duration;
 
 /**
@@ -115,13 +116,25 @@ final class ReplicaFetcher implements Runnable {
         }
     }
 
+    /**
+     * An IO error from our own log is not a network error: retrying could carry on over data that is not durable
+     * (as on the leader, see PartitionWriter). Unchecked, so it reaches the fail-stop branch of {@link #run}.
+     */
+    private static UncheckedIOException localDiskError(IOException e) {
+        return new UncheckedIOException("local log write failed: " + e.getMessage(), e);
+    }
+
     /** One fetch round. Returns false if the response did not apply and the log must be reconciled. */
     private boolean fetchOnce() throws IOException {
         long[] pos = replica.followerPosition();
         long leo = pos[0];
         ReplicaFetchResponse resp = connected().replicaFetch(new ReplicaFetchRequest(
                 manager.selfId(), replica.tp().topic(), replica.tp().partition(), leo, (int) pos[1], epoch, FETCH_MAX_BYTES));
-        if (!replica.applyFetched(generation, leo, resp)) return !active();
+        try {
+            if (!replica.applyFetched(generation, leo, resp)) return !active();
+        } catch (IOException e) {
+            throw localDiskError(e);
+        }
         if (resp.records().isEmpty()) pause(IDLE_MILLIS);
         return true;
     }
@@ -154,7 +167,13 @@ final class ReplicaFetcher implements Runnable {
                     settled = r.epoch() == lastEpoch;
                 }
             }
-            if (target < leo) replica.truncateFollower(generation, target);
+            if (target < leo) {
+                try {
+                    replica.truncateFollower(generation, target);
+                } catch (IOException e) {
+                    throw localDiskError(e);
+                }
+            }
             if (settled || target >= leo) return;
         }
     }

@@ -11,6 +11,8 @@ Ordering: requests are appended in the order they were accepted. Offsets within 
 
 Failure: if an append throws anything (an `Error` included; a `VirtualMachineError` is rethrown after failing the requests), the partition fails stop. The failed batch and everything queued complete with `PartitionUnavailableException`, and later produces are rejected the same way until the broker restarts and recovery runs. After a failed fsync the page cache state is unknown (PostgreSQL "fsyncgate", 2018), so carrying on could acknowledge data that is not durable.
 
+The log itself fails stop too: once any write, roll or fsync in `Log.append` or `Log.flush` has failed, the log refuses appends, reads, retention and truncation until it is reopened. A batch can span segments, so part of it may already be on disk past the published end offset; appending again could overlap it and leave a log that cannot be opened. Reopening recovers from disk: a torn tail is truncated, and whole records of the failed batch may be kept (they were never acknowledged).
+
 Shutdown: `Broker.close()` lets accepted requests finish, then stops the writers, then closes the logs. Writer threads are never interrupted, because an interrupt closes the file channel being written.
 
 APIs: `produce` blocks until durable; `produceAsync` returns a future. `produceBatch` is submitted as one request and its total encoded size must not exceed `maxBatchBytes`.

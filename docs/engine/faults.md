@@ -174,3 +174,23 @@ Defect 1 fits the CI state and timeline (node 1, the first replica and so presum
 | HW decreases of a node in one epoch across its own restart | 13 |
 
 A clean soak does not show the CI failure is fixed: the same seeds were also clean before these changes.
+
+## Audit fixes (2026-12-27)
+
+An audit found two defects in failure handling. Neither was found by the fault runs, which inject slow disks but no failing ones.
+
+1. **A failed append could leave the log unopenable.** If a batch spanned two segments and the roll failed after the first part was written, the in-memory end offset stayed old and later appends overlapped the written records. Reopening then failed with `CorruptLogException: gap in log: segment ending at offset 2 is followed by one starting at 1`. **Fix:** any failure in `Log.append` once writing may have started, or in `Log.flush`, stops the log until it is reopened (see [write-path.md](write-path.md)). Tests: `AppendFailureTest.aFailedRollInTheMiddleOfABatchStopsTheLogAndReopeningRecoversIt` and `aFailedFlushStopsTheLog`.
+2. **Followers treated local disk errors as network errors.** The replica fetcher retried every `IOException`, including a failed append or fsync of its own log. **Fix:** only network errors are retried; a local IO error stops the replica (see [replication.md](replication.md)). Tests: `ReplicationTest.aFollowerWhoseLocalAppendFailsIsStoppedAndDoesNotRetry`, with the disk error injected through `Log.setAppendFailureForTesting`, and `ReplicaFetcherTest.aLeaderThatDropsEveryConnectionIsRetried`, which checks that network errors are still retried.
+
+The three tests of the two fixes fail without them; the retry test covers existing behaviour and passes either way. Disk errors are still not part of the fault runs: these are targeted tests.
+
+After the fixes, `./gradlew :engine:test`: 224 tests, 0 failures. `./gradlew :engine:faultSoak -Pfaults.seeds=50 -Pfaults.firstSeed=3000`, on 4 vCPUs (Intel Xeon @ 2.10 GHz, virtual machine), Ubuntu 24.04.5, Linux 6.18.44, OpenJDK 21.0.13.1, `EVERY_APPEND`, same cluster settings as above:
+
+| | |
+|---|---|
+| Seeds / with a violation | 50 (3000 to 3049) / 0 |
+| Wall time | 358 s (slowest seed 8.8 s, slowest settle 1.7 s) |
+| Faults injected | 264 |
+| Acknowledged `acks=all` records (all in the final log) | 16,663 |
+| Acknowledged `acks=1` records (missing from the final log: allowed, counted) | 38,589 (5,554) |
+| HW decreases of a node in one epoch across its own restart | 2 |

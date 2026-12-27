@@ -41,10 +41,13 @@ public final class Log implements Closeable {
     private volatile long startOffset;
     private volatile long endOffset;
     private volatile boolean closed;
-    /** Set when a truncate failed part-way: memory and disk may disagree, so the log refuses further use. */
+    /** Set when an append, flush or truncate failed: memory and disk may disagree, so the log refuses further use. */
     private volatile Throwable failure;
     /** Test seam: extra time every append takes while holding the append lock (a slow disk). Zero in production. */
     private volatile long appendDelayNanos;
+
+    /** Test seam: the next append throws this after writing its records (a failed fsync). Null in production. */
+    private volatile IOException appendFailure;
 
     private Log(Path dir, LogConfig config, List<Segment> segments) {
         this.dir = dir;
@@ -108,6 +111,11 @@ public final class Log implements Closeable {
         this.appendDelayNanos = delay.isNegative() ? 0 : delay.toNanos();
     }
 
+    /** Test seam that models a failing disk: the next append writes its records and then throws {@code failure}. */
+    public void setAppendFailureForTesting(IOException failure) {
+        this.appendFailure = failure;
+    }
+
     private static void sleepForSlowDisk(long nanos) throws IOException {
         try {
             Thread.sleep(nanos / 1_000_000L, (int) (nanos % 1_000_000L));
@@ -149,29 +157,41 @@ public final class Log implements Closeable {
             long offset = first;
             boolean rolled = false;
             int i = 0;
-            while (i < sizes.length) {
-                Segment active = activeSegment();
-                if (!active.hasRoomFor(sizes[i])) {
-                    active = roll(offset);
-                    rolled = true;
+            try {
+                while (i < sizes.length) {
+                    Segment active = activeSegment();
+                    if (!active.hasRoomFor(sizes[i])) {
+                        active = roll(offset);
+                        rolled = true;
+                    }
+                    // Fill the active segment with as many records as fit.
+                    int j = i;
+                    long bytes = 0;
+                    List<Integer> chunkSizes = new ArrayList<>();
+                    while (j < sizes.length && (bytes == 0 ? active.hasRoomFor(sizes[j]) : active.size() + bytes + sizes[j] <= config.segmentBytes())) {
+                        bytes += sizes[j];
+                        chunkSizes.add(sizes[j]);
+                        j++;
+                    }
+                    ByteBuffer buf = ByteBuffer.allocate((int) bytes);
+                    for (int k = i; k < j; k++, offset++) {
+                        Entry e = entries.get(k);
+                        RecordFormat.write(buf, offset, e.timestamp(), e.key(), e.value());
+                    }
+                    buf.flip();
+                    active.append(buf, offset - (j - i), chunkSizes);
+                    i = j;
                 }
-                // Fill the active segment with as many records as fit.
-                int j = i;
-                long bytes = 0;
-                List<Integer> chunkSizes = new ArrayList<>();
-                while (j < sizes.length && (bytes == 0 ? active.hasRoomFor(sizes[j]) : active.size() + bytes + sizes[j] <= config.segmentBytes())) {
-                    bytes += sizes[j];
-                    chunkSizes.add(sizes[j]);
-                    j++;
+                IOException injected = appendFailure;
+                if (injected != null) {
+                    appendFailure = null;
+                    throw injected;
                 }
-                ByteBuffer buf = ByteBuffer.allocate((int) bytes);
-                for (int k = i; k < j; k++, offset++) {
-                    Entry e = entries.get(k);
-                    RecordFormat.write(buf, offset, e.timestamp(), e.key(), e.value());
-                }
-                buf.flip();
-                active.append(buf, offset - (j - i), chunkSizes);
-                i = j;
+            } catch (IOException | RuntimeException | Error e) {
+                // Fail-stop: records may be on disk past endOffset, and a later append would overlap them or leave a
+                // gap. A failed fsync also leaves the page cache unknown. Reopening recovers from what is on disk.
+                failure = e;
+                throw e;
             }
             endOffset = offset; // publish last: readers may now see these records
             if (rolled) applyRetentionAfterRoll();
@@ -363,7 +383,12 @@ public final class Log implements Closeable {
         appendLock.lock();
         try {
             ensureOpen();
-            activeSegment().flush();
+            try {
+                activeSegment().flush();
+            } catch (IOException | RuntimeException e) {
+                failure = e; // after a failed fsync the page cache state is unknown
+                throw e;
+            }
         } finally {
             appendLock.unlock();
         }
@@ -464,7 +489,7 @@ public final class Log implements Closeable {
     private void ensureOpen() {
         if (closed) throw new IllegalStateException("log is closed");
         Throwable f = failure;
-        if (f != null) throw new IllegalStateException("log failed during truncate and must be reopened", f);
+        if (f != null) throw new IllegalStateException("log failed and must be reopened", f);
     }
 
     /** Makes a new or deleted file name durable. Directories cannot be opened this way on Windows. */
