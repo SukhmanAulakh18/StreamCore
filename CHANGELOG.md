@@ -29,6 +29,7 @@ Before trying it, read the [known limitations](https://github.com/SukhmanAulakh1
 ### Security
 
 - Credential encryption, audit log, SSRF guard, tenant isolation tests.
+- A password change ends the user's other sessions and revokes their personal access tokens. Login rate-limit counters are kept in PostgreSQL, so all instances share them.
 - A guard in the production profile that refuses unsafe defaults, file-based secrets and hardened images with an SBOM and a scan in CI.
 - An OWASP ZAP baseline and API scan in CI, and a [threat-model review](https://github.com/SukhmanAulakh18/StreamCore/blob/main/docs/security/review-2026-12.md) that lists five gaps.
 

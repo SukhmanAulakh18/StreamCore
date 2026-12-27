@@ -42,7 +42,7 @@ Contents: [Experimental engine](#experimental-engine) · [Control plane and cons
 - Replay to SASL or TLS clusters and ranges near one million records were not exercised. Affects testers: yes. Source: [roadmap, Phase 5](plan/roadmap.md#phase-5-reliability-lab-replay-dlq-).
 - Replay delivery is at least once: after a crash a resumed job writes some records again. Affects testers: yes. Source: [replay](control-plane/README.md#sandbox-clusters-dlqs-and-replay-milestone-51-adr-0019).
 - A topic deleted after the replay worker checked it could be re-created by a broker that auto-creates topics. This is not tested. Affects testers: no. Source: [replay](control-plane/README.md#sandbox-clusters-dlqs-and-replay-milestone-51-adr-0019).
-- The login rate limiter keeps its state in memory, per instance, and loses it on restart. Someone can lock a known email out for up to 15 minutes. Affects testers: no. Source: [authentication](control-plane/README.md#authentication-roles-and-tenancy-milestone-41).
+- Someone can lock a known email out for up to 15 minutes. Affects testers: no. Source: [authentication](control-plane/README.md#authentication-roles-and-tenancy-milestone-41).
 - `messageCount` of a topic over-counts compacted and transactional topics. Affects testers: yes. Source: [limits](control-plane/README.md#limits).
 - Reads are bounded: event pages hold at most 200 records, one scan reads at most 10,000 records or 5 seconds, and at most 16 live streams run per process (4 per workspace). Affects testers: yes. Source: [limits](control-plane/README.md#limits).
 - The CLI can plan a replay but has no command to approve or run one. Affects testers: yes. Source: [CLI](cli/README.md#replays-are-planned-only).
@@ -102,7 +102,6 @@ Contents: [Experimental engine](#experimental-engine) · [Control plane and cons
 - The local `docker-compose.yml` ships a public example encryption key; anyone with the repository can decrypt a database encrypted with it. Affects testers: yes. Source: [keyring](deploy/compose.md#the-keyring).
 - The metrics and health port (9091) and Prometheus have no authentication and must not be exposed. Affects testers: yes. Source: [never expose 9091](deploy/observability.md#security-never-expose-port-9091).
 - The secret masking filter does not rewrite exception stack traces. Affects testers: no. Source: [logs](deploy/observability.md#logs).
-- Changing your password does not revoke personal access tokens. Affects testers: yes. Source: [tokens](control-plane/README.md#personal-access-tokens).
 - The diagnostics model was not run against a real model in the security review. Affects testers: no. Source: [review](security/review-2026-12.md).
 - The dynamic scan does not cover session-only operations, attaches no Kafka broker and does not scan the observability profile. Affects testers: no. Source: [scope limits](security/scan-results.md#scope-limits).
 - The dynamic scan accepts some Low and Informational findings; no High or Medium finding appeared. Affects testers: no. Source: [accepted findings](security/scan-results.md#accepted-findings).

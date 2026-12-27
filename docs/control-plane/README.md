@@ -30,8 +30,11 @@ register, login and the invite preview needs a caller: a session, an API key or 
   (compared case-insensitively). An unknown email costs the same time as a wrong password. Changing the password with a
   wrong current password is a 400 on field `currentPassword` (not 401) and counts toward the rate limit.
 - **Rate limit.** Per lower-cased email and per client IP. A password check first reserves an attempt slot, so failures plus checks still running never exceed 5 (parallel guesses get 429 instead of all being verified). Registration shares the limiter under its own per-IP key: refused registrations (closed, bad invite, taken email) count as failures, and closed registration is refused before the password is hashed. 5 failures, then a backoff of 2^(n-5) seconds up to 15 minutes
-  (429 with `Retry-After`). The window lapses 15 minutes after the last failure; a success clears the email counter. State
-  is in memory, so it is per instance and lost on restart. The client IP is the socket address; behind a reverse proxy
+  (429 with `Retry-After`). The window lapses 15 minutes after the last failure; a success clears the email counter. The
+  counters are in PostgreSQL (`login_attempts`; emails and addresses stored as SHA-256), so all instances share them and
+  a restart keeps them. A slot that is never given back (the instance died) lapses after a minute. Once a minute each
+  instance deletes rows that can no longer refuse anything and trims the table to `max-keys`, least recently used first,
+  so between prunes it can briefly exceed that. The client IP is the socket address; behind a reverse proxy
   set `server.forward-headers-strategy` deliberately, and do not trust `X-Forwarded-For` otherwise. An attacker can lock
   a known email out for up to 15 minutes.
 - **Registration.** `first-user-only` (default): the first account becomes owner of every workspace, later registrations
@@ -90,6 +93,10 @@ threat T-22). Create and revoke tokens in the console, on the Account page, or w
   It can never approve a production replay; an admin does that in the console by typing the topic name. Reject and
   cancel work as for any caller. Workspace API keys follow the same rule: no API key can approve a production
   replay, whatever its role.
+- **Password change.** Changing your password revokes all your tokens in every workspace, in the same transaction, and
+  ends your other sessions (the current one stays signed in). Each affected workspace gets one `access_token.revoked`
+  audit event with reason `password_changed` and the token prefixes. Workspace API keys belong to the workspace, not to
+  you, and are not touched: revoke them separately if they may have leaked.
 - **Audit.** `access_token.created`, `access_token.first_used` and `access_token.revoked`. Actions taken with a token
   have actor type `access_token`. Neither the token nor its hash is logged. `lastUsedAt` is written at most once a
   minute per token.

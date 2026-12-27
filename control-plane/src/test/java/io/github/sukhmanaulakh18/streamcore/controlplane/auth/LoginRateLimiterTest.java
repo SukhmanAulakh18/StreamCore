@@ -2,17 +2,33 @@ package io.github.sukhmanaulakh18.streamcore.controlplane.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.sukhmanaulakh18.streamcore.controlplane.IntegrationTestBase;
 import io.github.sukhmanaulakh18.streamcore.controlplane.config.StreamcoreProperties;
+import io.github.sukhmanaulakh18.streamcore.controlplane.db.WorkspaceTx;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import org.junit.jupiter.api.Test;
 
-class LoginRateLimiterTest {
+class LoginRateLimiterTest extends IntegrationTestBase {
+
+    @Autowired
+    private JdbcClient jdbc;
+
+    @Autowired
+    private WorkspaceTx workspaceTx;
+
+    /** One "instance": the autowired limiter's state is the same table. */
+    private LoginRateLimiter limiter(Clock clock, int maxKeys) {
+        return new LoginRateLimiter(clock, props(maxKeys), jdbc, workspaceTx);
+    }
 
     private static final class MutableClock extends Clock {
-        Instant now = Instant.parse("2026-01-01T00:00:00Z");
+        // Starts at the real time, so the application's scheduled prune leaves these rows alone.
+        Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         @Override public java.time.ZoneId getZone() { return ZoneOffset.UTC; }
         @Override public Clock withZone(java.time.ZoneId zone) { return this; }
         @Override public Instant instant() { return now; }
@@ -29,7 +45,7 @@ class LoginRateLimiterTest {
     @Test
     void blocksAfterFiveFailuresWithExponentialBackoffCappedAtFifteenMinutes() {
         MutableClock clock = new MutableClock();
-        LoginRateLimiter limiter = new LoginRateLimiter(clock, props(100));
+        LoginRateLimiter limiter = limiter(clock, 100);
         for (int i = 0; i < 4; i++) {
             limiter.recordFailure("a@x", "1.1.1.1");
             assertThat(limiter.blockedFor("a@x", "9.9.9.9")).isEmpty();
@@ -51,7 +67,7 @@ class LoginRateLimiterTest {
     @Test
     void successClearsTheEmailAndOldFailuresLapse() {
         MutableClock clock = new MutableClock();
-        LoginRateLimiter limiter = new LoginRateLimiter(clock, props(100));
+        LoginRateLimiter limiter = limiter(clock, 100);
         for (int i = 0; i < 5; i++) {
             limiter.recordFailure("a@x", "1.1.1.1");
         }
@@ -65,16 +81,17 @@ class LoginRateLimiterTest {
 
     @Test
     void memoryIsBounded() {
-        LoginRateLimiter limiter = new LoginRateLimiter(new MutableClock(), props(50));
-        for (int i = 0; i < 1000; i++) {
-            limiter.recordFailure("user" + i + "@x", "10.0." + (i / 250) + "." + (i % 250));
+        LoginRateLimiter limiter = limiter(new MutableClock(), 50);
+        for (int i = 0; i < 100; i++) {
+            limiter.recordFailure("user" + i + "@x", "10.0.0." + i);
         }
-        assertThat(limiter.size()).isLessThanOrEqualTo(50);
+        limiter.prune();
+        assertThat(limiter.size()).isEqualTo(50);
     }
 
     @Test
     void reservingSlotsIsAtomicAndBoundedByTheFailureLimit() throws Exception {
-        LoginRateLimiter limiter = new LoginRateLimiter(new MutableClock(), props(100));
+        LoginRateLimiter limiter = limiter(new MutableClock(), 100);
         int n = 50;
         java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(n);
@@ -100,4 +117,82 @@ class LoginRateLimiterTest {
         limiter.release("a@x", "1.1.1.1");
         assertThat(limiter.reserve("a@x", "1.1.1.1")).isEmpty();
     }
+
+    @Test
+    void twoInstancesShareTheCountSoTheLimitTripsOnceNotPerInstance() {
+        MutableClock clock = new MutableClock();
+        LoginRateLimiter a = limiter(clock, 100);
+        LoginRateLimiter b = limiter(clock, 100);
+        for (int i = 0; i < 5; i++) {
+            (i % 2 == 0 ? a : b).recordFailure("a@x", "1.1.1.1");
+        }
+        assertThat(a.blockedFor("a@x", "9.9.9.9")).isPresent();
+        assertThat(b.blockedFor("a@x", "9.9.9.9")).isPresent();
+        assertThat(b.reserve("a@x", "9.9.9.9")).isPresent();
+        a.recordBearerFailure("2.2.2.2");
+        for (int i = 0; i < 4; i++) {
+            b.recordBearerFailure("2.2.2.2");
+        }
+        assertThat(a.bearerBlockedFor("2.2.2.2")).isPresent();
+        // a restarted instance sees the same state
+        assertThat(limiter(clock, 100).blockedFor("a@x", "9.9.9.9")).isPresent();
+    }
+
+    @Test
+    void parallelAttemptsOnTwoInstancesNeverGetMoreSlotsThanTheLimit() throws Exception {
+        LoginRateLimiter a = limiter(new MutableClock(), 100);
+        LoginRateLimiter b = limiter(new MutableClock(), 100);
+        int n = 40;
+        java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+        try (java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(n)) {
+            java.util.List<java.util.concurrent.Future<Boolean>> granted = new java.util.ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                LoginRateLimiter limiter = i % 2 == 0 ? a : b;
+                granted.add(pool.submit(() -> {
+                    go.await();
+                    return limiter.reserve("a@x", "1.1.1.1").isEmpty();
+                }));
+            }
+            go.countDown();
+            int reserved = 0;
+            for (java.util.concurrent.Future<Boolean> f : granted) {
+                if (f.get()) {
+                    reserved++;
+                }
+            }
+            assertThat(reserved).isEqualTo(5);
+        }
+    }
+
+    @Test
+    void aSlotThatIsNeverReleasedLapses() {
+        MutableClock clock = new MutableClock();
+        LoginRateLimiter limiter = limiter(clock, 100);
+        for (int i = 0; i < 5; i++) {
+            assertThat(limiter.reserve("a@x", "1.1.1.1")).isEmpty();
+        }
+        assertThat(limiter.reserve("a@x", "1.1.1.1")).isPresent();
+        clock.now = clock.now.plus(LoginRateLimiter.SLOT_TTL);
+        assertThat(limiter.reserve("a@x", "1.1.1.1")).isEmpty();
+    }
+
+    @Test
+    void pruningDropsOnlyRowsThatCanNoLongerRefuse() {
+        MutableClock clock = new MutableClock();
+        LoginRateLimiter limiter = limiter(clock, 100);
+        limiter.recordFailure("old@x", "1.1.1.1");
+        clock.now = clock.now.plus(Duration.ofMinutes(10));
+        limiter.recordFailure("new@x", "2.2.2.2");
+        clock.now = clock.now.plus(Duration.ofMinutes(6));
+        limiter.prune();
+        assertThat(limiter.size()).isEqualTo(2);
+    }
+
+    @Test
+    void keysAreStoredHashed() {
+        limiter(new MutableClock(), 100).recordFailure("person@x", "1.1.1.1");
+        assertThat(jdbc.sql("select string_agg(t::text, '') from login_attempts t").query(String.class).single())
+                .doesNotContain("person@x", "1.1.1.1");
+    }
+
 }

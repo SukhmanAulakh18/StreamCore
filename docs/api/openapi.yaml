@@ -192,7 +192,12 @@ paths:
     post:
       tags: [auth]
       operationId: changePassword
-      summary: Change the password. Ends every other session of this user.
+      summary: Change the password. Ends every other session and revokes every personal access token of this user.
+      description: >-
+        On success every personal access token of the user, in every workspace, is revoked in the same transaction as
+        the password update, with one `access_token.revoked` audit event per affected workspace (reason
+        `password_changed`). Create new tokens afterwards. Workspace API keys are not user credentials and keep
+        working.
       security:
         - session: []
       requestBody:
@@ -207,7 +212,7 @@ paths:
                 currentPassword: { type: string, format: password, maxLength: 128 }
                 newPassword: { type: string, format: password, minLength: 12, maxLength: 128 }
       responses:
-        "204": { description: Changed. }
+        "204": { description: "Changed. The user's other sessions have ended and their access tokens are revoked." }
         "400":
           description: The new password breaks the policy, or `currentPassword` is wrong (an error on field `currentPassword`; never 401, which means the session itself is missing or invalid). Wrong current passwords count toward the login rate limit for the user's email.
           content:
