@@ -403,6 +403,8 @@ paths:
               required: [role]
               properties:
                 role: { $ref: "#/components/schemas/Role" }
+      security:
+        - session: []
       responses:
         "200":
           description: Updated.
@@ -424,6 +426,8 @@ paths:
       summary: Remove a member, or leave the workspace when userId is the caller.
       description: Only an owner may remove an owner. The last owner cannot be removed. Removing a member revokes the API keys they created in this workspace.
       x-streamcore-min-role: admin
+      security:
+        - session: []
       responses:
         "204": { description: Removed. }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -439,6 +443,8 @@ paths:
       operationId: listInvites
       summary: Open invites (not used, revoked or expired).
       x-streamcore-min-role: admin
+      security:
+        - session: []
       responses:
         "200":
           description: Open invites, newest first.
@@ -469,6 +475,8 @@ paths:
               properties:
                 role: { $ref: "#/components/schemas/Role" }
                 note: { type: string, maxLength: 200, description: 'Free text for the inviter, for example who it is for. Not shown to the invitee.' }
+      security:
+        - session: []
       responses:
         "201":
           description: Created.
@@ -493,6 +501,8 @@ paths:
       operationId: revokeInvite
       summary: Revoke an open invite.
       x-streamcore-min-role: admin
+      security:
+        - session: []
       responses:
         "204": { description: Revoked. }
         "401": { $ref: "#/components/responses/Unauthorized" }

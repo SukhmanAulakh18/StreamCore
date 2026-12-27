@@ -66,14 +66,14 @@ public class WorkspaceAccessInterceptor implements HandlerInterceptor {
 
     /**
      * Access tokens are default-deny outside a workspace: they reach handlers with a {@link MinRole}, plus those marked
-     * {@link TokenAllowed}, and never a {@link SessionOnly} or {@link NoAccessToken} one.
+     * {@link TokenAllowed}, and never a {@link SessionOnly} one.
      */
     private static void refuseTokens(HttpServletRequest request, HandlerMethod method, MinRole minRole) {
         if (!(CallerAuthentication.current().orElse(null) instanceof Caller.Token)
                 || !request.getRequestURI().startsWith("/api/")) {
             return;
         }
-        if (method.hasMethodAnnotation(SessionOnly.class) || method.hasMethodAnnotation(NoAccessToken.class)
+        if (method.hasMethodAnnotation(SessionOnly.class)
                 || (minRole == null && !method.hasMethodAnnotation(TokenAllowed.class))) {
             throw ApiException.forbidden("This operation is not available to access tokens.");
         }

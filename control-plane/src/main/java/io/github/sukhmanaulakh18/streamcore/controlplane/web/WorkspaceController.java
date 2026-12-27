@@ -7,7 +7,6 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.InviteService
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.Member;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.Membership;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.MinRole;
-import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.NoAccessToken;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.SessionOnly;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.TokenAllowed;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.Workspace;
@@ -82,14 +81,14 @@ public class WorkspaceController {
         return workspaces.members(ctx, limit, cursor);
     }
 
-    @NoAccessToken
+    @SessionOnly
     @PatchMapping("/workspaces/{ws}/members/{userId}")
     @MinRole(Role.ADMIN)
     public Member updateMember(WorkspaceContext ctx, @PathVariable String userId, @RequestBody RoleBody body) {
         return workspaces.updateMember(ctx, uuid(userId, "Member"), body.role());
     }
 
-    @NoAccessToken
+    @SessionOnly
     @DeleteMapping("/workspaces/{ws}/members/{userId}")
     @MinRole(Role.ADMIN)
     public ResponseEntity<Void> removeMember(WorkspaceContext ctx, @PathVariable String userId) {
@@ -97,13 +96,14 @@ public class WorkspaceController {
         return ResponseEntity.noContent().build();
     }
 
+    @SessionOnly
     @GetMapping("/workspaces/{ws}/invites")
     @MinRole(Role.ADMIN)
     public Map<String, List<InviteService.Invite>> listInvites(WorkspaceContext ctx) {
         return Map.of("items", invites.list(ctx.id()));
     }
 
-    @NoAccessToken
+    @SessionOnly
     @PostMapping("/workspaces/{ws}/invites")
     @MinRole(Role.ADMIN)
     public ResponseEntity<InviteCreated> createInvite(WorkspaceContext ctx, @RequestBody InviteBody body) {
@@ -117,6 +117,7 @@ public class WorkspaceController {
             UUID id, String role, String note, io.github.sukhmanaulakh18.streamcore.controlplane.auth.UserView createdBy, java.time.Instant createdAt,
             java.time.Instant expiresAt, String token, String url) {}
 
+    @SessionOnly
     @DeleteMapping("/workspaces/{ws}/invites/{inviteId}")
     @MinRole(Role.ADMIN)
     public ResponseEntity<Void> revokeInvite(WorkspaceContext ctx, @PathVariable String inviteId) {

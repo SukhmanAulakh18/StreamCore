@@ -78,9 +78,9 @@ class AccessTokenTest extends ReplayTestBase {
     void aDemotedUsersTokenIsCappedAtTheNewRole() {
         Client admin = userIn("local", "admin");
         Client token = token(admin, "admin");
-        assertThat(token.get(LOCAL + "/invites").status()).isEqualTo(200);
+        assertThat(token.get(LOCAL + "/api-keys").status()).isEqualTo(200);
         OWNER.sql("update memberships set role = 'viewer' where user_id = :u").param("u", userId(admin.email)).update();
-        assertThat(token.get(LOCAL + "/invites").status()).isEqualTo(403);
+        assertThat(token.get(LOCAL + "/api-keys").status()).isEqualTo(403);
         assertThat(token.get(LOCAL).status()).isEqualTo(200);
         assertThat(token.get("/api/v1/workspaces").json().get("items").get(0).get("role").asString()).isEqualTo("viewer");
     }
@@ -187,6 +187,8 @@ class AccessTokenTest extends ReplayTestBase {
                 new String[] {"DELETE", TOKENS + "/" + UUID.randomUUID(), null},
                 new String[] {"POST", LOCAL + "/api-keys", "{\"name\":\"x\",\"role\":\"admin\"}"},
                 new String[] {"POST", LOCAL + "/invites", "{\"role\":\"admin\"}"},
+                new String[] {"GET", LOCAL + "/invites", null},
+                new String[] {"DELETE", LOCAL + "/invites/" + UUID.randomUUID(), null},
                 new String[] {"PATCH", LOCAL + member, "{\"role\":\"viewer\"}"},
                 new String[] {"DELETE", LOCAL + member, null});
         for (String[] op : refused) {

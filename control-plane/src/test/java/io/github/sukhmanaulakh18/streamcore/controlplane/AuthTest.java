@@ -251,4 +251,29 @@ class AuthTest extends IntegrationTestBase {
         assertThat(key.post("/api/v1/invites/" + "x".repeat(30), null).status()).isEqualTo(403);
         assertThat(key.get("/api/v1/me").status()).isEqualTo(401);
     }
+
+    @Test
+    void anAdminApiKeyCannotManageMembersOrInvites() {
+        Tenant t = newTenant();
+        String ws = "/api/v1/workspaces/" + t.slug();
+        Client key = newClient().bearer(apiKey(t.owner(), t.slug(), "admin"));
+        Client viewer = userIn(t.slug(), "viewer");
+        String member = ws + "/members/" + userId(viewer.email);
+        String invite = t.owner().post(ws + "/invites", json("role", "viewer", "note", "kept")).json().get("id").asString();
+
+        assertThat(key.post(ws + "/invites", json("role", "admin")).status()).isEqualTo(403);
+        assertThat(key.send("PATCH", member, json("role", "admin")).status()).isEqualTo(403);
+        assertThat(key.delete(member).status()).isEqualTo(403);
+        assertThat(key.get(ws + "/invites").status()).isEqualTo(403);
+        assertThat(key.delete(ws + "/invites/" + invite).status()).isEqualTo(403);
+
+        assertThat(viewer.get(ws).json().get("role").asString()).isEqualTo("viewer");
+        var invites = t.owner().get(ws + "/invites").json().get("items");
+        assertThat(invites.size()).isEqualTo(1);
+        assertThat(invites.get(0).get("id").asString()).isEqualTo(invite);
+
+        assertThat(t.owner().send("PATCH", member, json("role", "operator")).status()).isEqualTo(200);
+        assertThat(t.owner().delete(ws + "/invites/" + invite).status()).isEqualTo(204);
+        assertThat(t.owner().delete(member).status()).isEqualTo(204);
+    }
 }
