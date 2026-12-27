@@ -101,3 +101,13 @@ External testers (goal: 5, then 50), feedback loop, documented known limitations
 - **M10.3, feedback loop:** issue forms (bug, quickstart report, feature), a code of conduct, a support page and a triage guide. No telemetry.
 - **M10.4, known limitations:** one page with everything recorded as not done or not verified, linked from the README, the quickstart and the release notes.
 - **M10.5, tester rounds:** 5 testers, then 50. Results are published only from real reports. The phase is done when v0.1.0 is released and 5 reports are recorded, with the 15-minute onboarding measure reported from them.
+
+## Phase 11: AI engineering ⬜
+Measure the optional diagnosis model, make its path observable and bounded, and guard it with a regression gate.
+
+- **Design:** [ADR-0027](../adr/0027-ai-engineering.md) (proposed).
+- **M11.1, baseline:** case set v1 against the default model, three runs per case, with scores next to the rules', tokens, cost and latency. The cost of one case is measured and approved before the full run.
+- **M11.2, evaluation set v2:** cases from real lab runs, at least ten injection cases across every text the model reads, and a held-out split for the published score.
+- **M11.3, observable model path:** prompt caching checked by cached-token counts, per-report tokens, latency and cost in the console, GenAI metrics and traces with alerts, and an optional daily token budget per workspace.
+- **M11.4, regression gate:** a workflow that runs the model evaluation weekly and on prompt or model changes, with a bounded cost, and fails on a score drop beyond the measured variance or on any failed injection case.
+- **Done when:** model results are published from real runs, the gate runs in CI, and the model path's tokens, cost and failures are visible on the dashboards.
