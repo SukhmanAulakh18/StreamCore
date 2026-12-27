@@ -97,6 +97,12 @@ A daily `pg_dump`, encrypted on the host with `age` to a public key whose privat
 
 With the observability profile, `backup.sh` records each run for the [`BackupStale` alert](../runbooks/backup-stale.md), which a `node-exporter` (textfile collector only, not published) exposes to Prometheus: see [observability](observability.md#backup-metrics).
 
+## Audit anchors
+
+A nightly [`audit-anchor.sh`](../../deploy/production/audit-anchor.sh) verifies every audit chain and records each chain's head in an anchor, which on AWS is uploaded to an S3 bucket with Object Lock. Later runs fail if the database no longer matches an earlier anchor, including a rewritten chain that is consistent in itself. [Install the timer](../runbooks/audit-chain.md#nightly-check) as for backups.
+
+Without AWS (`STREAMCORE_ANCHOR_UPLOAD=none`) anchors stay in `/opt/streamcore/anchors`. **A local anchor does not protect against a host compromise**: whoever controls the host can rewrite the log and the anchors together. Copy them elsewhere if that matters.
+
 ## Limits
 
 - One host and one disk: no high availability, no failover. A lost host means a new one and a restore, losing changes since the last backup (up to a day).

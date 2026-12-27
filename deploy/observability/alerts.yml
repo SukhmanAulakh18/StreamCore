@@ -28,12 +28,26 @@ groups:
           summary: "More than 10% of Kafka operations fail."
           runbook: docs/runbooks/kafka-errors.md#kafka-admin-error-rate
       - alert: AuditChainBroken
-        expr: increase(streamcore_audit_verify_total{result="broken"}[1h]) > 0
+        # A verification in the application found a broken chain, or the nightly check on the host failed.
+        expr: >-
+          increase(streamcore_audit_verify_total{result="broken"}[1h]) > 0
+          or streamcore_audit_anchor_last_run_ok == 0
         labels:
           severity: critical
         annotations:
-          summary: "An audit chain verification found a broken chain."
+          summary: "The audit chain is broken, differs from an earlier anchor, or the nightly check could not run."
           runbook: docs/runbooks/audit-chain.md#audit-chain-broken
+      # No success for 26 h or none at all. As for BackupStale, the absent clause needs a running node-exporter.
+      - alert: AuditAnchorStale
+        expr: >-
+          time() - streamcore_audit_anchor_last_success_timestamp_seconds > 26 * 3600
+          or (absent(streamcore_audit_anchor_last_success_timestamp_seconds) and on() (up{job="node-exporter"} == 1))
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The audit chain has not been verified and anchored for 26 hours."
+          runbook: docs/runbooks/audit-chain.md#audit-anchor-stale
       - alert: ReplayJobFailures
         expr: increase(streamcore_replay_jobs_total{state="failed"}[15m]) > 0
         labels:

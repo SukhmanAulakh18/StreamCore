@@ -81,6 +81,16 @@ Only in the [production stack](production.md), where `backup.sh` runs on the hos
 
 Prometheus finds `node-exporter` by name, so the local stack, which has none, shows no target for it.
 
+## Audit anchor metrics
+
+`audit-anchor.sh` writes `audit_anchor.prom` into the same directory ([runbook](../runbooks/audit-chain.md)).
+
+| Metric | Meaning |
+|---|---|
+| `streamcore_audit_anchor_last_success_timestamp_seconds` | end of the last check that passed |
+| `streamcore_audit_anchor_last_run_ok` | 1 if the last run passed; 0 if it found a problem or could not run |
+| `streamcore_audit_anchor_workspaces_checked` | workspace chains verified by the last run (0 when it failed) |
+
 ## Alerts
 
 Defined in `deploy/observability/alerts.yml`. No Alertmanager is configured, so alerts appear in the Prometheus UI only and notify nobody. Each names a [runbook](../runbooks/README.md). The thresholds are starting points, not tuned from production data.
@@ -90,12 +100,13 @@ Defined in `deploy/observability/alerts.yml`. No Alertmanager is configured, so 
 | `ControlPlaneDown` | the scrape fails for 2 minutes | `docs/runbooks/control-plane-down.md#control-plane-down` |
 | `HighServerErrorRate` | more than 5% of requests are 5xx for 10 minutes | `docs/runbooks/server-errors.md#high-5xx-rate` |
 | `KafkaAdminErrorRate` | more than 10% of Kafka operations fail for 10 minutes (not_found excluded) | `docs/runbooks/kafka-errors.md#kafka-admin-error-rate` |
-| `AuditChainBroken` | a verification found a broken chain in the last hour | `docs/runbooks/audit-chain.md#audit-chain-broken` |
+| `AuditChainBroken` | a verification found a broken chain in the last hour, or the last nightly check failed | `docs/runbooks/audit-chain.md#audit-chain-broken` |
+| `AuditAnchorStale` | for 5 minutes: no nightly check passed in 26 hours, or ever ([production stack](production.md) only) | `docs/runbooks/audit-chain.md#audit-anchor-stale` |
 | `ReplayJobFailures` | a replay job failed in the last 15 minutes | `docs/runbooks/replay-failures.md#replay-job-failures` |
 | `DiagnosticsModelFailures` | a model call failed in the last 15 minutes | `docs/runbooks/diagnostics-model.md#diagnostics-model-failures` |
 | `BackupStale` | for 5 minutes: the last backup failed, is older than 26 hours, or none ever succeeded ([production stack](production.md) only) | `docs/runbooks/backup-stale.md#backup-stale` |
 
-The audit chain is verified only when someone asks for it (`POST .../audit-events/verification`), so `AuditChainBroken` cannot fire on its own.
+The application verifies an audit chain only when someone asks (`POST .../audit-events/verification`). The [nightly check](../runbooks/audit-chain.md#nightly-check) in the production stack verifies all of them; without it `AuditChainBroken` cannot fire on its own.
 
 In the [production stack](production.md) the same files are used; Grafana and Prometheus listen on the host's loopback only.
 

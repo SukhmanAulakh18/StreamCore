@@ -108,6 +108,17 @@ variable "backup_kms_key_arn" {
   }
 }
 
+variable "anchor_retention_days" {
+  description = "Object Lock (COMPLIANCE) retention of audit anchors. Nobody can delete an anchor or shorten its retention before this ends."
+  type        = number
+  default     = 400
+
+  validation {
+    condition     = var.anchor_retention_days >= 1 && floor(var.anchor_retention_days) == var.anchor_retention_days
+    error_message = "anchor_retention_days must be a whole number of at least 1."
+  }
+}
+
 variable "allowed_ingress_cidrs" {
   description = "IPv4 CIDR blocks that may reach ports 80 and 443. Automatic certificates need the certificate authority to reach the host."
   type        = list(string)

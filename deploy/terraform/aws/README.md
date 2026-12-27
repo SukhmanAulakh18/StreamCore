@@ -12,6 +12,7 @@ One small environment for the single-host deployment of [ADR-0024](../../../docs
 - An Elastic IP.
 - A private, versioned, encrypted S3 bucket `<name>-backups-<account>-<region>` that refuses non-TLS requests and expires objects.
 - An IAM role for the instance: Session Manager access, list the backup bucket, read and write objects under `streamcore-backups/`. No delete.
+- A second S3 bucket with Object Lock for [audit anchors](#audit-anchor-bucket).
 - A monthly AWS Budgets cost budget with email alerts.
 
 Design notes:
@@ -51,6 +52,7 @@ terraform apply tfplan
 | `backup_retention_days` | `30` | Days before a backup object expires |
 | `backup_noncurrent_days` | `30` | Days an expired or overwritten version is kept |
 | `backup_kms_key_arn` | `null` | Use a KMS key instead of SSE-S3; the role then gets `kms:GenerateDataKey` and `kms:Decrypt` on it |
+| `anchor_retention_days` | `400` | Object Lock retention of audit anchors; cannot be shortened for anchors already written |
 | `allowed_ingress_cidrs` | `["0.0.0.0/0"]` | Who may reach 80 and 443 |
 | `tags` | `{}` | Extra tags |
 
@@ -77,7 +79,7 @@ What the instance already provides:
 | `/opt/streamcore/app` (`STREAMCORE_COMPOSE_DIR`) | Where the repository goes; the Compose project is `deploy/production/` in it |
 | `/opt/streamcore/backups` | Local backup copies (root only) |
 | `/opt/streamcore/secrets` (`STREAMCORE_SECRETS_DIR`) | Root-only directory for secret files |
-| `/opt/streamcore/deploy.env` | Non-secret values: `DOMAIN_NAME`, `AWS_REGION`, `BACKUP_BUCKET`, `BACKUP_PREFIX` and the two directories |
+| `/opt/streamcore/deploy.env` | Non-secret values: `DOMAIN_NAME`, `AWS_REGION`, `BACKUP_BUCKET`, `BACKUP_PREFIX`, `ANCHOR_BUCKET`, `ANCHOR_PREFIX` and the two directories |
 
 `deploy.env` is written on first boot only. If you later change `domain_name`, edit the file on the host.
 
@@ -86,6 +88,14 @@ Terraform and first boot write no secret, so none is in user data or state. `dep
 If Session Manager logging is enabled in your account, what you type or print in a session may be recorded.
 
 **Backups are uploaded from the host, not from a bridge-network container:** the hop limit of 1 keeps such containers from getting the instance's AWS credentials. [`backup.sh`](../../production/backup.sh) does this ([runbook](../../../docs/runbooks/backup-and-restore.md)).
+
+## Audit anchor bucket
+
+A second bucket holds the [audit-chain anchors](../../../docs/runbooks/audit-chain.md): Object Lock in **COMPLIANCE** mode with a default retention of `anchor_retention_days`, versioning, no public access, TLS only, the same encryption as the backup bucket, and expiry after the retention. The instance role can add, read and list objects there; it has no delete, retention or bucket-configuration permission.
+
+Compliance mode means that **nobody, not even the account root, can delete an anchor or shorten its retention** until it ends. `terraform destroy` therefore cannot remove the bucket while it holds a locked anchor, and AWS charges for the storage until then (closing the account is the only other way out). Choose the retention before the first apply; try it with a few days first if unsure.
+
+On a stack that already exists, `terraform apply` creates the bucket and updates the user data (which stops and starts the instance), but the user data does not run again: add `ANCHOR_BUCKET` to `/opt/streamcore/deploy.env` yourself.
 
 ## The age binary
 
@@ -139,7 +149,7 @@ Data transfer to your Kafka cluster, KMS (if used) and any Session Manager loggi
 
 ## Destroy
 
-`terraform destroy` removes everything, **including the root volume and the database on it**. Take a backup first. The bucket is deliberately not force-destroyed, so destroy fails while it holds any object version. Either empty it first (the S3 console's "Empty" action removes all versions), or keep the bucket by removing `aws_s3_bucket.backups` and the `aws_s3_bucket_*.backups` resources from state with `terraform state rm` before destroying.
+`terraform destroy` removes everything, **including the root volume and the database on it**. Take a backup first. The bucket is deliberately not force-destroyed, so destroy fails while it holds any object version. Either empty it first (the S3 console's "Empty" action removes all versions), or keep the bucket by removing `aws_s3_bucket.backups` and the `aws_s3_bucket_*.backups` resources from state with `terraform state rm` before destroying. The [anchor bucket](#audit-anchor-bucket) cannot be emptied while its anchors are locked: remove `aws_s3_bucket.anchors` and the `aws_s3_bucket_*.anchors` resources from state the same way.
 
 ## What was checked
 
@@ -147,7 +157,7 @@ Data transfer to your Kafka cluster, KMS (if used) and any Session Manager loggi
 scripts/terraform-check.sh   # from the repository root
 ```
 
-It runs `terraform fmt -check`, `terraform init -backend=false`, `terraform validate` and, if installed, `checkov` (3.4.15 used; set `REQUIRE_CHECKOV=1` to fail without it). On 2026-12-22, again after the M9.2 change to the first-boot script, with Terraform 1.17.3 and provider `hashicorp/aws` 6.75.0: format and validate passed; checkov reported 85 passed, 0 failed, 8 skipped. The lock file covers `linux_amd64`, `linux_arm64` and `darwin_arm64`.
+It runs `terraform fmt -check`, `terraform init -backend=false`, `terraform validate` and, if installed, `checkov` (3.4.15 used; set `REQUIRE_CHECKOV=1` to fail without it). On 2026-12-22, again after the M9.2 change to the first-boot script, with Terraform 1.17.3 and provider `hashicorp/aws` 6.75.0: format and validate passed; checkov reported 85 passed, 0 failed, 8 skipped. On 2026-12-27, with the anchor bucket: format and validate passed and checkov reported 110 passed, 0 failed, 12 skipped. The lock file covers `linux_amd64`, `linux_arm64` and `darwin_arm64`.
 
 Skipped checks, each marked in the code:
 

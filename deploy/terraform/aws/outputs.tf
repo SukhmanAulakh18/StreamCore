@@ -23,6 +23,11 @@ output "backup_prefix" {
   value       = local.backup_prefix
 }
 
+output "anchor_bucket" {
+  description = "S3 bucket (Object Lock) for audit-chain anchors."
+  value       = aws_s3_bucket.anchors.bucket
+}
+
 output "ssm_session_command" {
   description = "Command that opens a shell on the host."
   value       = "aws ssm start-session --region ${var.region} --target ${aws_instance.host.id}"

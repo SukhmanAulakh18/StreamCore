@@ -50,7 +50,7 @@ fi
 /usr/local/bin/age --version
 
 install -d -m 0750 /opt/streamcore /opt/streamcore/app
-install -d -m 0700 /opt/streamcore/secrets /opt/streamcore/backups
+install -d -m 0700 /opt/streamcore/secrets /opt/streamcore/backups /opt/streamcore/anchors
 
 # Non-secret values for the production stack.
 cat >/opt/streamcore/deploy.env <<'ENV'
@@ -58,6 +58,8 @@ DOMAIN_NAME=${domain_name}
 AWS_REGION=${region}
 BACKUP_BUCKET=${backup_bucket}
 BACKUP_PREFIX=${backup_prefix}
+ANCHOR_BUCKET=${anchor_bucket}
+ANCHOR_PREFIX=${anchor_prefix}
 STREAMCORE_COMPOSE_DIR=/opt/streamcore/app
 STREAMCORE_SECRETS_DIR=/opt/streamcore/secrets
 ENV

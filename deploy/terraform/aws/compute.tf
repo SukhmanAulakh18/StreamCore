@@ -38,6 +38,8 @@ resource "aws_instance" "host" {
     region        = var.region
     backup_bucket = aws_s3_bucket.backups.bucket
     backup_prefix = local.backup_prefix
+    anchor_bucket = aws_s3_bucket.anchors.bucket
+    anchor_prefix = local.anchor_prefix
   })
 
   tags = { Name = var.name }

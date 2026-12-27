@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily StreamCore audit chain check
+
+[Timer]
+OnCalendar=*-*-* 03:47:00 UTC
+RandomizedDelaySec=15m
+# Runs a missed check after the host was down.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

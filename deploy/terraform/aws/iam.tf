@@ -34,6 +34,19 @@ data "aws_iam_policy_document" "host" {
     resources = ["${aws_s3_bucket.backups.arn}/${local.backup_prefix}*"]
   }
 
+  statement {
+    sid       = "ListAnchorBucket"
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.anchors.arn]
+  }
+
+  # No delete, retention or bucket configuration actions. Object Lock protects what is already written.
+  statement {
+    sid       = "AddAndReadAnchors"
+    actions   = ["s3:PutObject", "s3:GetObject"]
+    resources = ["${aws_s3_bucket.anchors.arn}/${local.anchor_prefix}*"]
+  }
+
   dynamic "statement" {
     for_each = var.backup_kms_key_arn == null ? [] : [var.backup_kms_key_arn]
 

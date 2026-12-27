@@ -1,0 +1,10 @@
+# Install: docs/runbooks/audit-chain.md. Assumes the repository is at /opt/streamcore/app.
+[Unit]
+Description=StreamCore audit chain check and anchor
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/streamcore/app/deploy/production/audit-anchor.sh

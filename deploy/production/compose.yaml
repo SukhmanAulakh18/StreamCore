@@ -177,7 +177,7 @@ services:
       - ../observability/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus-data:/prometheus
 
-  # Only the textfile collector, for the backup metrics that backup.sh writes on the host. Not published.
+  # Only the textfile collector, for the metrics that backup.sh and audit-anchor.sh write on the host. Not published.
   node-exporter:
     image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
     profiles: ["observability"]
