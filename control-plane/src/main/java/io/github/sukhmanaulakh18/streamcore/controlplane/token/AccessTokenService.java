@@ -164,6 +164,24 @@ public class AccessTokenService {
         }
     }
 
+    /**
+     * Revokes every token of a user whose password changed, so that a stolen token does not outlive the change. One
+     * audit event per workspace that had tokens, naming the display prefixes. Call inside a transaction.
+     */
+    public void revokeForPasswordChange(UUID userId, List<UUID> workspaceIds) {
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        // Sorted, so that transactions take the audit chain locks in one order.
+        for (UUID workspaceId : workspaceIds.stream().sorted().toList()) {
+            WorkspaceTx.setWorkspace(jdbc, workspaceId);
+            List<String> prefixes = repository.revokeOfUser(workspaceId, userId, now).stream()
+                    .map(p -> AccessTokens.PREFIX + p).toList();
+            if (!prefixes.isEmpty()) {
+                audit.append(workspaceId, "access_token.revoked", userId.toString(),
+                        Map.of("reason", "password_changed", "tokens", prefixes));
+            }
+        }
+    }
+
     private static AccessToken view(AccessTokenRepository.Row r) {
         return new AccessToken(r.id(), r.name(), AccessTokens.PREFIX + r.prefix(), r.role(),
                 new UserView(r.userId(), r.email(), r.displayName()), r.createdAt(), r.expiresAt(), r.lastUsedAt(),

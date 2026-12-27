@@ -12,7 +12,7 @@ The first 8 characters after `sct_` are enough to find it.
 2. A workspace admin, when the owner cannot: list every member's tokens and revoke by id, with a console session (a token or key cannot call these):
    - `GET /api/v1/workspaces/{ws}/tokens?scope=all`
    - `DELETE /api/v1/workspaces/{ws}/tokens/{id}`
-3. If the account itself may be compromised, also change its password (this signs out other sessions but does **not** revoke tokens) and revoke each of its tokens. Removing the member from the workspace revokes all of that member's tokens and API keys there.
+3. If the account itself may be compromised, also change its password: this signs out other sessions and revokes all of the user's tokens in every workspace. Workspace API keys are not revoked by it; revoke any that may have leaked. Removing the member from the workspace revokes all of that member's tokens and API keys there.
 
 ## Revoke an API key
 

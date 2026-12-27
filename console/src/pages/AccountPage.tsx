@@ -56,7 +56,7 @@ function PasswordForm() {
         maxLength={128}
         value={next}
         error={err?.fieldMessage("newPassword")}
-        hint="12 to 128 characters. Changing it signs out your other sessions."
+        hint="12 to 128 characters. Changing it signs out your other sessions and revokes your access tokens."
         onChange={(e) => setNext(e.target.value)}
       />
       <FormError error={general} />

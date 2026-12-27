@@ -4,6 +4,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.audit.AuditActor;
 import io.github.sukhmanaulakh18.streamcore.controlplane.audit.AuditLog;
 import io.github.sukhmanaulakh18.streamcore.controlplane.config.StreamcoreProperties;
 import io.github.sukhmanaulakh18.streamcore.controlplane.db.WorkspaceTx;
+import io.github.sukhmanaulakh18.streamcore.controlplane.token.AccessTokenService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.web.ApiException;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.InviteRepository;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.InviteService;
@@ -38,10 +39,12 @@ public class AuthService {
     private final AuditLog audit;
     private final JdbcClient jdbc;
     private final StreamcoreProperties properties;
+    private final AccessTokenService accessTokens;
 
     public AuthService(UserRepository users, PasswordService passwords, LoginRateLimiter limiter, InviteRepository invites,
             InviteService inviteService, WorkspaceRepository workspaces, WorkspaceTx tx, AuditLog audit, JdbcClient jdbc,
-            StreamcoreProperties properties, Clock clock) {
+            StreamcoreProperties properties, Clock clock, AccessTokenService accessTokens) {
+        this.accessTokens = accessTokens;
         this.users = users;
         this.passwords = passwords;
         this.limiter = limiter;
@@ -251,6 +254,8 @@ public class AuthService {
         tx.inTransaction(() -> {
             users.updatePassword(user.id(), hash);
             audit.append(null, "auth.password_changed", null, Map.of());
+            accessTokens.revokeForPasswordChange(user.id(),
+                    workspaces.membershipsOf(user.id(), null, 10_000).stream().map(m -> m.workspace().id()).toList());
             return null;
         });
         limiter.clearEmail(user.email());

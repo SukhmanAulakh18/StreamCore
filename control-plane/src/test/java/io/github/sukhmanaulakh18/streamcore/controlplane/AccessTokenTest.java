@@ -310,4 +310,45 @@ class AccessTokenTest extends ReplayTestBase {
         assertThat(appCount(workspaceId("local"), "select count(*) from access_tokens", null)).isPositive();
         assertThat(appCount(UUID.randomUUID(), "select count(*) from access_tokens", null)).isZero();
     }
+
+    @Test
+    void changingThePasswordRevokesAllOfTheUsersTokensInEveryWorkspace() {
+        Tenant other = newTenant();
+        Client user = userIn("local", "operator");
+        OWNER.sql("insert into memberships (workspace_id, user_id, role) values (:w, :u, 'viewer')")
+                .param("w", workspaceId(other.slug())).param("u", userId(user.email)).update();
+        JsonNode first = created(user, "operator");
+        JsonNode second = created(user, "viewer");
+        Response third = create(user, other.slug(), "viewer", null);
+        assertThat(third.status()).as(third.body()).isEqualTo(201);
+        Client a = newClient().bearer(first.get("token").asString());
+        Client b = newClient().bearer(second.get("token").asString());
+        Client c = newClient().bearer(third.json().get("token").asString());
+        Client bystander = token(userIn("local", "viewer"), "viewer");
+        assertThat(a.get(LOCAL).status()).isEqualTo(200);
+        assertThat(c.get("/api/v1/workspaces/" + other.slug()).status()).isEqualTo(200);
+
+        assertThat(user.post("/api/v1/auth/password", JSON.writeValueAsString(java.util.Map.of(
+                "currentPassword", USER_PASSWORD, "newPassword", "another-long-password-2"))).status()).isEqualTo(204);
+
+        assertThat(a.get(LOCAL).status()).isEqualTo(401);
+        assertThat(b.get(LOCAL).status()).isEqualTo(401);
+        assertThat(c.get("/api/v1/workspaces/" + other.slug()).status()).isEqualTo(401);
+        assertThat(bystander.get(LOCAL).status()).isEqualTo(200);
+        assertThat(user.get("/api/v1/me").status()).isEqualTo(200);
+
+        UUID id = userId(user.email);
+        assertThat(revocationAudits(workspaceId("local"), id)).singleElement().asString()
+                .contains("password_changed", first.get("prefix").asString(), second.get("prefix").asString())
+                .doesNotContain(first.get("token").asString().substring(12));
+        assertThat(revocationAudits(workspaceId(other.slug()), id)).singleElement().asString()
+                .contains("password_changed", third.json().get("prefix").asString());
+    }
+
+    private static List<String> revocationAudits(UUID workspace, UUID userId) {
+        return ownerTx(workspace, j -> j.sql("select details::text from audit_events where workspace_id = :ws"
+                        + " and action = 'access_token.revoked' and target = :t")
+                .param("ws", workspace).param("t", userId.toString()).query(String.class).list());
+    }
+
 }
