@@ -1,0 +1,107 @@
+# The diagnostics model evaluation (ADR-0027, M11.1). It calls the Claude API and costs money, so it runs only when the
+# maintainer starts it from the Actions tab. Scheduled and change-triggered runs (M11.4) are added once the cost of a
+# full run is known.
+name: Model evaluation
+
+on:
+  workflow_dispatch:
+    inputs:
+      split:
+        description: "Cases to send: tune, heldout, or all"
+        type: choice
+        options: [heldout, tune, all]
+        default: heldout
+      runs:
+        description: "Runs per case"
+        type: number
+        default: 1
+      cases:
+        description: "Comma-separated case ids (empty: every case of the split). Use one case first to measure the cost."
+        type: string
+        default: ""
+      model:
+        description: "Model id (empty: the application default)"
+        type: string
+        default: ""
+      effort:
+        description: "Effort (empty: the application default)"
+        type: string
+        default: ""
+      max-requests:
+        description: "Refuse to start if cases x runs exceeds this"
+        type: number
+        default: 150
+
+permissions:
+  contents: read
+
+concurrency:
+  group: model-eval
+  cancel-in-progress: false
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    # Never on a fork: the secret is the maintainer's and is billed to their account.
+    if: github.repository == 'SukhmanAulakh18/StreamCore'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: Check the secret and the request cap
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SPLIT: ${{ inputs.split }}
+          RUNS: ${{ inputs.runs }}
+          CASES: ${{ inputs.cases }}
+          MAX: ${{ inputs.max-requests }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::Add the repository secret ANTHROPIC_API_KEY (Settings, Secrets and variables, Actions)."
+            exit 1
+          fi
+          dir=control-plane/src/test/resources/diagnostics-eval/v2
+          if [ -n "$CASES" ]; then
+            n=$(tr ',' '\n' <<< "$CASES" | grep -c .)
+          elif [ "$SPLIT" = all ]; then
+            n=$(jq '.cases | length' "$dir/manifest.json")
+          else
+            n=0
+            for id in $(jq -r '.cases[]' "$dir/manifest.json"); do
+              if [ "$(jq -r .split "$dir/$id.json")" = "$SPLIT" ]; then n=$((n + 1)); fi
+            done
+          fi
+          total=$((n * RUNS))
+          echo "Requests planned: $n cases x $RUNS runs = $total (cap $MAX)"
+          if [ "$total" -gt "$MAX" ]; then
+            echo "::error::$total case runs exceed the cap of $MAX."
+            exit 1
+          fi
+      - name: Run the evaluation
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SPLIT: ${{ inputs.split }}
+          RUNS: ${{ inputs.runs }}
+          CASES: ${{ inputs.cases }}
+          MODEL: ${{ inputs.model }}
+          EFFORT: ${{ inputs.effort }}
+        run: |
+          [ "$SPLIT" = all ] && SPLIT=""
+          ./gradlew :control-plane:diagnosticsModelEval --no-daemon \
+            "-Psplit=$SPLIT" "-Pruns=$RUNS" "-Pcases=$CASES" "-Pmodel=$MODEL" "-Peffort=$EFFORT"
+      - name: Summary
+        if: always()
+        run: |
+          for f in control-plane/build/diagnostics-eval/model-*.md; do
+            [ -f "$f" ] && cat "$f" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: model-eval
+          path: control-plane/build/diagnostics-eval/model-*
+          if-no-files-found: ignore

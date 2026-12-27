@@ -250,6 +250,12 @@ export ANTHROPIC_API_KEY=...
 ./gradlew :control-plane:diagnosticsModelEval -Psplit=heldout -Pruns=3   # the published baseline (M11.1)
 ```
 
+On GitHub, the **Model evaluation** workflow (`.github/workflows/model-eval.yml`) runs the same task. It starts only
+by hand from the Actions tab, never on a fork, and needs the repository secret `ANTHROPIC_API_KEY`. Its inputs are the
+split, runs per case, case ids, model and effort, plus a cap: it refuses to start when cases × runs exceeds
+`max-requests` (150). The report is in the job summary and the `model-eval` artifact. The M11.1 order is one case first
+(`cases: healthy-quiet`) to read its cost, then the held-out split with 3 runs once that cost is approved.
+
 With `-Pruns=N` each case is sent N times in a row and every run is scored as its own row (`<id>#1` to `<id>#N`), so
 the spread between runs shows in the per-case table.
 
