@@ -131,8 +131,12 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # One pinned ShellCheck for every script in the repository; the runner's apt version is older and misses the
+      # pipefail race warning (SC2337).
       - name: Shell scripts
-        run: shellcheck -x -P SCRIPTDIR deploy/production/*.sh deploy/postgres/init/01-roles.sh
+        run: |
+          pipx install shellcheck-py==0.12.0.1
+          git ls-files -z '*.sh' | xargs -0 shellcheck -x -P SCRIPTDIR
       - name: Production Compose file
         run: STREAMCORE_DOMAIN=localhost docker compose -f deploy/production/compose.yaml --profile observability config -q
       - name: Caddy configuration
@@ -158,8 +162,6 @@ jobs:
           load: true
           set: |
             app.cache-from=type=gha,scope=app
-      - name: Lint the scan script
-        run: shellcheck scripts/security-scan.sh
       - name: OWASP ZAP baseline and API scan against the production stack
         env:
           STREAMCORE_IMAGE: streamcore/control-plane:local
@@ -229,8 +231,6 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Lint the check script
-        run: shellcheck scripts/quickstart-check.sh
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         id: buildx
       # Fills the builder from the cache the e2e job writes, so the page's own "up --build" finds the layers.
@@ -249,9 +249,7 @@ jobs:
         run: scripts/quickstart-check.sh
       # Reuses the image built above; the quickstart has stopped its stack, so the ports are free.
       - name: Check the audit anchor script
-        run: |
-          shellcheck -x -P SCRIPTDIR scripts/audit-anchor-check.sh
-          scripts/audit-anchor-check.sh
+        run: scripts/audit-anchor-check.sh
 
   upgrade:
     # Seeds data with an older control plane, then starts this one on the same database (scripts/upgrade-check.sh).
@@ -262,8 +260,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # the older version is a tag or commit from the history
-      - name: Lint the check script
-        run: shellcheck scripts/upgrade-check.sh
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build the current control plane image
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0

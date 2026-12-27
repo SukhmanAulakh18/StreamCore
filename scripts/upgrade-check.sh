@@ -53,7 +53,7 @@ start() {
   local dir=$1 image=${2:-$3}
   [ -n "$2" ] || compose_in "$dir" "$image" build app
   compose_in "$dir" "$image" up -d --wait --no-build app
-  curl -fsS "$base/health/ready" | grep -q '"status":"UP"' || fail "/health/ready is not UP"
+  grep -q '"status":"UP"' <<<"$(curl -fsS "$base/health/ready")" || fail "/health/ready is not UP"
 }
 
 csrf() { awk '$6 == "XSRF-TOKEN" { print $7 }' "$jar" 2>/dev/null || true; }

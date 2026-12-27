@@ -43,6 +43,21 @@ request() {
     --max-time 30 "$@"
 }
 
+# Caddy binds host ports 80 and 443. If another process holds one (seen once on a CI runner), say which and wait for
+# it, instead of failing later with "address already in use".
+ports_free() {
+  [[ -z $(ss -Htln '( sport = :80 or sport = :443 )') ]]
+}
+for _ in $(seq 60); do
+  ports_free && break
+  sleep 1
+done
+if ! ports_free; then
+  echo "Ports 80 or 443 are in use:" >&2
+  "${sudo[@]}" ss -Htlnp '( sport = :80 or sport = :443 )' >&2 || true
+  exit 1
+fi
+
 echo "== Starting the production stack"
 "${sudo[@]}" env STREAMCORE_SECRETS_DIR="$STREAMCORE_SECRETS_DIR" "$root/deploy/production/init-secrets.sh" >/dev/null
 if [[ -n ${STREAMCORE_IMAGE:-} ]]; then
@@ -155,7 +170,7 @@ PY
 chmod 0644 "$work"/*
 
 mkdir -p "$reports"
-rm -f "$reports"/*
+rm -f "${reports:?}"/*
 redact() { sed -E 's/sct_[A-Za-z0-9_-]{8,}/sct_***/g'; }
 zap() { # log name, script, arguments...
   local log=$1 status=0

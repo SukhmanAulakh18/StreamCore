@@ -92,8 +92,8 @@ fulfillment_has_lag() {
 
 # The console steps of the page (first account, demo cluster), through the API.
 browser_steps() {
-  curl -fsS "$base/" | grep -q '<div id="root">' || fail "the console page is not served"
-  curl -fsS -H 'Accept: text/html' "$base/register" | grep -q '<div id="root">' || fail "the console does not serve /register"
+  grep -q '<div id="root">' <<<"$(curl -fsS "$base/")" || fail "the console page is not served"
+  grep -q '<div id="root">' <<<"$(curl -fsS -H 'Accept: text/html' "$base/register")" || fail "the console does not serve /register"
   [ "$(curl -fsS "$api/auth/setup" | jq -r .setupTokenRequired)" = false ] || fail "a setup token is required"
 
   local account='{"email":"quickstart@example.com","password":"quickstart-check-passphrase"'

@@ -13,7 +13,7 @@ start=$SECONDS
 
 docker compose up -d --build --wait
 
-until curl -fsS "$url/health/ready" 2>/dev/null | grep -q '"UP"'; do
+until grep -q '"UP"' <<<"$(curl -fsS "$url/health/ready" 2>/dev/null)"; do
   if (( SECONDS - start > 900 )); then
     echo "gate: /health/ready did not report UP within 15 minutes" >&2
     exit 1
