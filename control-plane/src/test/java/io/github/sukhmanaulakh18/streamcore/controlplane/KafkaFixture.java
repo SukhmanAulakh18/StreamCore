@@ -31,16 +31,21 @@ final class KafkaFixture {
     }
 
     static void createTopic(String name, int partitions) {
-        try (Admin admin = admin()) {
-            admin.createTopics(List.of(new NewTopic(name, partitions, (short) 1))).all().get();
-        } catch (InterruptedException | ExecutionException e) {
-            throw new IllegalStateException(e);
-        }
+        createTopic(name, partitions, Map.of());
     }
 
+    /**
+     * Returns once the topic is listed: createTopics completes on the controller before every broker's metadata has
+     * it, and a test that snapshots the topic list right after creating one would otherwise miss it.
+     */
     static void createTopic(String name, int partitions, Map<String, String> configs) {
         try (Admin admin = admin()) {
             admin.createTopics(List.of(new NewTopic(name, partitions, (short) 1).configs(configs))).all().get();
+            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+            while (!admin.listTopics().names().get().contains(name)) {
+                if (System.nanoTime() > deadline) throw new IllegalStateException("topic not listed: " + name);
+                Thread.sleep(20);
+            }
         } catch (InterruptedException | ExecutionException e) {
             throw new IllegalStateException(e);
         }
