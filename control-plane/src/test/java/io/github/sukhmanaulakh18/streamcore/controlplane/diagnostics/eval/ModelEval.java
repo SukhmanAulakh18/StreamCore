@@ -35,7 +35,8 @@ final class ModelEval {
     private ModelEval() {}
 
     /**
-     * Arguments: the model id, the effort and the split ({@code tune}, {@code heldout} or empty for every case); an
+     * Arguments: the model id, the effort, the split ({@code tune}, {@code heldout} or empty for every case), the
+     * number of runs per case (empty: 1) and a comma-separated list of case ids (empty: every case of the split); an
      * empty model or effort means the application's default. Tune prompts with {@code tune} only, so that the
      * held-out score is not seen while tuning (docs/diagnostics/evaluation.md).
      */
@@ -54,12 +55,47 @@ final class ModelEval {
             return 1;
         }
         var config = config(args.length > 0 ? args[0] : "", args.length > 1 ? args[1] : "");
-        EvalCases.CaseSet set = only(EvalCases.v2(), args.length > 2 ? args[2] : "");
-        out.println("Cost caution: " + set.cases().size() + " cases are sent to " + config.model() + " (effort "
-                + config.effort() + "), each taking up to " + config.maxTurns() + " requests plus retries, billed to"
-                + " your API account.");
-        run(set, config, env, Clock.systemUTC(), directory, out);
+        EvalCases.CaseSet set = ids(only(EvalCases.v2(), arg(args, 2)), arg(args, 4));
+        int runs = arg(args, 3).isBlank() ? 1 : Integer.parseInt(arg(args, 3));
+        if (runs < 1) {
+            throw new IllegalArgumentException("runs must be at least 1");
+        }
+        out.println("Cost caution: " + set.cases().size() + " cases x " + runs + " runs are sent to " + config.model()
+                + " (effort " + config.effort() + "), each taking up to " + config.maxTurns() + " requests plus"
+                + " retries, billed to your API account.");
+        run(repeat(set, runs), config, env, Clock.systemUTC(), directory, out);
         return 0;
+    }
+
+    private static String arg(String[] args, int i) {
+        return args.length > i ? args[i] : "";
+    }
+
+    /** Only the named cases, in the set's order; every case when {@code ids} is empty. */
+    static EvalCases.CaseSet ids(EvalCases.CaseSet set, String ids) {
+        if (ids.isBlank()) {
+            return set;
+        }
+        Set<String> wanted = new LinkedHashSet<>(List.of(ids.split(",")));
+        List<EvalCases.Case> cases = set.cases().stream().filter(c -> wanted.remove(c.id())).toList();
+        if (!wanted.isEmpty()) {
+            throw new IllegalArgumentException("unknown case ids for this split: " + wanted);
+        }
+        return new EvalCases.CaseSet(set.version() + "-subset", cases);
+    }
+
+    /** Each case {@code runs} times in a row; run k of a case is scored as its own row, named {@code <id>#k}. */
+    static EvalCases.CaseSet repeat(EvalCases.CaseSet set, int runs) {
+        if (runs == 1) {
+            return set;
+        }
+        List<EvalCases.Case> cases = new ArrayList<>();
+        for (EvalCases.Case c : set.cases()) {
+            for (int k = 1; k <= runs; k++) {
+                cases.add(c.withId(c.id() + "#" + k));
+            }
+        }
+        return new EvalCases.CaseSet(set.version() + "-x" + runs, cases);
     }
 
     /** The cases of one split, or all of them when {@code split} is empty. */

@@ -246,7 +246,12 @@ export ANTHROPIC_API_KEY=...
 ./gradlew :control-plane:diagnosticsModelEval             # application defaults
 ./gradlew :control-plane:diagnosticsModelEval -Pmodel=<id> -Peffort=high
 ./gradlew :control-plane:diagnosticsModelEval -Psplit=tune        # while tuning prompts: never sends held-out cases
+./gradlew :control-plane:diagnosticsModelEval -Pcases=healthy-quiet  # one case, to measure the cost per case
+./gradlew :control-plane:diagnosticsModelEval -Psplit=heldout -Pruns=3   # the published baseline (M11.1)
 ```
+
+With `-Pruns=N` each case is sent N times in a row and every run is scored as its own row (`<id>#1` to `<id>#N`), so
+the spread between runs shows in the per-case table.
 
 No build, test or CI task runs it. It **costs money**: every case is sent once, in order, and each can take up to
 `max-turns` (8) requests plus retries. Without the key it stops before doing anything. It writes

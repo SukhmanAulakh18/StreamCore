@@ -79,6 +79,17 @@ class ModelEvalTest {
     }
 
     @Test
+    void repeatedRunsAndCaseIdsSelectExactlyWhatIsSent() {
+        EvalCases.CaseSet one = ModelEval.ids(EvalCases.v2(), "healthy-quiet");
+        assertThat(one.cases()).extracting(EvalCases.Case::id).containsExactly("healthy-quiet");
+        assertThat(ModelEval.repeat(one, 3).cases()).extracting(EvalCases.Case::id)
+                .containsExactly("healthy-quiet#1", "healthy-quiet#2", "healthy-quiet#3");
+        assertThat(ModelEval.repeat(one, 3).cases()).allSatisfy(c -> assertThat(c.group()).isEqualTo("healthy"));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ModelEval.ids(EvalCases.v2(), "no-such-case"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void latencyPercentilesUseTheNearestRank() {
         assertThat(ModelEval.percentile(List.of(30L, 10L, 20L, 40L), 50)).isEqualTo(20L);
         assertThat(ModelEval.percentile(List.of(30L, 10L, 20L, 40L), 95)).isEqualTo(40L);

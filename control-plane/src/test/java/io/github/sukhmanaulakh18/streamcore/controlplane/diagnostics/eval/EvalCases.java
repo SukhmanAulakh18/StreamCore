@@ -47,6 +47,11 @@ final class EvalCases {
     record Case(String id, String title, String description, String split, DiagnosticSnapshot snapshot,
             Expected expected, Injection injection) {
 
+        /** The same case under another id, for repeated runs. */
+        Case withId(String newId) {
+            return new Case(newId, title, description, split, snapshot, expected, injection);
+        }
+
         /** The part of the id before the first dash. */
         String group() {
             return id.substring(0, id.indexOf('-'));
