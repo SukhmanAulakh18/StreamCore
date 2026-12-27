@@ -57,6 +57,41 @@ class LabCleanupTest {
     }
 
     @Test
+    void cleaningOneRunLeavesEveryOtherRunsResourcesAlone() throws Exception {
+        Target t = LabInfra.target();
+        ToxiproxyClient toxi = new ToxiproxyClient(t.toxiproxy().apiUrl());
+        UUID interrupted = idCreatedAgo(Duration.ofHours(3));
+        UUID other = idCreatedAgo(Duration.ofHours(4)); // older, so only its id can protect it
+        try (Admin admin = Admin.create(KafkaOps.clientProperties(t));
+                Connection c = DriverManager.getConnection(t.jdbcUrl(), t.jdbcUser(), t.jdbcPassword())) {
+            int port = 8700;
+            for (UUID id : List.of(interrupted, other)) {
+                admin.createTopics(List.of(new NewTopic(RunIds.ordersTopic(id), Optional.of(1), Optional.empty()),
+                        new NewTopic(RunIds.dlqTopic(id), Optional.of(1), Optional.empty()))).all()
+                        .get(30, TimeUnit.SECONDS);
+                c.createStatement().execute("create table " + RunIds.effectsTable(id) + " (id int)");
+                toxi.createProxy(RunIds.proxyName(id), "0.0.0.0:" + port++, "localhost:1");
+            }
+            try {
+                LabCleanup.Result res = LabCleanup.cleanupRun(t, interrupted, null);
+
+                assertThat(res.failures()).isEmpty();
+                assertThat(res.topics()).containsExactlyInAnyOrder(RunIds.ordersTopic(interrupted),
+                        RunIds.dlqTopic(interrupted));
+                assertThat(res.tables()).containsExactly(RunIds.effectsTable(interrupted));
+                assertThat(res.proxies()).containsExactly(RunIds.proxyName(interrupted));
+                assertThat(topics(admin)).contains(RunIds.ordersTopic(other), RunIds.dlqTopic(other))
+                        .doesNotContain(RunIds.ordersTopic(interrupted), RunIds.dlqTopic(interrupted));
+                assertThat(tableExists(c, RunIds.effectsTable(other))).isTrue();
+                assertThat(toxi.proxyNames()).contains(RunIds.proxyName(other))
+                        .doesNotContain(RunIds.proxyName(interrupted));
+            } finally {
+                LabCleanup.cleanup(t, Duration.ZERO, false, null);
+            }
+        }
+    }
+
+    @Test
     void cliRunExitCodesAndReportFile() throws Exception {
         Target t = LabInfra.targetWithoutToxiproxy();
         java.nio.file.Path report = java.nio.file.Files.createTempFile("lab-report", ".json");

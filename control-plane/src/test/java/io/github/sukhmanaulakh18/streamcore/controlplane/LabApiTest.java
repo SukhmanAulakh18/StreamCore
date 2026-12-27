@@ -10,6 +10,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import io.github.sukhmanaulakh18.streamcore.lab.RunIds;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.Statement;
+import java.util.concurrent.TimeUnit;
+import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.admin.OffsetSpec;
+import org.apache.kafka.common.TopicPartition;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
@@ -276,5 +286,119 @@ class LabApiTest extends IntegrationTestBase {
 
         post(LAB + "/runs/" + id + "/cancel", "{}");
         await(id);
+    }
+
+    @Autowired
+    org.springframework.core.env.Environment env;
+
+    @Test
+    void recoveryRemovesOnlyTheInterruptedRunsOwnResources() throws Exception {
+        idle();
+        UUID cluster = UUID.fromString(registerSandboxKafka());
+        Tenant other = newTenant();
+        Response registered = other.owner().post("/api/v1/workspaces/" + other.slug() + "/clusters", JSON.writeValueAsString(
+                Map.of("name", "other", "bootstrapServers", kafkaBootstrap(), "isSandbox", true)));
+        assertThat(registered.status()).as(registered.body()).isEqualTo(201);
+
+        UUID interrupted = RunIds.newRunId();
+        UUID live = RunIds.newRunId(); // running in another instance, on another workspace's cluster
+        UUID restarted = RunIds.newRunId(); // started on the same cluster after the restart
+        insertRunning(interrupted, cluster, "5 minutes", "a-dead-instance", "5 minutes");
+        ownerTx(workspaceId(other.slug()), j -> j.sql("""
+                insert into lab_runs (id, workspace_id, experiment, cluster_id, request, status, started_at, owner, heartbeat_at,
+                                      requested_by)
+                select :id, :ws, 'duplicate', :cluster, cast('{}' as jsonb), 'running', now(), 'another-instance',
+                       now() + interval '1 hour', id from users where email = :email
+                """)
+                .param("id", live).param("ws", workspaceId(other.slug()))
+                .param("cluster", UUID.fromString(registered.json().get("id").asString()))
+                .param("email", other.owner().email).update());
+
+        try (Admin admin = Admin.create(Map.<String, Object>of("bootstrap.servers", kafkaBootstrap()));
+                Connection db = DriverManager.getConnection(env.getRequiredProperty("spring.datasource.url")
+                        + "&currentSchema=lab_effects", env.getRequiredProperty("spring.datasource.username"),
+                        env.getRequiredProperty("spring.datasource.password"));
+                Statement st = db.createStatement()) {
+            for (UUID id : List.of(interrupted, live, restarted)) {
+                admin.createTopics(List.of(new NewTopic(RunIds.ordersTopic(id), 1, (short) 1),
+                        new NewTopic(RunIds.dlqTopic(id), 1, (short) 1))).all().get(30, TimeUnit.SECONDS);
+                st.execute("create table " + RunIds.effectsTable(id) + " (id int)");
+            }
+
+            assertThat(labs.recoverInterruptedRuns()).isEqualTo(1);
+
+            long deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
+            while (tables(st).contains(RunIds.effectsTable(interrupted))) {
+                assertThat(System.nanoTime()).as("cleanup ran").isLessThan(deadline);
+                Thread.sleep(200);
+            }
+            Thread.sleep(1000);
+            assertThat(tables(st)).contains(RunIds.effectsTable(live), RunIds.effectsTable(restarted));
+            assertThat(admin.listTopics().names().get(30, TimeUnit.SECONDS))
+                    .contains(RunIds.ordersTopic(live), RunIds.dlqTopic(live), RunIds.ordersTopic(restarted),
+                            RunIds.dlqTopic(restarted))
+                    .doesNotContain(RunIds.ordersTopic(interrupted), RunIds.dlqTopic(interrupted));
+        } finally {
+            ownerTx(workspaceId(other.slug()), j -> j.sql("update lab_runs set status = 'error', finished_at = now()"
+                    + " where id = :id").param("id", live).update());
+        }
+    }
+
+    private static List<String> tables(Statement st) throws Exception {
+        List<String> names = new ArrayList<>();
+        try (ResultSet rs = st.executeQuery("select table_name from information_schema.tables"
+                + " where table_schema = 'lab_effects'")) {
+            while (rs.next()) {
+                names.add(rs.getString(1));
+            }
+        }
+        return names;
+    }
+
+    @Test
+    void aRunClosedByAnotherInstanceStopsProducing() throws Exception {
+        idle();
+        String cluster = registerSandboxKafka();
+        Response started = post(LAB + "/runs", start("duplicate", cluster,
+                Map.of("events", 6000, "ratePerSecond", 100, "partitions", 2, "keys", 6), List.of()));
+        assertThat(started.status()).as(started.body()).isEqualTo(202);
+        UUID id = UUID.fromString(started.json().get("id").asString());
+        String orders = RunIds.ordersTopic(id);
+        try (Admin admin = Admin.create(Map.<String, Object>of("bootstrap.servers", kafkaBootstrap()))) {
+            long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+            while (records(admin, orders) == 0) {
+                assertThat(System.nanoTime()).as("the run is producing").isLessThan(deadline);
+                Thread.sleep(200);
+            }
+
+            ownerTx(workspaceId("local"), j -> j.sql("update lab_runs set status = 'error', error = 'closed elsewhere',"
+                    + " finished_at = now() where id = :id").param("id", id).update());
+
+            // one heartbeat (10 s) to notice, then the run stops and removes its own topics; left alone it takes a minute
+            deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+            while (admin.listTopics().names().get(30, TimeUnit.SECONDS).contains(orders)) {
+                assertThat(System.nanoTime()).as("the run stopped").isLessThan(deadline);
+                Thread.sleep(200);
+            }
+        }
+        JsonNode run = get(LAB + "/runs/" + id).json();
+        assertThat(run.get("status").asString()).isEqualTo("error");
+        assertThat(run.get("error").asString()).isEqualTo("closed elsewhere");
+    }
+
+    private static long records(Admin admin, String topic) throws Exception {
+        if (!admin.listTopics().names().get(30, TimeUnit.SECONDS).contains(topic)) {
+            return 0;
+        }
+        Map<TopicPartition, OffsetSpec> latest = new LinkedHashMap<>();
+        for (int p = 0; p < 2; p++) {
+            latest.put(new TopicPartition(topic, p), OffsetSpec.latest());
+        }
+        try {
+            return admin.listOffsets(latest).all().get(30, TimeUnit.SECONDS).values().stream()
+                    .mapToLong(o -> o.offset()).sum();
+        } catch (java.util.concurrent.ExecutionException notYetThere) {
+            return 0;
+        }
     }
 }

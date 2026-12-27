@@ -33,6 +33,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -122,14 +123,20 @@ public class LabService {
         executor.shutdownNow();
     }
 
-    /** Tells the database this instance is alive for each run it executes, and stops runs another instance had cancelled. */
+    /**
+     * Tells the database this instance is alive for each run it executes, and stops the runs that were cancelled through
+     * another instance or that this instance no longer owns (another instance closed them).
+     */
     void heartbeat() {
         tokens.forEach((id, active) -> {
             try {
                 Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
-                boolean cancel = tx.inWorkspace(active.workspaceId(),
-                        () -> repository.heartbeat(active.workspaceId(), id, instanceId, now)).orElse(false);
-                if (cancel) {
+                Optional<Boolean> cancelRequested = tx.inWorkspace(active.workspaceId(),
+                        () -> repository.heartbeat(active.workspaceId(), id, instanceId, now));
+                if (cancelRequested.isEmpty() && !active.token().isCancelled()) {
+                    log.warn("Lab run {} is no longer owned by this instance (it was closed elsewhere); stopping it", id);
+                }
+                if (cancelRequested.orElse(true)) {
                     active.token().cancel();
                 }
             } catch (RuntimeException e) {
@@ -415,8 +422,8 @@ public class LabService {
 
     /**
      * Runs whose owner has gone (no heartbeat for {@link #STALE_AFTER}, or none recorded) cannot be running now: mark
-     * them as errors ("control plane restarted") and remove what they left on their clusters, except on a cluster where
-     * another live instance runs a lab run. Runs of live instances are never touched. Called at startup and every 30
+     * them as errors ("control plane restarted") and remove what those runs, and no others, left on their clusters, in
+     * the effects schema and in Toxiproxy. Runs of live instances are never touched. Called at startup and every 30
      * seconds. The cleanup is asynchronous so startup does not wait for Kafka.
      *
      * @return how many runs were closed
@@ -424,11 +431,9 @@ public class LabService {
     @EventListener(ApplicationReadyEvent.class)
     public int recoverInterruptedRuns() {
         List<Interrupted> interrupted;
-        Set<UUID> live;
         try {
             Instant cutoff = Instant.now(clock).minus(STALE_AFTER);
             interrupted = tx.asLabRecovery(() -> repository.findStale(cutoff));
-            live = new HashSet<>(tx.asLabRecovery(() -> repository.liveClusters(cutoff)));
         } catch (RuntimeException e) {
             log.warn("Could not look for interrupted lab runs: {}", e.getClass().getName());
             return 0;
@@ -436,15 +441,14 @@ public class LabService {
         for (Interrupted run : interrupted) {
             finish(run.workspaceId(), run.id(), "error", null, RESTART_ERROR);
         }
-        Set<List<UUID>> clusters = new LinkedHashSet<>();
-        interrupted.stream().filter(r -> !live.contains(r.clusterId()))
-                .forEach(r -> clusters.add(List.of(r.workspaceId(), r.clusterId())));
-        for (List<UUID> c : clusters) {
+        for (Interrupted run : interrupted) {
             executor.execute(() -> {
                 try {
-                    gateway.cleanup(c.get(0), c.get(1), Duration.ZERO);
+                    gateway.cleanupRun(run.workspaceId(), run.clusterId(), run.id()).failures()
+                            .forEach(f -> log.warn("Lab cleanup of interrupted run {} left something behind: {}", run.id(),
+                                    f.substring(0, Math.max(0, f.indexOf(':')))));
                 } catch (RuntimeException e) {
-                    log.warn("Lab cleanup after restart failed for a cluster: {}", e.getClass().getName());
+                    log.warn("Lab cleanup of interrupted run {} failed: {}", run.id(), e.getClass().getName());
                 }
             });
         }

@@ -88,9 +88,9 @@ public class LabGateway {
         return LabRunner.run(request, target(workspaceId, clusterId), progress, cancel);
     }
 
-    /** Removes everything the lab left on a sandbox cluster and in the effects schema (startup recovery). */
-    public LabCleanup.Result cleanup(UUID workspaceId, UUID clusterId, Duration olderThan) {
-        return LabCleanup.cleanup(target(workspaceId, clusterId), olderThan, false, null);
+    /** Removes what one interrupted run left on its sandbox cluster, in the effects schema and in Toxiproxy. */
+    public LabCleanup.Result cleanupRun(UUID workspaceId, UUID clusterId, UUID runId) {
+        return LabCleanup.cleanupRun(target(workspaceId, clusterId), runId, null);
     }
 
     private Target target(UUID workspaceId, UUID clusterId) {

@@ -156,12 +156,6 @@ public class LabRepository {
                 }).list();
     }
 
-    /** Recovery scope only: clusters with a run whose owner is alive (heartbeat at or after {@code cutoff}). */
-    public List<UUID> liveClusters(Instant cutoff) {
-        return jdbc.sql("select distinct cluster_id from lab_runs where status = 'running' and heartbeat_at >= :cutoff")
-                .param("cutoff", Timestamp.from(cutoff)).query((rs, i) -> rs.getObject(1, UUID.class)).list();
-    }
-
     /** Recovery scope only: running runs whose owner is gone (no heartbeat since {@code cutoff}), in every workspace. */
     public List<Interrupted> findStale(Instant cutoff) {
         return jdbc.sql("""

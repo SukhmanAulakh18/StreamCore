@@ -88,6 +88,8 @@ streamcore-lab cleanup --bootstrap localhost:9094 --jdbc-url jdbc:postgresql://l
 
 It removes `lab-<uuid>-orders[-dlq]` topics, `lab_effects_*` tables and `lab-<uuid>` Toxiproxy proxies older than the given age. A leftover whose age cannot be determined (a table not made by this lab version, a run id that is not a UUIDv7) is removed only with `--older-than 0`.
 
+This command sweeps by age across every run, so choose an age longer than any run that may still be going. The control plane does not use the sweep: after a restart it removes only the resources carrying the interrupted run's id (`LabCleanup.cleanupRun`). A control-plane run whose instance no longer owns it (closed elsewhere) is cancelled within one heartbeat (10 s) and cleans up after itself; see "Ownership and heartbeat" in [the control plane docs](../control-plane/README.md).
+
 ## Running the CLI against the Compose stack
 
 The effects table needs a PostgreSQL the lab can reach from the host. The Compose database is not published, and its roles are for the control plane, so use a throwaway one:

@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.function.BiPredicate;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -21,6 +22,10 @@ import org.apache.kafka.clients.admin.Admin;
  * tables and Toxiproxy proxies named {@code lab-<runId>}. The age of a run comes from its run id (a UUIDv7 holds its
  * creation time) or, for a table, from the comment the lab put on it. Something whose age cannot be determined is
  * removed only when {@code olderThan} is zero.
+ *
+ * <p>{@link #cleanup} sweeps every run by age and is for an operator. Automatic recovery uses {@link #cleanupRun}, which
+ * touches only the named run: the effects schema and Toxiproxy are shared, so an age of zero would also remove what
+ * other runs are using.
  */
 public final class LabCleanup {
     private static final Pattern CREATED = Pattern.compile("created=(\\S+)");
@@ -31,8 +36,19 @@ public final class LabCleanup {
             List<String> failures) {}
 
     public static Result cleanup(Target target, Duration olderThan, boolean dryRun, ProgressListener progress) {
-        ProgressListener out = progress == null ? ProgressListener.NONE : progress;
         Instant cutoff = Instant.now().minus(olderThan);
+        return remove(target, (run, created) -> old(created, cutoff, olderThan), dryRun, progress);
+    }
+
+    /** Removes what one run left behind (topics, consumer group, effects table, proxy) and nothing else. */
+    public static Result cleanupRun(Target target, UUID runId, ProgressListener progress) {
+        return remove(target, (run, created) -> runId.equals(run), false, progress);
+    }
+
+    /** {@code doomed} gets the run id of a leftover and its creation time, either of which may be null. */
+    private static Result remove(Target target, BiPredicate<UUID, Instant> selected, boolean dryRun,
+            ProgressListener progress) {
+        ProgressListener out = progress == null ? ProgressListener.NONE : progress;
         List<String> topics = new ArrayList<>();
         List<String> tables = new ArrayList<>();
         List<String> proxies = new ArrayList<>();
@@ -47,7 +63,7 @@ public final class LabCleanup {
                 if (run == null) {
                     continue;
                 }
-                if (old(RunIds.createdAt(run), cutoff, olderThan)) {
+                if (selected.test(run, RunIds.createdAt(run))) {
                     doomed.add(t);
                     groups.add(run);
                 } else {
@@ -100,7 +116,7 @@ public final class LabCleanup {
                         }
                     }
                 }
-                if (old(created, cutoff, olderThan)) {
+                if (selected.test(run, created)) {
                     if (!dryRun) {
                         st.execute("drop table if exists " + name);
                     }
@@ -117,7 +133,8 @@ public final class LabCleanup {
             try {
                 ToxiproxyClient t = new ToxiproxyClient(target.toxiproxy().apiUrl());
                 for (String name : t.proxyNames()) {
-                    if (name.startsWith("lab-") && old(runCreated(name.substring(4)), cutoff, olderThan)) {
+                    UUID run = name.startsWith("lab-") ? uuid(name.substring(4)) : null;
+                    if (name.startsWith("lab-") && selected.test(run, run == null ? null : RunIds.createdAt(run))) {
                         if (!dryRun) {
                             t.deleteProxy(name);
                         }
@@ -133,9 +150,9 @@ public final class LabCleanup {
         return new Result(topics, tables, proxies, skipped, failures);
     }
 
-    private static Instant runCreated(String uuid) {
+    private static UUID uuid(String value) {
         try {
-            return RunIds.createdAt(UUID.fromString(uuid));
+            return UUID.fromString(value);
         } catch (IllegalArgumentException e) {
             return null;
         }

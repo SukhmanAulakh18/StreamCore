@@ -89,7 +89,7 @@ class WriteBoundaryTest {
         assertThat(gateway).contains("!cluster.isSandbox()");
         // Both library calls take the target from that method and from nowhere else.
         assertThat(gateway).contains("LabRunner.run(request, target(workspaceId, clusterId)")
-                .contains("LabCleanup.cleanup(target(workspaceId, clusterId)");
+                .contains("LabCleanup.cleanupRun(target(workspaceId, clusterId)");
     }
 
     @Test
