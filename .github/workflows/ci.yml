@@ -247,3 +247,30 @@ jobs:
         env:
           BUILDX_BUILDER: ${{ steps.buildx.outputs.name }}
         run: scripts/quickstart-check.sh
+
+  upgrade:
+    # Seeds data with an older control plane, then starts this one on the same database (scripts/upgrade-check.sh).
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the older version is a tag or commit from the history
+      - name: Lint the check script
+        run: shellcheck scripts/upgrade-check.sh
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the current control plane image
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        with:
+          source: .
+          files: docker-compose.yml
+          targets: app
+          load: true
+          set: |
+            app.cache-from=type=gha,scope=app
+      # The older image is built by the script, from that version's own Dockerfile.
+      - name: Upgrade from the older version
+        env:
+          UPGRADE_CURRENT_IMAGE: streamcore/control-plane:local
+        run: scripts/upgrade-check.sh

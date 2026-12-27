@@ -26,6 +26,14 @@ One version covers the repository. The tag is `vMAJOR.MINOR.PATCH`; a suffix suc
 7. **After the first release only:** the new package on ghcr.io is private. In its settings on GitHub, make it public and check that it is linked to the repository.
 8. Verify it as below, then set `gradle.properties` to the next `-SNAPSHOT` version.
 
+## Upgrades
+
+[`scripts/upgrade-check.sh`](../scripts/upgrade-check.sh) (CI job `upgrade`) starts the control plane of an older commit with the dev Compose file, creates a user, a workspace, clusters, an API key, an access token and audit entries, then starts the new control plane on the same PostgreSQL volume. It checks that the migrations apply, readiness is up, login and both credentials still work, the seeded records are listed and the audit chain verifies.
+
+The older version is the newest `v*` tag that does not contain the commit under test, and commit `b940b03` while there is no tag: once `v0.1.0` is tagged, it becomes the base. `UPGRADE_FROM=<ref>` overrides it.
+
+It covers the dev Compose stack with one instance, not rolling upgrades, downgrades, the production Compose file or Kafka data.
+
 ## What the workflow does
 
 [`release.yml`](../.github/workflows/release.yml) runs on the pushed tag:
