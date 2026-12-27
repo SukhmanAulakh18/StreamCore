@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
-## [0.1.0] - unreleased
+## [0.1.0] - 2026-12-27
 
 The first release, covering Phases 0 to 9 of the [roadmap](https://github.com/SukhmanAulakh18/StreamCore/blob/main/docs/plan/roadmap.md). The storage engine is experimental: it is not production-ready and not Kafka-compatible.
 
@@ -27,14 +27,17 @@ Before trying it, read the [known limitations](https://github.com/SukhmanAulakh1
 - Personal access tokens, a Java CLI and client library, and static API docs.
 - Optional second approver for production replays, per workspace and off by default.
 - Optional payload visibility by role: an owner can hide record keys, values and header values below a chosen role.
+- An upgrade test in CI that starts the previous release, seeds data and upgrades it to the new version.
 
 ### Security
 
 - Credential encryption, audit log, SSRF guard, tenant isolation tests.
+- API keys cannot manage members, invites or API keys; those need a signed-in session.
 - A password change ends the user's other sessions and revokes their personal access tokens. Login rate-limit counters are kept in PostgreSQL, so all instances share them.
 - A guard in the production profile that refuses unsafe defaults, file-based secrets and hardened images with an SBOM and a scan in CI.
 - A nightly audit-chain check against anchors in an S3 bucket with Object Lock, with alerts for a broken chain and a stale check.
+- Every Gradle dependency is pinned by its SHA-256 checksum, and CodeQL scans the Java and TypeScript code.
 - An OWASP ZAP baseline and API scan in CI, and a [threat-model review](https://github.com/SukhmanAulakh18/StreamCore/blob/main/docs/security/review-2026-12.md) that lists five gaps.
 
-[Unreleased]: https://github.com/SukhmanAulakh18/StreamCore/commits/main
+[Unreleased]: https://github.com/SukhmanAulakh18/StreamCore/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/SukhmanAulakh18/StreamCore/releases/tag/v0.1.0
