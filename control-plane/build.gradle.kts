@@ -94,7 +94,7 @@ tasks.register<JavaExec>("diagnosticsModelEval") {
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass = "io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.eval.ModelEval"
     workingDir = projectDir
-    args(listOf("model", "effort").map { project.findProperty(it)?.toString() ?: "" })
+    args(listOf("model", "effort", "split").map { project.findProperty(it)?.toString() ?: "" })
 }
 
 // SBOM of what the jar ships (./gradlew :control-plane:cyclonedxDirectBom, run by the CI images job).

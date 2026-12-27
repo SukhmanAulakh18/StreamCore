@@ -1,7 +1,7 @@
 # ADR-0027: AI engineering: a measured model baseline, a larger evaluation set, an observable model path and a regression gate
 
 ## Status
-Proposed (2026-12-27). Planned for Phase 11.
+Accepted (2026-12-27). Planned for Phase 11.
 
 ## Context
 Diagnostics (ADR-0023) has an optional model, off by default. It runs a manual tool loop over one stored snapshot and asks for
@@ -27,8 +27,8 @@ no prompt caching, no per-report cost or latency on record, no metrics or traces
 ## Decision
 
 ### M11.1: A measured baseline
-- Run case set v1 against the default model (`claude-opus-5-6`) at the configured effort, three runs per case, so that
-  run-to-run variance is visible. Publish the scores next to the rules' scores on the same cases, with the requested and
+- Run case set v2 (M11.2) against the default model (`claude-opus-5-6`) at the configured effort, three runs per case, so
+  that run-to-run variance is visible. The published score is the held-out split's. Publish the scores next to the rules' scores on the same cases, with the requested and
   served model ids, the effort level, date, token totals, cost, p50 and p95 latency per report, and every failed run.
 - Do one case first to measure the cost per case. Run the rest only once the maintainer approves the total. A run whose
   scores look wrong is published as it is, with a note, and is never rerun until the numbers look good.

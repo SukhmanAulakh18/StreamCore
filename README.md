@@ -254,7 +254,7 @@ A leader that is partitioned from the majority cannot acknowledge: removing a sl
 
 **Problem.** A diagnosis tool that guesses is worse than none: on call, a confident wrong answer costs more time than no answer.
 **Decision.** Rules come first ([ADR-0023](docs/adr/0023-diagnostics.md)). A report takes two samples of the cluster, 15 seconds apart, with no payloads, keys or credentials. Pure rules turn them into findings, each citing the offsets or metadata it relied on. An optional model, off by default, reads only that stored snapshot through three read-only tools. Its evidence is checked against the snapshot, cluster names are fenced as untrusted data, and its answer is labelled "Model-generated, unverified". A model failure never fails the report.
-**Evidence.** 31 synthetic incidents with known causes score the rules in every build, and CI fails if a score drops. On that set the rules find the main cause in 0.774 of cases, report no wrong causes (precision 1.000) and raise no false alarms on healthy clusters. The set caught one real false positive, lag growth on a busy topic, which was fixed by scaling the rule with throughput. The rules miss causes they do not encode (0 of 3 out-of-scope cases) and do not rank causes in mixed incidents. No model results are published: the model has not been evaluated with an API key. See the [evaluation](docs/diagnostics/evaluation.md).
+**Evidence.** 45 incidents with known causes score the rules in every build, and CI fails if a score drops: 39 synthetic, and 6 captured from real lab runs on Kafka while an experiment caused a known fault. On that set the rules find the main cause in 0.822 of cases, with cause precision 0.971, raise no false alarms on healthy clusters and are fooled by none of the 11 prompt-injection cases. The lab cases found a wrong cause the synthetic set never showed: a slow consumer is also reported as stuck. It is recorded as a known miss, not hidden. The set caught one real false positive, lag growth on a busy topic, which was fixed by scaling the rule with throughput. The rules miss causes they do not encode (0 of 3 out-of-scope cases) and do not rank causes in mixed incidents. No model results are published: the model has not been evaluated with an API key. See the [evaluation](docs/diagnostics/evaluation.md).
 
 ## Quick start
 
@@ -342,7 +342,7 @@ A phase is done only when its software works end to end, its tests pass in CI an
 | 8 | Diagnostics (rules first, optional LLM later) | ✅ |
 | 9 | Deploy, observe, harden | ✅ |
 | 10 | Public release and iteration | 🟡 |
-| 11 | AI engineering | ⬜ |
+| 11 | AI engineering | 🟡 |
 
 ## Design principles
 

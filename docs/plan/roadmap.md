@@ -102,12 +102,14 @@ External testers (goal: 5, then 50), feedback loop, documented known limitations
 - **M10.4, known limitations:** one page with everything recorded as not done or not verified, linked from the README, the quickstart and the release notes.
 - **M10.5, tester rounds:** 5 testers, then 50. Results are published only from real reports. The phase is done when v0.1.0 is released and 5 reports are recorded, with the 15-minute onboarding measure reported from them.
 
-## Phase 11: AI engineering ⬜
+## Phase 11: AI engineering 🟡
 Measure the optional diagnosis model, make its path observable and bounded, and guard it with a regression gate.
 
-- **Design:** [ADR-0027](../adr/0027-ai-engineering.md) (proposed).
-- **M11.1, baseline:** case set v1 against the default model, three runs per case, with scores next to the rules', tokens, cost and latency. The cost of one case is measured and approved before the full run.
+- **Design:** [ADR-0027](../adr/0027-ai-engineering.md).
+- **M11.1, baseline:** case set v2 against the default model, scored on its held-out split, three runs per case, with scores next to the rules', tokens, cost and latency. The cost of one case is measured and approved before the full run.
 - **M11.2, evaluation set v2:** cases from real lab runs, at least ten injection cases across every text the model reads, and a held-out split for the published score.
+  - Status: done on 2026-12-27. 45 cases (6 captured from real lab runs, 11 injection cases), a fixed held-out split of 13, and an injection metric for any system. The rules pass all 11 injection cases; the lab cases exposed two real rule misses, recorded in [the evaluation](../diagnostics/evaluation.md).
 - **M11.3, observable model path:** prompt caching checked by cached-token counts, per-report tokens, latency and cost in the console, GenAI metrics and traces with alerts, and an optional daily token budget per workspace.
+  - Status: done on 2026-12-27. Prompt caching with a byte-stable prefix, per-report tokens, latency and estimated cost in the API and console, GenAI spans and metrics with two alerts, and an optional daily token budget. Whether caching takes effect is measured only by M11.1.
 - **M11.4, regression gate:** a workflow that runs the model evaluation weekly and on prompt or model changes, with a bounded cost, and fails on a score drop beyond the measured variance or on any failed injection case.
 - **Done when:** model results are published from real runs, the gate runs in CI, and the model path's tokens, cost and failures are visible on the dashboards.

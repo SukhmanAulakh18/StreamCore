@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+
+- Diagnostics evaluation set v2: 45 cases, 6 of them captured from real lab runs, 11 prompt-injection cases with their own metric, and a fixed held-out split.
+- The diagnosis model's prompt and tools are cached, and each report records its tokens, latency and estimated cost. Model requests emit OpenTelemetry GenAI spans and metrics, with alerts on failure rate and spend, and an optional daily token budget per workspace.
+
 ## [0.1.0] - 2026-12-27
 
 The first release, covering Phases 0 to 9 of the [roadmap](https://github.com/SukhmanAulakh18/StreamCore/blob/main/docs/plan/roadmap.md). The storage engine is experimental: it is not production-ready and not Kafka-compatible.
