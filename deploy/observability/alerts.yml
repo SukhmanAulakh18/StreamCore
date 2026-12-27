@@ -55,13 +55,6 @@ groups:
         annotations:
           summary: "A replay job failed."
           runbook: docs/runbooks/replay-failures.md#replay-job-failures
-      - alert: DiagnosticsModelFailures
-        expr: increase(streamcore_diagnostics_model_calls_total{status="FAILED"}[15m]) > 0
-        labels:
-          severity: warning
-        annotations:
-          summary: "A diagnosis model call failed; reports still carry the rule findings."
-          runbook: docs/runbooks/diagnostics-model.md#diagnostics-model-failures
       # Runs skipped for the token budget are neither failures nor runs here. increase() extrapolates, hence 4.5 for 5.
       - alert: DiagnosisModelFailing
         expr: >-

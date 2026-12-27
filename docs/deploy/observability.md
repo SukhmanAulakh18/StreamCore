@@ -110,7 +110,6 @@ Defined in `deploy/observability/alerts.yml`. No Alertmanager is configured, so 
 | `AuditChainBroken` | a verification found a broken chain in the last hour, or the last nightly check failed | `docs/runbooks/audit-chain.md#audit-chain-broken` |
 | `AuditAnchorStale` | for 5 minutes: no nightly check passed in 26 hours, or ever ([production stack](production.md) only) | `docs/runbooks/audit-chain.md#audit-anchor-stale` |
 | `ReplayJobFailures` | a replay job failed in the last 15 minutes | `docs/runbooks/replay-failures.md#replay-job-failures` |
-| `DiagnosticsModelFailures` | a model call failed in the last 15 minutes | `docs/runbooks/diagnostics-model.md#diagnostics-model-failures` |
 | `DiagnosisModelFailing` | more than 20% of at least 5 model runs failed in 30 minutes | `docs/runbooks/diagnostics-model.md#diagnosis-model-failing` |
 | `DiagnosisModelSpendHigh` | the estimated model cost of the last 24 hours is over a limit you set; off by default | `docs/runbooks/diagnostics-model.md#diagnosis-model-spend-high` |
 | `BackupStale` | for 5 minutes: the last backup failed, is older than 26 hours, or none ever succeeded ([production stack](production.md) only) | `docs/runbooks/backup-stale.md#backup-stale` |

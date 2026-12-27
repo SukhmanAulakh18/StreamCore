@@ -10,7 +10,7 @@ The panel "Diagnosis model runs by outcome" says how they ended: `refusal`, `sch
 
 ### Fix
 
-`timeout`: raise `streamcore.diagnostics.model.timeout` or lower `effort`. `max_tokens`: raise `max-tokens`. `error`: see the next section. `refusal` or `schema_failed` after a model or prompt change: go back to the previous setting.
+`timeout`: raise `streamcore.diagnostics.model.timeout` or lower `effort`. `max_tokens`: raise `max-tokens`. `error`: see [Model call errors](#model-call-errors). `refusal` or `schema_failed` after a model or prompt change: go back to the previous setting.
 
 ### Verify
 
@@ -40,11 +40,11 @@ The estimate falls as the 24-hour window moves on.
 
 The alert was not made to fire.
 
-## Diagnostics model failures
+## Model call errors
 
-Alert `DiagnosticsModelFailures`: a call to the diagnosis model failed in the last 15 minutes. Impact: none on Kafka or data; reports still carry the rule findings ([diagnostics](../diagnostics/README.md)).
+For runs that ended in `error` (see [Diagnosis model failing](#diagnosis-model-failing)). Impact: none on Kafka or data; reports still carry the rule findings ([diagnostics](../diagnostics/README.md)).
 
-The production Compose stack configures no model and passes no API key, so this alert cannot fire there unless you added both (`streamcore.diagnostics.model.provider=anthropic` and `ANTHROPIC_API_KEY`). Do not put the key in `.env` in a shared or backed-up location; there is no file-based setting for it yet.
+The production Compose stack configures no model and passes no API key, so no model call is made there unless you added both (`streamcore.diagnostics.model.provider=anthropic` and `ANTHROPIC_API_KEY`). Do not put the key in `.env` in a shared or backed-up location; there is no file-based setting for it yet.
 
 ### Checks
 
@@ -59,7 +59,3 @@ Depending on the logged error: a wrong or expired API key, no outbound route to 
 ### Verify
 
 A new diagnosis report shows the model section without a failure.
-
-### Not verified
-
-The alert was not made to fire.
