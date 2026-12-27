@@ -1,5 +1,7 @@
 # Dynamic scan results (M9.5)
 
+Static analysis runs separately: [`codeql.yml`](../../.github/workflows/codeql.yml) runs CodeQL (`security-extended`) on the Java sources (tests excluded) and on the console and e2e TypeScript, for pushes and pull requests to `main` and weekly. Its results are in the repository's Security tab (code scanning); this page does not record them and makes no claim that the analysis is clean.
+
 [`scripts/security-scan.sh`](../../scripts/security-scan.sh) starts the [production stack](../deploy/production.md#security-scan) with test-only internal TLS and throwaway secrets, then runs OWASP ZAP 2.17.1 (image pinned by digest): the baseline (passive) scan of the console, and the active API scan of [openapi.yaml](../api/openapi.yaml) with a personal access token of an owner-created workspace. CI runs it in the `security` job and uploads the HTML and JSON reports.
 
 The script fails on any High finding, on a Medium finding whose rule is not listed with a reason in [`security/zap-rules.tsv`](../../security/zap-rules.tsv), and on a missing response header.
