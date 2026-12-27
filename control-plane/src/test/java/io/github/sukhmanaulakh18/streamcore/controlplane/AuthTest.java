@@ -253,6 +253,26 @@ class AuthTest extends IntegrationTestBase {
     }
 
     @Test
+    void anAdminApiKeyCannotListOrRevokeApiKeys() {
+        Tenant t = newTenant();
+        String keys = "/api/v1/workspaces/" + t.slug() + "/api-keys";
+        Client admin = newClient().bearer(apiKey(t.owner(), t.slug(), "admin"));
+        Client other = newClient().bearer(apiKey(t.owner(), t.slug(), "viewer"));
+        String otherId = null;
+        for (var item : t.owner().get(keys).json().get("items")) {
+            if (item.get("name").asString().equals("k-viewer")) otherId = item.get("id").asString();
+        }
+        assertThat(otherId).isNotNull();
+
+        assertThat(admin.get(keys).status()).isEqualTo(403);
+        assertThat(admin.delete(keys + "/" + otherId).status()).isEqualTo(403);
+        assertThat(other.get("/api/v1/workspaces/" + t.slug()).status()).isEqualTo(200);
+
+        assertThat(t.owner().delete(keys + "/" + otherId).status()).isEqualTo(204);
+        assertThat(other.get("/api/v1/workspaces/" + t.slug()).status()).isEqualTo(401);
+    }
+
+    @Test
     void anAdminApiKeyCannotManageMembersOrInvites() {
         Tenant t = newTenant();
         String ws = "/api/v1/workspaces/" + t.slug();

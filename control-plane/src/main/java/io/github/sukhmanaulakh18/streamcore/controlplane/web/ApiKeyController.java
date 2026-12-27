@@ -30,6 +30,7 @@ public class ApiKeyController {
 
     @GetMapping
     @MinRole(Role.ADMIN)
+    @SessionOnly
     public Paging.Page<ApiKeyService.ApiKey> list(WorkspaceContext ctx, @RequestParam(required = false) Integer limit,
             @RequestParam(required = false) String cursor) {
         return keys.list(ctx.id(), limit, cursor);
@@ -45,6 +46,7 @@ public class ApiKeyController {
 
     @DeleteMapping("/{keyId}")
     @MinRole(Role.ADMIN)
+    @SessionOnly
     public ResponseEntity<Void> revoke(WorkspaceContext ctx, @PathVariable String keyId) {
         keys.revoke(ctx.id(), WorkspaceController.uuid(keyId, "API key"));
         return ResponseEntity.noContent().build();

@@ -20,9 +20,8 @@ register, login and the invite preview needs a caller: a session, an API key or 
 - **API keys.** `Authorization: Bearer sc_<id>_<secret>`. Keys belong to one workspace, carry a role up to admin, may
   expire, and are shown once; only a SHA-256 hash of the secret is stored. A key never falls back to the cookie and needs
   no CSRF token. Session-only operations answer 403 to a key: the account operations (logout, password, creating a
-  workspace, accepting an invite), changing or removing a member, listing, creating or revoking invites, creating an API
-  key, and everything about personal access tokens (`getMe` answers 401, as the contract says). A key may list members,
-  and an admin key may list and revoke API keys. Removing a member revokes the keys they created.
+  workspace, accepting an invite), changing or removing a member, listing, creating or revoking invites, listing, creating
+  or revoking API keys, and everything about personal access tokens (`getMe` answers 401, as the contract says). A key may list members. Removing a member revokes the keys they created.
 - **Roles.** `viewer` < `operator` < `admin` < `owner`. In this milestone: viewer reads clusters, topics, events, groups
   and streams; admin creates, changes, deletes and tests clusters, manages invites, keys and members; owner may also
   promote to or remove owners. The per-operation minimum is in `docs/api/openapi.yaml`. A non-member (or a key of another
@@ -84,7 +83,7 @@ threat T-22). Create and revoke tokens in the console, on the Account page, or w
   well is a 400. An unknown, expired or revoked token is a 401 with one message for all cases. Another workspace is
   a 403. Failed bearer credentials count against the client address and then answer 429.
 - **Refused to tokens (403).** Everything under `/api/v1/auth` and `/api/v1/me`, creating a workspace, accepting or
-  creating, listing or revoking invites, changing or removing members, the token and API-key creation endpoints, approving a production
+  creating, listing or revoking invites, changing or removing members, creating tokens, listing, creating or revoking API keys, approving a production
   replay, and setting a cluster's sandbox flag or changing the connection of a sandbox cluster. Each of these could
   mint more access or get around the human confirmation of a production replay.
 - **Replays.** A token with the operator role may plan any replay (planning is a dry run) and approve a sandbox replay.

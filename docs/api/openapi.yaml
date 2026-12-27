@@ -517,6 +517,8 @@ paths:
       operationId: listApiKeys
       summary: Keys in this workspace, newest first, including revoked and expired ones. Never includes secrets.
       x-streamcore-min-role: admin
+      security:
+        - session: []
       parameters:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Cursor"
@@ -566,6 +568,8 @@ paths:
       operationId: revokeApiKey
       summary: Revoke a key. Takes effect on the next request that uses it.
       x-streamcore-min-role: admin
+      security:
+        - session: []
       responses:
         "204": { description: Revoked (also when it was already revoked). }
         "401": { $ref: "#/components/responses/Unauthorized" }

@@ -78,9 +78,9 @@ class AccessTokenTest extends ReplayTestBase {
     void aDemotedUsersTokenIsCappedAtTheNewRole() {
         Client admin = userIn("local", "admin");
         Client token = token(admin, "admin");
-        assertThat(token.get(LOCAL + "/api-keys").status()).isEqualTo(200);
+        assertThat(token.get(LOCAL + "/audit-events").status()).isEqualTo(200);
         OWNER.sql("update memberships set role = 'viewer' where user_id = :u").param("u", userId(admin.email)).update();
-        assertThat(token.get(LOCAL + "/api-keys").status()).isEqualTo(403);
+        assertThat(token.get(LOCAL + "/audit-events").status()).isEqualTo(403);
         assertThat(token.get(LOCAL).status()).isEqualTo(200);
         assertThat(token.get("/api/v1/workspaces").json().get("items").get(0).get("role").asString()).isEqualTo("viewer");
     }
