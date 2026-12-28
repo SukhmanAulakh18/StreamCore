@@ -198,7 +198,8 @@ class LabApiTest extends IntegrationTestBase {
                 .param("email", localOwner().email).update());
         assertThat(get(LAB + "/runs/" + id).json().get("status").asString()).isEqualTo("running");
 
-        assertThat(labs.recoverInterruptedRuns()).isEqualTo(1);
+        // The 30-second sweep may close it first, so check the outcome, not which call closed it.
+        labs.recoverInterruptedRuns();
 
         JsonNode run = get(LAB + "/runs/" + id).json();
         assertThat(run.get("status").asString()).isEqualTo("error");
@@ -260,7 +261,8 @@ class LabApiTest extends IntegrationTestBase {
         // once its heartbeat is stale the owner is gone and recovery closes it
         ownerTx(workspaceId("local"), j -> j.sql("update lab_runs set heartbeat_at = now() - interval '5 minutes' where id = :id")
                 .param("id", id).update());
-        assertThat(labs.recoverInterruptedRuns()).isEqualTo(1);
+        // The 30-second sweep may close it first, so check the outcome, not which call closed it.
+        labs.recoverInterruptedRuns();
         assertThat(get(LAB + "/runs/" + id).json().get("status").asString()).isEqualTo("error");
     }
 
@@ -325,7 +327,11 @@ class LabApiTest extends IntegrationTestBase {
                 st.execute("create table " + RunIds.effectsTable(id) + " (id int)");
             }
 
-            assertThat(labs.recoverInterruptedRuns()).isEqualTo(1);
+            // The 30-second sweep may close it first, so check the outcome, not which call closed it.
+            labs.recoverInterruptedRuns();
+            assertThat(get(LAB + "/runs/" + interrupted).json().get("status").asString()).isEqualTo("error");
+            assertThat(other.owner().get("/api/v1/workspaces/" + other.slug() + "/lab/runs/" + live).json()
+                    .get("status").asString()).isEqualTo("running");
 
             long deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
             while (tables(st).contains(RunIds.effectsTable(interrupted))) {
