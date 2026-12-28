@@ -153,6 +153,12 @@ public final class StreamcoreClient {
         return all(cluster(ws, clusterId) + "/topics", new TypeReference<Models.Page<Models.TopicSummary>>() {});
     }
 
+    /** A cluster that is not a sandbox refuses this to access tokens and API keys (403). */
+    public Models.TopicSummary createTopic(String ws, String clusterId, Models.TopicCreate topic) {
+        return read(send("POST", cluster(ws, clusterId) + "/topics", MAPPER.writeValueAsString(topic), null),
+                Models.TopicSummary.class);
+    }
+
     public Models.TopicDetail topic(String ws, String clusterId, String topic) {
         return get(cluster(ws, clusterId) + "/topics/" + segment(topic), Models.TopicDetail.class);
     }

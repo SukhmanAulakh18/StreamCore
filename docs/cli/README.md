@@ -55,6 +55,7 @@ The URL must be `https`. Plain `http` is accepted only for `localhost` and other
 | `clusters list` | Clusters | viewer |
 | `topics list CLUSTER` | Topics with partition and message counts | viewer |
 | `topics describe CLUSTER TOPIC` | Partitions, leaders and offsets | viewer |
+| `topics create CLUSTER TOPIC [--partitions N] [--replication-factor N] [--retention-ms MS] [--cleanup-policy P]` | Create a topic on a **sandbox** cluster; a production cluster refuses access tokens | operator |
 | `groups list CLUSTER` | Consumer groups with total lag | viewer |
 | `groups lag CLUSTER GROUP` | Lag per partition | viewer |
 | `diagnose CLUSTER [--wait] [--timeout SECONDS]` | Start a diagnostic report; with `--wait`, print its findings | operator |

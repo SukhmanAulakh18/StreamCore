@@ -22,6 +22,9 @@ public final class Models {
     public record TopicSummary(
             String name, int partitionCount, int replicationFactor, boolean internal, Long messageCount, String dlq) {}
 
+    /** {@code configs} may hold {@code retention.ms} and {@code cleanup.policy} only. */
+    public record TopicCreate(String name, int partitions, int replicationFactor, java.util.Map<String, String> configs) {}
+
     public record PartitionInfo(
             int partition, Integer leader, List<Integer> replicas, List<Integer> inSyncReplicas, Long startOffset,
             Long endOffset) {}

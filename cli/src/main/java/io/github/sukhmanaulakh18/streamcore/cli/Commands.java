@@ -6,6 +6,8 @@ import io.github.sukhmanaulakh18.streamcore.client.StreamcoreClient;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -178,7 +180,7 @@ final class Commands {
     }
 
     @Command(name = "topics", mixinStandardHelpOptions = true, description = "Topics of a cluster.",
-            subcommands = {TopicsList.class, TopicsDescribe.class})
+            subcommands = {TopicsList.class, TopicsDescribe.class, TopicsCreate.class})
     static final class Topics extends Group {}
 
     @Command(name = "list", mixinStandardHelpOptions = true, description = "List topics.")
@@ -217,6 +219,40 @@ final class Commands {
                         p.startOffset(), p.endOffset()));
                 t.print(out());
             });
+            return Cli.EXIT_OK;
+        }
+    }
+
+    @Command(name = "create", mixinStandardHelpOptions = true,
+            description = "Create a topic on a sandbox cluster. On a production cluster, create it in the console.")
+    static final class TopicsCreate extends Leaf {
+        @Mixin ClusterArg arg;
+
+        @Parameters(index = "1", paramLabel = "TOPIC")
+        String topic;
+
+        @Option(names = "--partitions", paramLabel = "N", defaultValue = "1",
+                description = "Default: ${DEFAULT-VALUE}.") int partitions;
+        @Option(names = "--replication-factor", paramLabel = "N", defaultValue = "1",
+                description = "At most the number of brokers. Default: ${DEFAULT-VALUE}.") int replicationFactor;
+        @Option(names = "--retention-ms", paramLabel = "MS", description = "-1 keeps records for ever.") Long retentionMs;
+        @Option(names = "--cleanup-policy", paramLabel = "POLICY",
+                description = "delete, compact or compact,delete.") String cleanupPolicy;
+
+        @Override
+        public Integer call() {
+            Session s = root().open();
+            Map<String, String> configs = new LinkedHashMap<>();
+            if (retentionMs != null) {
+                configs.put("retention.ms", retentionMs.toString());
+            }
+            if (cleanupPolicy != null) {
+                configs.put("cleanup.policy", cleanupPolicy);
+            }
+            Models.TopicSummary created = s.api().createTopic(s.ws(), s.clusterId(arg.cluster),
+                    new Models.TopicCreate(topic, partitions, replicationFactor, configs));
+            root().print(created, () -> out().println("Created topic " + Table.clean(created.name()) + " ("
+                    + created.partitionCount() + " partitions, replication factor " + created.replicationFactor() + ")."));
             return Cli.EXIT_OK;
         }
     }

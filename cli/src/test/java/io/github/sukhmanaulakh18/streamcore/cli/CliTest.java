@@ -73,6 +73,16 @@ class CliTest {
     }
 
     @Test
+    void topicsCreateSendsOnlyTheSettingsGiven() {
+        Result r = run("topics", "create", CLUSTER, "copies", "--partitions", "3", "--retention-ms", "60000");
+        assertThat(r.code()).as(r.err()).isZero();
+        assertThat(r.out()).contains("Created topic copies (3 partitions, replication factor 1).");
+        assertThat(fake.requests).filteredOn(q -> q.method().equals("POST")).singleElement()
+                .satisfies(q -> assertThat(q.body()).isEqualTo(
+                        "{\"name\":\"copies\",\"partitions\":3,\"replicationFactor\":1,\"configs\":{\"retention.ms\":\"60000\"}}"));
+    }
+
+    @Test
     void aClusterCanBeNamed() {
         Result r = run("topics", "list", "Local Kafka");
         assertThat(r.code()).as(r.err()).isZero();

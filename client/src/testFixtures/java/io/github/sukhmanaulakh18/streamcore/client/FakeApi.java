@@ -62,6 +62,8 @@ public final class FakeApi implements AutoCloseable {
         on("GET", base + "/clusters", 200, recorded("clusters"));
         on("GET", cluster + "/topics", 200, recorded("topics"));
         on("GET", cluster + "/topics/orders", 200, recorded("topic"));
+        on("POST", cluster + "/topics", 201, """
+                {"name":"copies","partitionCount":3,"replicationFactor":1,"internal":false,"messageCount":0,"dlq":"no"}""");
         on("GET", cluster + "/consumer-groups", 200, recorded("groups"));
         on("GET", cluster + "/consumer-groups/billing", 200, recorded("group"));
         on("POST", cluster + "/diagnostics", 202, recorded("report-started"));
