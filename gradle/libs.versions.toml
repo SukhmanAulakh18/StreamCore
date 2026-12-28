@@ -18,6 +18,7 @@ ratis = "3.3.1"
 anthropic = "3.27.0"
 cyclonedx = "3.6.1"
 picocli = "4.7.7"
+mcp = "2.2.1"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
@@ -27,6 +28,8 @@ assertj = { module = "org.assertj:assertj-core", version.ref = "assertj" }
 
 # Official Claude API client (optional diagnosis model, ADR-0023).
 anthropic-java = { module = "com.anthropic:anthropic-java", version.ref = "anthropic" }
+# Official MCP Java SDK, for the control plane's /mcp endpoint (ADR-0028).
+mcp = { module = "io.modelcontextprotocol.sdk:mcp", version.ref = "mcp" }
 
 # Control plane (Spring Boot). Entries without a version are managed by the Spring Boot BOM.
 spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }

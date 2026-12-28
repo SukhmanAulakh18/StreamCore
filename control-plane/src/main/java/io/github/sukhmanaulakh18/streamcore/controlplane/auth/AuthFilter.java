@@ -54,6 +54,11 @@ final class AuthFilter extends OncePerRequestFilter {
         return false;
     }
 
+    /** The MCP endpoint takes bearer credentials only: the session cookie is never read for it. */
+    static boolean isMcp(HttpServletRequest request) {
+        return request.getRequestURI().equals(request.getContextPath() + "/mcp");
+    }
+
     static boolean hasBearer(HttpServletRequest request) {
         String header = request.getHeader("Authorization");
         return header != null && header.regionMatches(true, 0, "Bearer ", 0, 7);
@@ -85,11 +90,16 @@ final class AuthFilter extends OncePerRequestFilter {
                 limiter.recordBearerFailure(address);
                 if (personal) {
                     // Refused here, also on public routes: a bad token is never silently ignored.
+                    if (isMcp(request)) {
+                        response.setHeader("WWW-Authenticate", "Bearer");
+                    }
                     problems.write(request, response, 401, "unauthorized", "Unauthorized",
                             "Authentication is required or the credentials are not valid.");
                     return;
                 }
             }
+        } else if (isMcp(request)) {
+            caller = Optional.empty();
         } else {
             caller = sessions.userOf(request.getSession(false)).flatMap(this::user);
         }

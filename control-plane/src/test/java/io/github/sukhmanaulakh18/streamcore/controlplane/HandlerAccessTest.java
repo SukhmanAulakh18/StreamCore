@@ -65,6 +65,23 @@ class HandlerAccessTest extends IntegrationTestBase {
             "POST /api/v1/workspaces/{}/replays/{}/reject",
             "POST /api/v1/workspaces/{}/replays/{}/cancel");
 
+    /**
+     * Handlers outside the REST contract (/api and /health). They have no {@link MinRole}, so each needs its own access
+     * rule and tests: {@code POST /mcp} takes access tokens only and checks roles per tool ({@code McpTest}).
+     */
+    private static final Set<String> OUTSIDE_THE_CONTRACT = Set.of("POST /mcp");
+
+    @Test
+    void theOnlyHandlerOutsideTheContractIsMcp() {
+        Set<String> found = new TreeSet<>();
+        mapping.getHandlerMethods().forEach((info, handler) -> info.getPatternValues().forEach(path -> {
+            if (!path.startsWith("/api/") && !path.startsWith("/health/")) {
+                info.getMethodsCondition().getMethods().forEach(m -> found.add(m.name() + " " + path));
+            }
+        }));
+        assertThat(found).containsExactlyElementsOf(OUTSIDE_THE_CONTRACT);
+    }
+
     @Test
     void onlyTheListedHandlersReturnEvents() {
         Set<String> found = new TreeSet<>();

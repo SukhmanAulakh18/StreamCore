@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Added
 
+- A read-only MCP endpoint (`POST /mcp`) for AI assistants, behind personal access tokens, with audit, metrics and a per-token rate limit ([guide](docs/mcp/README.md)).
 - Diagnostics evaluation set v2: 45 cases, 6 of them captured from real lab runs, 11 prompt-injection cases with their own metric, and a fixed held-out split.
 - The diagnosis model's prompt and tools are cached, and each report records its tokens, latency and estimated cost. Model requests emit OpenTelemetry GenAI spans and metrics, with alerts on failure rate and spend, and an optional daily token budget per workspace.
 

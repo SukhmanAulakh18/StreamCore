@@ -16,7 +16,10 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
-/** docs/api/openapi.yaml is the contract: the running app must map exactly its (method, path) pairs. */
+/**
+ * docs/api/openapi.yaml is the contract: the running app must map exactly its (method, path) pairs under /api and
+ * /health. {@code POST /mcp} is JSON-RPC, not part of the REST contract (docs/mcp; {@code HandlerAccessTest}).
+ */
 class ApiContractTest extends IntegrationTestBase {
 
     @Autowired

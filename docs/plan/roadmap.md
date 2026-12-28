@@ -114,6 +114,7 @@ Measure the optional diagnosis model, make its path observable and bounded, and 
 - **M11.4, regression gate:** a workflow that runs the model evaluation weekly and on prompt or model changes, with a bounded cost, and fails on a score drop beyond the measured variance or on any failed injection case.
 - **Agent access:** [ADR-0028](../adr/0028-agent-access-mcp.md), from the [research note](../research/enterprise-and-ai-2026.md).
 - **M11.5, MCP server:** a read-only, stateless MCP endpoint behind personal access tokens, with the token's workspace and role, no payloads or credentials, every call audited.
+  - Status: done on 2026-12-28. `POST /mcp` serves seven tools over MCP 2026-07-28 and the older initialize-based revisions to personal access tokens, with audit, metrics, a per-instance rate limit and a client config in the console; it is tested with the SDK clients, and no third-party assistant has been tried by hand.
 - **M11.6, grounded fixes:** a `get_runbook` tool over the bundled runbooks, a validated runbook anchor in each diagnosis, and runbook precision in the evaluation.
 - **M11.7, proposed actions:** the model may propose a replay or an offset reset, which a person submits through the existing role, second-approver and audit checks; off by default.
 - **Done when:** model results are published from real runs, the gate runs in CI, and the model path's tokens, cost and failures are visible on the dashboards. The MCP server and grounded fixes are covered by the access table, ZAP, the threat model and the evaluation.

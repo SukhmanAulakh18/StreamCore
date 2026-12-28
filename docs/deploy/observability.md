@@ -33,6 +33,7 @@ Besides the standard Spring Boot metrics (`http_server_requests_seconds`, `jvm_*
 | `gen_ai_client_token_usage` | summary (`_count`, `_sum`) | `gen_ai_token_type`: input, output, and the model tags above. `input` includes cached tokens. |
 | `streamcore_diagnostics_model_cache_tokens_total` | counter | `type`: creation, read. The cached part of the input tokens. |
 | `streamcore_kafka_admin_seconds` | histogram | `operation`: open, describe_cluster, list_topics, describe_topics, topic_configs, list_groups, describe_groups, committed_offsets, end_offsets, scan (record reads). `outcome`: success, timeout, authentication, authorization, not_found, error. The replay producer is not timed. |
+| `streamcore_mcp_tool_calls_total` | counter | `tool`: the seven MCP tools and `unknown`. `outcome`: ok, denied, error, invalid. |
 | `streamcore_audit_verify_total` | counter | `result`: ok, broken |
 
 Counters are per process and start at zero after a restart.

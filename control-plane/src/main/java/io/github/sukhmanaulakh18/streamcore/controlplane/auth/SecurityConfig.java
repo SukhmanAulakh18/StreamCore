@@ -7,6 +7,7 @@ import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfToken;
 import java.time.Clock;
@@ -82,11 +83,20 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/invites/*", "/api/v1/auth/setup").permitAll()
                         .requestMatchers("/api/**").authenticated()
+                        // MCP (ADR-0028): personal access tokens only, so neither a browser session nor a CI key.
+                        .requestMatchers("/mcp").access((authentication, context) -> new AuthorizationDecision(
+                                authentication.get() instanceof CallerAuthentication ca
+                                        && ca.caller() instanceof Caller.Token))
                         .requestMatchers(HttpMethod.GET, "/**").permitAll()
                         .anyRequest().denyAll())
                 .exceptionHandling(e -> e
-                        .authenticationEntryPoint((request, response, ex) -> problems.write(request, response, 401,
-                                "unauthorized", "Unauthorized", "Authentication is required or the credentials are not valid."))
+                        .authenticationEntryPoint((request, response, ex) -> {
+                            if (AuthFilter.isMcp(request)) {
+                                response.setHeader("WWW-Authenticate", "Bearer");
+                            }
+                            problems.write(request, response, 401, "unauthorized", "Unauthorized",
+                                    "Authentication is required or the credentials are not valid.");
+                        })
                         .accessDeniedHandler((request, response, ex) -> problems.write(request, response, 403,
                                 "forbidden", "Forbidden", ex instanceof CsrfException
                                         ? "The CSRF token is missing or wrong. Send the XSRF-TOKEN cookie value in the X-XSRF-TOKEN header."
@@ -127,7 +137,8 @@ public class SecurityConfig {
         if (method.equals("GET") || method.equals("HEAD") || method.equals("OPTIONS") || method.equals("TRACE")) {
             return false;
         }
-        if (AuthFilter.hasBearer(request)) {
+        // /mcp never reads the cookie (bearer only), so a cookie-only request gets 401, not a CSRF 403.
+        if (AuthFilter.hasBearer(request) || AuthFilter.isMcp(request)) {
             return false;
         }
         String path = request.getRequestURI();

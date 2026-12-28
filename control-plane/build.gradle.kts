@@ -38,6 +38,11 @@ dependencies {
     implementation(libs.flyway.postgresql)
     implementation(libs.kafka.clients)
     implementation(libs.anthropic.java)
+    implementation(libs.mcp) {
+        // The tools validate their few string arguments themselves. The SDK's schema validator is only loaded on
+        // demand and would move Jackson past the version Spring Boot manages.
+        exclude(group = "com.networknt", module = "json-schema-validator")
+    }
     runtimeOnly(libs.postgresql)
 
     testImplementation(platform(libs.spring.boot.bom))

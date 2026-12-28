@@ -82,7 +82,8 @@ threat T-22). Create and revoke tokens in the console, on the Account page, or w
 - **Role.** viewer, operator or admin, never owner, and never above your own when you create it. Each request gets the
   lower of the token's role and your membership role at that moment. Removing you from the workspace revokes your
   tokens there; they stay revoked if you rejoin.
-- **Expiry.** Required: 1 to 365 days, default 30. Changing your password does not revoke tokens.
+- **Expiry.** Required: 1 to 365 days, default 30. Changing your password revokes
+  all your tokens (below).
 - **Requests.** `Authorization: Bearer sct_...`. No session, no cookie, no CSRF token. Sending the session cookie as
   well is a 400. An unknown, expired or revoked token is a 401 with one message for all cases. Another workspace is
   a 403. Failed bearer credentials count against the client address and then answer 429.
@@ -103,6 +104,11 @@ threat T-22). Create and revoke tokens in the console, on the Account page, or w
   minute per token.
 
 If a token leaks, see the [leaked token runbook](../runbooks/leaked-token.md).
+
+## Agent access (MCP)
+
+`POST /mcp` is a read-only MCP endpoint for AI assistants. It takes personal access tokens only. See
+[docs/mcp](../mcp/README.md).
 
 ## Run locally
 
@@ -196,6 +202,7 @@ Spring Boot's usual relaxed binding applies: `streamcore.events.preview-bytes` c
 | `streamcore.diagnostics.model.timeout` / `.max-retries` | `120s` (at most 3m) / `2` | Time per diagnosis; SDK retries (0 to 2). |
 | `streamcore.diagnostics.model.fallbacks` / `.base-url` | `true` / unset | Server-side refusal fallbacks; other API address. |
 | `streamcore.diagnostics.model.prices.<model>.*` / `.daily-token-budget` | `claude-opus-5-6` only / `0` (off) | USD per million tokens for the cost estimate; tokens per workspace and UTC day ([details](../diagnostics/README.md#daily-token-budget)). |
+| `streamcore.mcp.requests-per-minute` | `60` | MCP requests per access token and minute, per instance ([MCP](../mcp/README.md)). |
 | `spring.threads.virtual.enabled` | `true` | Request threads are virtual threads. |
 
 ## Cluster credentials (milestone 4.2, ADR-0017)

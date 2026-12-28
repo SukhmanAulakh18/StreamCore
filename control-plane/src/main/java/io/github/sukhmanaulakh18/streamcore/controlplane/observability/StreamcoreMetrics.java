@@ -2,6 +2,7 @@ package io.github.sukhmanaulakh18.streamcore.controlplane.observability;
 
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticReport;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.ModelResult;
+import io.github.sukhmanaulakh18.streamcore.controlplane.mcp.McpTool;
 import io.github.sukhmanaulakh18.streamcore.controlplane.replay.ReplayDtos;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -29,6 +30,7 @@ public class StreamcoreMetrics {
     public static final String MODEL_COST = "streamcore.diagnostics.model.cost.usd";
     public static final String KAFKA_ADMIN = "streamcore.kafka.admin";
     public static final String AUDIT_VERIFY = "streamcore.audit.verify";
+    public static final String MCP_TOOL_CALLS = "streamcore.mcp.tool.calls";
 
     private static final List<String> LAB_RESULTS = List.of("passed", "failed", "error");
     private static final List<String> REPORT_STATUSES = List.of(DiagnosticReport.DONE, DiagnosticReport.FAILED);
@@ -58,6 +60,12 @@ public class StreamcoreMetrics {
         registry.counter(MODEL_COST);
         counter(AUDIT_VERIFY, "result", "ok");
         counter(AUDIT_VERIFY, "result", "broken");
+        for (McpTool.Outcome o : McpTool.Outcome.values()) {
+            for (McpTool tool : McpTool.values()) {
+                mcpCounter(tool, o);
+            }
+            mcpCounter(null, o);
+        }
     }
 
     /** A replay job entered {@code state}. Counted when the surrounding transaction commits. */
@@ -94,6 +102,16 @@ public class StreamcoreMetrics {
 
     public void auditVerified(boolean ok) {
         counter(AUDIT_VERIFY, "result", ok ? "ok" : "broken").increment();
+    }
+
+    /** An MCP tool call ended. {@code tool} is null for a name that is not a tool. */
+    public void mcpToolCall(McpTool tool, McpTool.Outcome outcome) {
+        mcpCounter(tool, outcome).increment();
+    }
+
+    private Counter mcpCounter(McpTool tool, McpTool.Outcome outcome) {
+        return registry.counter(MCP_TOOL_CALLS, "tool", tool == null ? "unknown" : tool.toolName(),
+                "outcome", outcome.name().toLowerCase(Locale.ROOT));
     }
 
     public void kafkaAdmin(Operation operation, Outcome outcome, long nanos) {
