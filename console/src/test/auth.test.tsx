@@ -263,7 +263,7 @@ describe("account", () => {
       "POST /api/v1/auth/logout": json(null, 204),
     });
     renderApp("/account");
-    expect(await screen.findByText("ada@example.com")).toBeInTheDocument();
+    expect(await screen.findByDisplayValue("ada@example.com")).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("Current password"), "old password here");
     await userEvent.type(screen.getByLabelText("New password"), "brand new password");
     await userEvent.click(screen.getByRole("button", { name: "Change password" }));

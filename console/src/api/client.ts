@@ -219,6 +219,7 @@ export const api = {
   unlinkIdentity: (id: string) => request<void>(`${API}/auth/identities/${seg(id)}`, { method: "DELETE" }),
   /** The boot-time call: a 401 is handled by the caller (redirect to /login), not the global listener. */
   getMe: (signal?: AbortSignal) => request<Me>(`${API}/me`, { noAuthRedirect: true, ...sig(signal) }),
+  updateMe: (body: { displayName?: string; email?: string; currentPassword?: string }) => request<Me["user"]>(`${API}/me`, { method: "PATCH", body }),
   getInvite: (token: string, signal?: AbortSignal) =>
     request<InvitePreview>(`${API}/invites/${seg(token)}`, { noAuthRedirect: true, ...sig(signal) }),
   acceptInvite: (token: string) => request<Membership>(`${API}/invites/${seg(token)}`, { method: "POST" }),
@@ -232,6 +233,7 @@ export const api = {
   removeMember: (ws: string, userId: string) => request<void>(`${wsBase(ws)}/members/${seg(userId)}`, { method: "DELETE" }),
   getSettings: (ws: string, signal?: AbortSignal) => request<WorkspaceSettings>(`${wsBase(ws)}/settings`, sig(signal)),
   renameWorkspace: (ws: string, name: string) => request<Workspace>(wsBase(ws), { method: "PATCH", body: { name } }),
+  deleteWorkspace: (ws: string, confirmName: string) => request<void>(wsBase(ws), { method: "DELETE", body: { confirmName } }),
   updateSettings: (ws: string, body: Partial<Pick<WorkspaceSettings, "requireSecondApprover" | "payloadMinRole" | "requireSso" | "requireMfa" | "modelProposals">>) =>
     request<WorkspaceSettings>(`${wsBase(ws)}/settings`, { method: "PATCH", body }),
   // ---- SCIM provisioning ----
@@ -274,6 +276,8 @@ export const api = {
     request<ConnectionTest>(`${wsBase(ws)}/clusters/${seg(id)}/test-connection`, { method: "POST" }),
   listTopics: (ws: string, id: string, q: { cursor?: string; limit?: number; q?: string; includeInternal?: boolean } = {}, signal?: AbortSignal) =>
     request<TopicSummaryPage>(`${wsBase(ws)}/clusters/${seg(id)}/topics`, { query: q, ...sig(signal) }),
+  createTopic: (ws: string, id: string, body: { name: string; partitions: number; replicationFactor: number; configs: Record<string, string>; confirmTopic?: string }) =>
+    request<TopicSummaryPage["items"][number]>(`${wsBase(ws)}/clusters/${seg(id)}/topics`, { method: "POST", body }),
   getTopic: (ws: string, id: string, topic: string, signal?: AbortSignal) =>
     request<TopicDetail>(`${wsBase(ws)}/clusters/${seg(id)}/topics/${seg(topic)}`, sig(signal)),
   browseEvents: (ws: string, id: string, topic: string, q: EventQuery, signal?: AbortSignal) =>

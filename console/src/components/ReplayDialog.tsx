@@ -1,14 +1,16 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { api } from "@/api/client";
 import type { ReplayCreate } from "@/api/types";
+import { CreateTopicDialog, useCanCreateTopic } from "@/components/CreateTopicDialog";
 import { FormError, toApiError } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { clusterLabel, sandboxFirst, useAllClusters } from "@/lib/clusters";
+import { useDebounced } from "@/lib/useDebounced";
 import { newIdempotencyKey } from "@/lib/uuid";
 
 export const TOPIC_RE = /^[A-Za-z0-9._-]{1,249}$/;
@@ -69,6 +71,17 @@ function ReplayForm({ ws, prefill, onClose }: { ws: string; prefill: ReplayPrefi
   const items = sandboxFirst(clusters.data?.items ?? []);
   const targetId = targetCluster ?? items[0]?.id ?? "";
   const target = items.find((c) => c.id === targetId);
+  const [creating, setCreating] = useState(false);
+  const canCreate = useCanCreateTopic(target);
+  const search = useDebounced(targetTopic.trim(), 200);
+  // Suggestions only: any name can still be typed, and the server checks it.
+  const existing = useQuery({
+    queryKey: ["topics", ws, targetId, "picker", search],
+    queryFn: ({ signal }) => api.listTopics(ws, targetId, { q: search, limit: 50 }, signal),
+    enabled: !!targetId,
+  });
+  const names = existing.data?.items.map((t) => t.name) ?? [];
+  const unknown = !!search && search === targetTopic && existing.isSuccess && !existing.data.nextCursor && !names.includes(search);
 
   const valid =
     TOPIC_RE.test(topic) &&
@@ -112,9 +125,11 @@ function ReplayForm({ ws, prefill, onClose }: { ws: string; prefill: ReplayPrefi
   const lab = "mb-1 block text-sm font-medium";
   const topicId = useId();
   const tTopicId = useId();
+  const listId = useId();
   const filterId = useId();
   const rangeBad = isUint(from) && isUint(to) && Number(from) > Number(to);
   return (
+    <>
     <form onSubmit={(e) => void submit(e)} className="mt-4 space-y-4" noValidate autoComplete="off">
       <fieldset className="space-y-3 rounded-md border border-border p-3">
         <legend className="px-1 text-sm font-medium">Source (same cluster)</legend>
@@ -162,7 +177,18 @@ function ReplayForm({ ws, prefill, onClose }: { ws: string; prefill: ReplayPrefi
           <label htmlFor={tTopicId} className={lab}>
             Target topic
           </label>
-          <Input id={tTopicId} className="font-mono" value={targetTopic} maxLength={249} onChange={(e) => setTargetTopic(e.target.value)} aria-invalid={targetTopic !== "" && !TOPIC_RE.test(targetTopic)} />
+          <Input id={tTopicId} className="font-mono" list={listId} placeholder="Search or type a topic name" value={targetTopic} maxLength={249} onChange={(e) => setTargetTopic(e.target.value)} aria-invalid={targetTopic !== "" && !TOPIC_RE.test(targetTopic)} />
+          <datalist id={listId}>
+            {names.map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
+          {unknown ? <p className="mt-1 text-sm text-warn">The target cluster has no topic with this name.</p> : null}
+          {canCreate ? (
+            <Button type="button" size="sm" variant="ghost" className="mt-1" onClick={() => setCreating(true)}>
+              Create topic…
+            </Button>
+          ) : null}
         </div>
       </fieldset>
 
@@ -196,6 +222,10 @@ function ReplayForm({ ws, prefill, onClose }: { ws: string; prefill: ReplayPrefi
         </Button>
       </DialogFooter>
     </form>
+    {target ? (
+      <CreateTopicDialog ws={ws} cluster={target} open={creating} initialName={targetTopic} onClose={() => setCreating(false)} onCreated={setTargetTopic} />
+    ) : null}
+    </>
   );
 }
 

@@ -79,7 +79,7 @@ describe("account page", () => {
     renderApp("/account");
     await screen.findByRole("region", { name: "Single sign-on" });
     expect(screen.queryByRole("heading", { name: "Change password" })).not.toBeInTheDocument();
-    expect(screen.getByText(user.email, { selector: "dd" })).toBeInTheDocument();
+    expect(screen.getByDisplayValue(user.email)).toBeDisabled();
   });
 });
 

@@ -4,6 +4,7 @@ import { useNavigate } from "react-router";
 import { api } from "@/api/client";
 import { clearLastWorkspace } from "@/api/session";
 import { AccessTokensSection } from "@/components/AccessTokensSection";
+import { ProfileForm } from "@/components/AccountProfile";
 import { Field, FormError, toApiError } from "@/components/form";
 import { SsoSection, useIdentities } from "@/components/SsoSection";
 import { TotpSection } from "@/components/TotpSection";
@@ -86,12 +87,11 @@ export function AccountPage() {
       <PageHeader title="Account" sub="Your sign-in details.">
         <Button onClick={() => void signOutFlow(qc, navigate)()}>Sign out</Button>
       </PageHeader>
-      <dl className="mb-8 grid max-w-sm grid-cols-[8rem_1fr] gap-y-2 text-sm">
-        <dt className="text-muted">Display name</dt>
-        <dd>{u.displayName}</dd>
-        <dt className="text-muted">Email</dt>
-        <dd>{u.email}</dd>
-      </dl>
+      {identities.isPending ? (
+        <Loading label="Loading account" />
+      ) : (
+        <ProfileForm user={u} hasPassword={identities.data?.hasPassword !== false} />
+      )}
       {identities.data?.hasPassword === false ? null : (
         <>
           <h2 className="mb-3 text-base font-semibold">Change password</h2>

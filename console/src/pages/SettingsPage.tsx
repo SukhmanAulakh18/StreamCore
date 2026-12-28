@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { api } from "@/api/client";
+import { DeleteWorkspaceSection } from "@/components/DeleteWorkspaceSection";
 import { Field, FormError, toApiError } from "@/components/form";
 import { GuardrailsSection } from "@/components/GuardrailsSection";
 import { ScimSection } from "@/components/ScimSection";
@@ -66,6 +67,7 @@ export function SettingsPage() {
       <GuardrailsSection />
       {admin ? <WebhooksSection /> : null}
       {admin ? <ScimSection /> : null}
+      {role === "owner" ? <DeleteWorkspaceSection /> : null}
     </div>
   );
 }

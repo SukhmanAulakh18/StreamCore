@@ -1,8 +1,9 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { useWs } from "@/lib/workspace";
 import { api } from "@/api/client";
+import { CreateTopicDialog, useCanCreateTopic } from "@/components/CreateTopicDialog";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,10 @@ import { useDebounced } from "@/lib/useDebounced";
 export function TopicsPage() {
   const { clusterId = "" } = useParams();
   const ws = useWs();
+  const navigate = useNavigate();
+  const [creating, setCreating] = useState(false);
+  const cluster = useQuery({ queryKey: ["cluster", ws, clusterId], queryFn: ({ signal }) => api.getCluster(ws, clusterId, signal) });
+  const canCreate = useCanCreateTopic(cluster.data);
   const [search, setSearch] = useState("");
   const [internal, setInternal] = useState(false);
   const qDebounced = useDebounced(search.trim(), 300);
@@ -35,6 +40,11 @@ export function TopicsPage() {
           <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={internal} onChange={(e) => setInternal(e.target.checked)} />
           Show internal topics
         </label>
+        {canCreate ? (
+          <Button className="ml-auto" onClick={() => setCreating(true)}>
+            Create topic
+          </Button>
+        ) : null}
       </div>
       {q.isPending ? (
         <Loading label="Loading topics" />
@@ -82,6 +92,15 @@ export function TopicsPage() {
           ) : null}
         </>
       )}
+      {cluster.data ? (
+        <CreateTopicDialog
+          ws={ws}
+          cluster={cluster.data}
+          open={creating}
+          onClose={() => setCreating(false)}
+          onCreated={(name) => navigate(`/w/${encodeURIComponent(ws)}/clusters/${encodeURIComponent(clusterId)}/topics/${encodeURIComponent(name)}`)}
+        />
+      ) : null}
     </div>
   );
 }
