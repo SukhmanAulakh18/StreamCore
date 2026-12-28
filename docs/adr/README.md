@@ -31,3 +31,5 @@ One file per decision, never edited after it is accepted (supersede it with a ne
 | [0025](0025-public-release.md) | Public release: versioned and signed artifacts, a tested quickstart, a feedback loop and known limitations | Accepted |
 | [0026](0026-workspace-guardrails.md) | Workspace guardrails: a second approver for production replays and payload visibility by role | Accepted |
 | [0027](0027-ai-engineering.md) | AI engineering: a measured model baseline, a larger evaluation set, an observable model path and a regression gate | Accepted |
+| [0028](0028-agent-access-mcp.md) | Agent access: a read-only MCP server, grounded fixes and human-approved actions | Accepted |
+| [0029](0029-enterprise-identity-and-integrations.md) | Enterprise identity and integrations: OIDC single sign-on, a second factor, SCIM and signed webhooks | Accepted |

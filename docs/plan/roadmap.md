@@ -112,4 +112,18 @@ Measure the optional diagnosis model, make its path observable and bounded, and 
 - **M11.3, observable model path:** prompt caching checked by cached-token counts, per-report tokens, latency and cost in the console, GenAI metrics and traces with alerts, and an optional daily token budget per workspace.
   - Status: done on 2026-12-27. Prompt caching with a byte-stable prefix, per-report tokens, latency and estimated cost in the API and console, GenAI spans and metrics with two alerts, and an optional daily token budget. Whether caching takes effect is measured only by M11.1.
 - **M11.4, regression gate:** a workflow that runs the model evaluation weekly and on prompt or model changes, with a bounded cost, and fails on a score drop beyond the measured variance or on any failed injection case.
-- **Done when:** model results are published from real runs, the gate runs in CI, and the model path's tokens, cost and failures are visible on the dashboards.
+- **Agent access:** [ADR-0028](../adr/0028-agent-access-mcp.md), from the [research note](../research/enterprise-and-ai-2026.md).
+- **M11.5, MCP server:** a read-only, stateless MCP endpoint behind personal access tokens, with the token's workspace and role, no payloads or credentials, every call audited.
+- **M11.6, grounded fixes:** a `get_runbook` tool over the bundled runbooks, a validated runbook anchor in each diagnosis, and runbook precision in the evaluation.
+- **M11.7, proposed actions:** the model may propose a replay or an offset reset, which a person submits through the existing role, second-approver and audit checks; off by default.
+- **Done when:** model results are published from real runs, the gate runs in CI, and the model path's tokens, cost and failures are visible on the dashboards. The MCP server and grounded fixes are covered by the access table, ZAP, the threat model and the evaluation.
+
+## Phase 12: Enterprise identity and integrations ⬜
+Single sign-on, a second factor, provisioning and outbound notifications, so a company can adopt StreamCore under its own identity and alerting.
+
+- **Design:** [ADR-0029](../adr/0029-enterprise-identity-and-integrations.md).
+- **M12.1, OIDC single sign-on:** providers in configuration, the same server-side session, users matched by issuer and subject, allowed domains, and a per-workspace "require single sign-on" with an owner fallback.
+- **M12.2, second factor:** TOTP with hashed recovery codes and a per-workspace requirement; passkeys after.
+- **M12.3, SCIM 2.0:** users and groups per workspace; deprovisioning revokes sessions, tokens and keys in one transaction.
+- **M12.4, signed webhooks:** HMAC-signed events from a Postgres outbox with retries, Slack and PagerDuty formats, and the cluster address checks on every target.
+- **Done when:** each flow has integration tests against a local identity provider or receiver, the threat model covers T-25 to T-27, and the docs explain the setup.
