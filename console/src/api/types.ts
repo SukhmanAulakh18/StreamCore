@@ -717,3 +717,20 @@ export interface TotpSecret {
 export interface RecoveryCodes {
   recoveryCodes: string[];
 }
+export interface ScimToken {
+  id: string;
+  prefix: string;
+  createdBy: { id: string; email: string; displayName: string };
+  createdAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}
+export interface ScimTokenCreated extends ScimToken {
+  token: string;
+}
+export interface ScimGroupRole {
+  groupId: string;
+  displayName: string;
+  role: "viewer" | "operator" | "admin" | null;
+  members: number;
+}

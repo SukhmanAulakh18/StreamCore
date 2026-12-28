@@ -62,6 +62,10 @@ import type {
   WebhookCreated,
   WebhookDeliveryPage,
   WebhookPage,
+  ScimGroupRole,
+  ScimToken,
+  ScimTokenCreated,
+  ApiKeyRole,
 } from "./types";
 
 export const API = "/api/v1";
@@ -218,6 +222,13 @@ export const api = {
   getSettings: (ws: string, signal?: AbortSignal) => request<WorkspaceSettings>(`${wsBase(ws)}/settings`, sig(signal)),
   updateSettings: (ws: string, body: Partial<Pick<WorkspaceSettings, "requireSecondApprover" | "payloadMinRole" | "requireSso" | "requireMfa">>) =>
     request<WorkspaceSettings>(`${wsBase(ws)}/settings`, { method: "PATCH", body }),
+  // ---- SCIM provisioning ----
+  listScimTokens: (ws: string, signal?: AbortSignal) => request<{ items: ScimToken[] }>(`${wsBase(ws)}/scim/tokens`, sig(signal)),
+  createScimToken: (ws: string) => request<ScimTokenCreated>(`${wsBase(ws)}/scim/tokens`, { method: "POST" }),
+  revokeScimToken: (ws: string, id: string) => request<void>(`${wsBase(ws)}/scim/tokens/${seg(id)}`, { method: "DELETE" }),
+  listScimGroupRoles: (ws: string, signal?: AbortSignal) => request<{ items: ScimGroupRole[] }>(`${wsBase(ws)}/scim/group-roles`, sig(signal)),
+  setScimGroupRole: (ws: string, groupId: string, role: ApiKeyRole | null) =>
+    request<ScimGroupRole>(`${wsBase(ws)}/scim/group-roles`, { method: "PUT", body: { groupId, role } }),
   listInvites: (ws: string, signal?: AbortSignal) => request<{ items: Invite[] }>(`${wsBase(ws)}/invites`, sig(signal)),
   createInvite: (ws: string, body: InviteCreate) => request<InviteCreated>(`${wsBase(ws)}/invites`, { method: "POST", body }),
   revokeInvite: (ws: string, id: string) => request<void>(`${wsBase(ws)}/invites/${seg(id)}`, { method: "DELETE" }),

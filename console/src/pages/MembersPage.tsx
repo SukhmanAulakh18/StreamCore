@@ -5,6 +5,7 @@ import type { Role } from "@/api/types";
 import { Confirm } from "@/components/Confirm";
 import { errorMessage } from "@/components/form";
 import { GuardrailsSection } from "@/components/GuardrailsSection";
+import { ScimSection } from "@/components/ScimSection";
 import { WebhooksSection } from "@/components/WebhooksSection";
 import { EmptyState, ErrorState, Loading, PageHeader } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
@@ -144,6 +145,7 @@ export function MembersPage() {
       )}
       <GuardrailsSection />
       {role !== undefined && atLeast(role, "admin") ? <WebhooksSection /> : null}
+      {role !== undefined && atLeast(role, "admin") ? <ScimSection /> : null}
     </div>
   );
 }
