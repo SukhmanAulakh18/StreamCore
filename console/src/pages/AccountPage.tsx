@@ -5,6 +5,7 @@ import { api } from "@/api/client";
 import { clearLastWorkspace } from "@/api/session";
 import { AccessTokensSection } from "@/components/AccessTokensSection";
 import { Field, FormError, toApiError } from "@/components/form";
+import { SsoSection, useIdentities } from "@/components/SsoSection";
 import { ErrorState, Loading, PageHeader } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { useMe } from "@/lib/workspace";
@@ -76,6 +77,7 @@ export function AccountPage() {
   const me = useMe();
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const identities = useIdentities();
   if (me.isPending) return <Loading label="Loading account" />;
   if (me.isError) return <ErrorState error={me.error} onRetry={() => void me.refetch()} />;
   const u = me.data.user;
@@ -90,8 +92,13 @@ export function AccountPage() {
         <dt className="text-muted">Email</dt>
         <dd>{u.email}</dd>
       </dl>
-      <h2 className="mb-3 text-base font-semibold">Change password</h2>
-      <PasswordForm />
+      {identities.data?.hasPassword === false ? null : (
+        <>
+          <h2 className="mb-3 text-base font-semibold">Change password</h2>
+          <PasswordForm />
+        </>
+      )}
+      <SsoSection />
       <AccessTokensSection workspaces={me.data.workspaces} />
     </div>
   );

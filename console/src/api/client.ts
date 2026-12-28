@@ -30,6 +30,8 @@ import type {
   LabRunPage,
   LoginRequest,
   Me,
+  SsoIdentity,
+  SsoProvider,
   Member,
   MemberPage,
   Membership,
@@ -185,6 +187,10 @@ export const api = {
   login: (body: LoginRequest) => request<Me>(`${API}/auth/login`, { method: "POST", body, noAuthRedirect: true }),
   logout: () => request<void>(`${API}/auth/logout`, { method: "POST", noAuthRedirect: true }),
   changePassword: (body: PasswordChange) => request<void>(`${API}/auth/password`, { method: "POST", body }),
+  listSsoProviders: (signal?: AbortSignal) => request<{ items: SsoProvider[] }>(`${API}/auth/providers`, { noAuthRedirect: true, ...sig(signal) }),
+  listIdentities: (signal?: AbortSignal) => request<{ items: SsoIdentity[]; hasPassword: boolean }>(`${API}/auth/identities`, sig(signal)),
+  linkIdentity: (providerId: string) => request<{ redirectUrl: string }>(`${API}/auth/identities/${seg(providerId)}/link`, { method: "POST" }),
+  unlinkIdentity: (id: string) => request<void>(`${API}/auth/identities/${seg(id)}`, { method: "DELETE" }),
   /** The boot-time call: a 401 is handled by the caller (redirect to /login), not the global listener. */
   getMe: (signal?: AbortSignal) => request<Me>(`${API}/me`, { noAuthRedirect: true, ...sig(signal) }),
   getInvite: (token: string, signal?: AbortSignal) =>
@@ -199,7 +205,7 @@ export const api = {
     request<Member>(`${wsBase(ws)}/members/${seg(userId)}`, { method: "PATCH", body: { role } }),
   removeMember: (ws: string, userId: string) => request<void>(`${wsBase(ws)}/members/${seg(userId)}`, { method: "DELETE" }),
   getSettings: (ws: string, signal?: AbortSignal) => request<WorkspaceSettings>(`${wsBase(ws)}/settings`, sig(signal)),
-  updateSettings: (ws: string, body: Partial<Pick<WorkspaceSettings, "requireSecondApprover" | "payloadMinRole">>) =>
+  updateSettings: (ws: string, body: Partial<Pick<WorkspaceSettings, "requireSecondApprover" | "payloadMinRole" | "requireSso">>) =>
     request<WorkspaceSettings>(`${wsBase(ws)}/settings`, { method: "PATCH", body }),
   listInvites: (ws: string, signal?: AbortSignal) => request<{ items: Invite[] }>(`${wsBase(ws)}/invites`, sig(signal)),
   createInvite: (ws: string, body: InviteCreate) => request<InviteCreated>(`${wsBase(ws)}/invites`, { method: "POST", body }),

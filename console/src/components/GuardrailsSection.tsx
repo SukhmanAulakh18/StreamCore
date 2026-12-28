@@ -15,7 +15,8 @@ export function GuardrailsSection() {
   const [notice, setNotice] = useState<string | null>(null);
   const q = useQuery({ queryKey: ["settings", ws], queryFn: ({ signal }) => api.getSettings(ws, signal) });
 
-  const save = async (change: Partial<Pick<WorkspaceSettings, "requireSecondApprover" | "payloadMinRole">>) => {
+  const providers = useQuery({ queryKey: ["sso-providers"], queryFn: ({ signal }) => api.listSsoProviders(signal), retry: false });
+  const save = async (change: Partial<Pick<WorkspaceSettings, "requireSecondApprover" | "payloadMinRole" | "requireSso">>) => {
     setNotice(null);
     try {
       qc.setQueryData(["settings", ws], await api.updateSettings(ws, change));
@@ -43,6 +44,15 @@ export function GuardrailsSection() {
             <input type="checkbox" checked={q.data.requireSecondApprover} disabled={!isOwner} onChange={(e) => void save({ requireSecondApprover: e.target.checked })} />
             Require a second admin to approve production replays
           </label>
+          {isOwner && (providers.data?.items?.length || q.data.requireSso) ? (
+            <div>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={Boolean(q.data.requireSso)} onChange={(e) => void save({ requireSso: e.target.checked })} />
+                Require single sign-on
+              </label>
+              <p className="mt-1 text-muted">Members who signed in with a password are refused. Owners keep password access, which is audited. Access tokens and API keys are not affected.</p>
+            </div>
+          ) : null}
           {q.data.warning ? (
             <p role="status" className="rounded-md border border-warn/40 bg-warn-soft px-3 py-2 text-warn">
               {q.data.warning}

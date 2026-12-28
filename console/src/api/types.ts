@@ -219,7 +219,22 @@ export interface Workspace {
 export interface WorkspaceSettings {
   requireSecondApprover: boolean;
   payloadMinRole: Role;
+  requireSso: boolean;
   warning: string | null;
+}
+
+export interface SsoProvider {
+  id: string;
+  displayName: string;
+}
+
+export interface SsoIdentity {
+  id: string;
+  providerId: string;
+  providerName: string;
+  email: string | null;
+  createdAt: string;
+  lastLoginAt: string | null;
 }
 
 export interface Membership {

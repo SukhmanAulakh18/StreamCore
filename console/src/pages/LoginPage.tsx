@@ -1,8 +1,8 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { api } from "@/api/client";
-import { safeNext } from "@/api/session";
+import { safeNext, ssoMessage, ssoStartPath } from "@/api/session";
 import { Field, FormError, toApiError } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { AuthLayout } from "./AuthLayout";
@@ -16,6 +16,9 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+
+  const sso = params.get("sso");
+  const providers = useQuery({ queryKey: ["sso-providers"], queryFn: ({ signal }) => api.listSsoProviders(signal), retry: false });
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -36,6 +39,11 @@ export function LoginPage() {
   const wrong = err && (err as { status?: number }).status === 401;
   return (
     <AuthLayout title="Sign in" sub="Use your StreamCore account.">
+      {sso ? (
+        <p role="alert" className="mb-4 text-sm text-danger">
+          {ssoMessage(sso)}
+        </p>
+      ) : null}
       <form onSubmit={(e) => void submit(e)} className="space-y-4">
         <Field label="Email" type="email" name="email" autoComplete="email" required autoFocus value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} />
         <Field label="Password" type="password" name="password" autoComplete="current-password" required value={password} maxLength={128} onChange={(e) => setPassword(e.target.value)} />
@@ -50,6 +58,15 @@ export function LoginPage() {
           {busy ? "Signing in…" : "Sign in"}
         </Button>
       </form>
+      {providers.data?.items?.length ? (
+        <div className="mt-4 space-y-2 border-t border-border pt-4">
+          {providers.data.items.map((p) => (
+            <Button key={p.id} asChild className="w-full">
+              <a href={ssoStartPath(p.id)}>Sign in with {p.displayName}</a>
+            </Button>
+          ))}
+        </div>
+      ) : null}
       <p className="mt-4 text-sm text-muted">
         No account?{" "}
         <Link to={next ? `/register?next=${encodeURIComponent(next)}` : "/register"} className="text-accent underline">

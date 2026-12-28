@@ -16,6 +16,38 @@ export function readCookie(name: string): string | undefined {
   return undefined;
 }
 
+/** Full-page navigation to the server (single sign-on); an object so tests can replace it. */
+export const browser = {
+  assign(path: string): void {
+    window.location.assign(path);
+  },
+};
+
+/** Where the browser starts a single sign-on. */
+export const ssoStartPath = (providerId: string) => `/oauth2/authorization/${encodeURIComponent(providerId)}`;
+
+/** The fixed codes the server puts in `?sso=`; anything else gets the general message. */
+export function ssoMessage(code: string): string {
+  switch (code) {
+    case "email_unverified":
+      return "Your identity provider has not verified your email address.";
+    case "domain_not_allowed":
+      return "Your email domain is not allowed for this identity provider.";
+    case "account_exists":
+      return "An account with this email already exists. Sign in with your password, then link the provider on the Account page.";
+    case "identity_in_use":
+      return "That identity is already linked to another account.";
+    case "not_ready":
+      return "This installation has no account yet. Create the first account with a password.";
+    case "unavailable":
+      return "The identity provider cannot be reached. Try again later.";
+    case "rate_limited":
+      return "Too many failed attempts. Try again later.";
+    default:
+      return "Single sign-on failed. Try again.";
+  }
+}
+
 type Listener = () => void;
 let unauthorized: Listener | null = null;
 
