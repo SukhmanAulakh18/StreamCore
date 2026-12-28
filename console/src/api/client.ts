@@ -30,6 +30,10 @@ import type {
   LabRunPage,
   LoginRequest,
   Me,
+  SecondFactorNeeded,
+  TotpStatus,
+  TotpSecret,
+  RecoveryCodes,
   SsoIdentity,
   SsoProvider,
   Member,
@@ -184,7 +188,14 @@ export const api = {
   // ---- accounts ----
   register: (body: RegisterRequest) => request<Me>(`${API}/auth/register`, { method: "POST", body, noAuthRedirect: true }),
   getSetupStatus: (signal?: AbortSignal) => request<SetupStatus>(`${API}/auth/setup`, { noAuthRedirect: true, ...sig(signal) }),
-  login: (body: LoginRequest) => request<Me>(`${API}/auth/login`, { method: "POST", body, noAuthRedirect: true }),
+  login: (body: LoginRequest) => request<Me | SecondFactorNeeded>(`${API}/auth/login`, { method: "POST", body, noAuthRedirect: true }),
+  loginSecondFactor: (body: { code: string } | { recoveryCode: string }) =>
+    request<Me>(`${API}/auth/login/totp`, { method: "POST", body, noAuthRedirect: true }),
+  getTotp: (signal?: AbortSignal) => request<TotpStatus>(`${API}/auth/totp`, sig(signal)),
+  enrolTotp: (body: { code?: string }) => request<TotpSecret>(`${API}/auth/totp/enrolment`, { method: "POST", body }),
+  confirmTotp: (code: string) => request<RecoveryCodes>(`${API}/auth/totp/enrolment/confirm`, { method: "POST", body: { code } }),
+  disableTotp: (body: { password?: string; code: string }) => request<void>(`${API}/auth/totp`, { method: "DELETE", body }),
+  regenerateRecoveryCodes: (code: string) => request<RecoveryCodes>(`${API}/auth/totp/recovery-codes`, { method: "POST", body: { code } }),
   logout: () => request<void>(`${API}/auth/logout`, { method: "POST", noAuthRedirect: true }),
   changePassword: (body: PasswordChange) => request<void>(`${API}/auth/password`, { method: "POST", body }),
   listSsoProviders: (signal?: AbortSignal) => request<{ items: SsoProvider[] }>(`${API}/auth/providers`, { noAuthRedirect: true, ...sig(signal) }),
@@ -205,7 +216,7 @@ export const api = {
     request<Member>(`${wsBase(ws)}/members/${seg(userId)}`, { method: "PATCH", body: { role } }),
   removeMember: (ws: string, userId: string) => request<void>(`${wsBase(ws)}/members/${seg(userId)}`, { method: "DELETE" }),
   getSettings: (ws: string, signal?: AbortSignal) => request<WorkspaceSettings>(`${wsBase(ws)}/settings`, sig(signal)),
-  updateSettings: (ws: string, body: Partial<Pick<WorkspaceSettings, "requireSecondApprover" | "payloadMinRole" | "requireSso">>) =>
+  updateSettings: (ws: string, body: Partial<Pick<WorkspaceSettings, "requireSecondApprover" | "payloadMinRole" | "requireSso" | "requireMfa">>) =>
     request<WorkspaceSettings>(`${wsBase(ws)}/settings`, { method: "PATCH", body }),
   listInvites: (ws: string, signal?: AbortSignal) => request<{ items: Invite[] }>(`${wsBase(ws)}/invites`, sig(signal)),
   createInvite: (ws: string, body: InviteCreate) => request<InviteCreated>(`${wsBase(ws)}/invites`, { method: "POST", body }),

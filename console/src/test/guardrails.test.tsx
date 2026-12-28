@@ -50,7 +50,7 @@ describe("guardrail settings", () => {
     const section = await screen.findByRole("region", { name: "Guardrails" });
     await userEvent.click(await within(section).findByRole("checkbox", { name: /second admin/i }));
     await waitFor(() => expect(within(section).getByRole("status")).toHaveTextContent("Only one admin"));
-    expect(within(section).getByRole("checkbox")).toBeChecked();
+    expect(within(section).getByRole("checkbox", { name: /second admin/i })).toBeChecked();
     const patch = calls(f, "PATCH")[0];
     expect(JSON.parse(String(patch?.init.body))).toEqual({ requireSecondApprover: true });
   });

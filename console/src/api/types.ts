@@ -220,6 +220,7 @@ export interface WorkspaceSettings {
   requireSecondApprover: boolean;
   payloadMinRole: Role;
   requireSso: boolean;
+  requireMfa: boolean;
   warning: string | null;
 }
 
@@ -700,3 +701,19 @@ export interface WebhookDelivery {
   deliveredAt: string | null;
 }
 export type WebhookDeliveryPage = Page<WebhookDelivery>;
+
+/** A right password for an account with a second factor: nobody is signed in yet. */
+export interface SecondFactorNeeded {
+  secondFactorRequired: true;
+}
+export interface TotpStatus {
+  enabled: boolean;
+  recoveryCodesRemaining: number;
+}
+export interface TotpSecret {
+  secret: string;
+  otpauthUri: string;
+}
+export interface RecoveryCodes {
+  recoveryCodes: string[];
+}

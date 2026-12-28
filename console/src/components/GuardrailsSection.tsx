@@ -16,7 +16,7 @@ export function GuardrailsSection() {
   const q = useQuery({ queryKey: ["settings", ws], queryFn: ({ signal }) => api.getSettings(ws, signal) });
 
   const providers = useQuery({ queryKey: ["sso-providers"], queryFn: ({ signal }) => api.listSsoProviders(signal), retry: false });
-  const save = async (change: Partial<Pick<WorkspaceSettings, "requireSecondApprover" | "payloadMinRole" | "requireSso">>) => {
+  const save = async (change: Partial<Pick<WorkspaceSettings, "requireSecondApprover" | "payloadMinRole" | "requireSso" | "requireMfa">>) => {
     setNotice(null);
     try {
       qc.setQueryData(["settings", ws], await api.updateSettings(ws, change));
@@ -51,6 +51,17 @@ export function GuardrailsSection() {
                 Require single sign-on
               </label>
               <p className="mt-1 text-muted">Members who signed in with a password are refused. Owners keep password access, which is audited. Access tokens and API keys are not affected.</p>
+            </div>
+          ) : null}
+          {isOwner ? (
+            <div>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={Boolean(q.data.requireMfa)} onChange={(e) => void save({ requireMfa: e.target.checked })} />
+                Require a second factor
+              </label>
+              <p className="mt-1 text-muted">
+                Members who signed in without one are refused; single sign-on counts. Owners keep access, which is audited. Access tokens and API keys are not affected. Set up your own on the Account page first.
+              </p>
             </div>
           ) : null}
           {q.data.warning ? (

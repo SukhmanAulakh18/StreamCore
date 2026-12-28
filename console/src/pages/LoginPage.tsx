@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { api } from "@/api/client";
+import type { Me } from "@/api/types";
 import { safeNext, ssoMessage, ssoStartPath } from "@/api/session";
 import { Field, FormError, toApiError } from "@/components/form";
 import { Button } from "@/components/ui/button";
@@ -17,26 +18,96 @@ export function LoginPage() {
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
+  const [step, setStep] = useState<"password" | "code" | "recovery">("password");
+  const [code, setCode] = useState("");
   const sso = params.get("sso");
   const providers = useQuery({ queryKey: ["sso-providers"], queryFn: ({ signal }) => api.listSsoProviders(signal), retry: false });
 
+  const signedIn = (me: Me) => {
+    qc.clear();
+    qc.setQueryData(["me"], me);
+    navigate(next ?? "/", { replace: true });
+  };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setErr(null);
     setBusy(true);
     try {
-      const me = await api.login({ email: email.trim(), password });
-      qc.clear();
-      qc.setQueryData(["me"], me);
+      const r = await api.login({ email: email.trim(), password });
       setPassword("");
-      navigate(next ?? "/", { replace: true });
+      if ("secondFactorRequired" in r) {
+        setCode("");
+        setStep("code");
+        setBusy(false);
+      } else {
+        signedIn(r);
+      }
     } catch (e2) {
       setErr(toApiError(e2));
       setBusy(false);
     }
   };
-
-  const wrong = err && (err as { status?: number }).status === 401;
+  const submitCode = async (e: FormEvent) => {
+    e.preventDefault();
+    setErr(null);
+    setBusy(true);
+    try {
+      signedIn(await api.loginSecondFactor(step === "code" ? { code: code.trim() } : { recoveryCode: code.trim() }));
+    } catch (e2) {
+      const problem = toApiError(e2);
+      setErr(problem);
+      setCode("");
+      setBusy(false);
+      if (problem.type?.endsWith("/login-expired")) setStep("password");
+    }
+  };
+  const failure = err as ReturnType<typeof toApiError> | null;
+  const expired = failure?.type?.endsWith("/login-expired");
+  const wrong = failure?.status === 401 && !expired;
+  if (step !== "password") {
+    const recovery = step === "recovery";
+    return (
+      <AuthLayout title="Second factor" sub={recovery ? "Enter one of your recovery codes." : "Enter the code from your authenticator app."}>
+        <form onSubmit={(e) => void submitCode(e)} className="space-y-4">
+          <Field
+            key={step}
+            label={recovery ? "Recovery code" : "Code"}
+            name={recovery ? "recoveryCode" : "code"}
+            autoComplete="one-time-code"
+            inputMode={recovery ? "text" : "numeric"}
+            required
+            autoFocus
+            value={code}
+            maxLength={40}
+            onChange={(e) => setCode(e.target.value)}
+          />
+          {wrong ? (
+            <p role="alert" className="text-sm text-danger">
+              That code is not correct.
+            </p>
+          ) : (
+            <FormError error={err} />
+          )}
+          <Button type="submit" variant="primary" className="w-full" disabled={busy || !code.trim()}>
+            {busy ? "Checking…" : "Verify"}
+          </Button>
+        </form>
+        <p className="mt-4 text-sm">
+          <button
+            type="button"
+            className="text-accent underline"
+            onClick={() => {
+              setErr(null);
+              setCode("");
+              setStep(recovery ? "code" : "recovery");
+            }}
+          >
+            {recovery ? "Use an authenticator code" : "Use a recovery code"}
+          </button>
+        </p>
+      </AuthLayout>
+    );
+  }
   return (
     <AuthLayout title="Sign in" sub="Use your StreamCore account.">
       {sso ? (
@@ -47,7 +118,11 @@ export function LoginPage() {
       <form onSubmit={(e) => void submit(e)} className="space-y-4">
         <Field label="Email" type="email" name="email" autoComplete="email" required autoFocus value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} />
         <Field label="Password" type="password" name="password" autoComplete="current-password" required value={password} maxLength={128} onChange={(e) => setPassword(e.target.value)} />
-        {wrong ? (
+        {expired ? (
+          <p role="alert" className="text-sm text-danger">
+            That sign-in expired. Enter your email and password again.
+          </p>
+        ) : wrong ? (
           <p role="alert" className="text-sm text-danger">
             Wrong email or password.
           </p>

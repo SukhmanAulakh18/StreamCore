@@ -6,6 +6,7 @@ import { clearLastWorkspace } from "@/api/session";
 import { AccessTokensSection } from "@/components/AccessTokensSection";
 import { Field, FormError, toApiError } from "@/components/form";
 import { SsoSection, useIdentities } from "@/components/SsoSection";
+import { TotpSection } from "@/components/TotpSection";
 import { ErrorState, Loading, PageHeader } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { useMe } from "@/lib/workspace";
@@ -98,6 +99,7 @@ export function AccountPage() {
           <PasswordForm />
         </>
       )}
+      <TotpSection hasPassword={identities.data?.hasPassword !== false} />
       <SsoSection />
       <AccessTokensSection workspaces={me.data.workspaces} />
     </div>
