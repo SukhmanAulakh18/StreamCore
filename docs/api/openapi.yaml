@@ -1699,7 +1699,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
-        url: { type: string, description: For slack only the scheme and host, because the URL is the secret. }
+        url: { type: string, description: "For slack only the scheme and host, because the URL is the secret." }
         format: { type: string, enum: [json, slack, pagerduty] }
         events: { type: array, items: { $ref: "#/components/schemas/WebhookEvent" } }
         enabled: { type: boolean }
@@ -1733,7 +1733,7 @@ components:
       required: [webhook, secret]
       properties:
         webhook: { $ref: "#/components/schemas/Webhook" }
-        secret: { type: [string, "null"], description: The json signing secret, shown once; null otherwise. }
+        secret: { type: [string, "null"], description: "The json signing secret, shown once; null otherwise." }
     WebhookTestQueued:
       type: object
       required: [deliveryId]
