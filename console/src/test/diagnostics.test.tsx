@@ -18,7 +18,7 @@ const summary = (over: Partial<DiagnosticReportSummary> = {}): DiagnosticReportS
 });
 
 const finding = (ruleId: string, severity: DiagnosticFinding["severity"], over: Partial<DiagnosticFinding> = {}): DiagnosticFinding => ({
-  ruleId, severity, title: `Title of ${ruleId}`, explanation: "Why.", nextChecks: ["Look at it."],
+  ruleId, severity, title: `Title of ${ruleId}`, explanation: "Why.", nextChecks: ["Look at it."], runbook: null,
   evidence: [{ kind: "topic", topic: "orders", partition: null, group: null, metric: "size", value: "5", threshold: "above 0" }],
   ...over,
 });
@@ -27,7 +27,7 @@ const modelSection = (over: Partial<DiagnosticModelSection> = {}): DiagnosticMod
   used: false, reason: "no model configured", status: "SKIPPED", provider: null, model: null, requestedModel: null,
   effort: null, turns: null, toolCalls: null, inputTokens: null, outputTokens: null, cacheCreationInputTokens: null,
   cacheReadInputTokens: null, stopReason: null, latencyMs: null, estimatedCostUsd: null, hypotheses: [], summary: null,
-  droppedEvidence: null, error: null, ...over,
+  droppedEvidence: null, runbook: null, error: null, ...over,
 });
 
 const answered = (over: Partial<DiagnosticModelSection> = {}) =>
@@ -135,6 +135,20 @@ describe("diagnostic report", () => {
     expect(await screen.findByText(`No model used: ${reason}`)).toHaveClass("text-muted");
     expect(screen.queryByText("Model-generated, unverified")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Title of lag" })).toBeInTheDocument();
+  });
+
+  it("links the runbook section of a finding and of the model's answer, and only where there is one", async () => {
+    const docs = "https://github.com/SukhmanAulakh18/StreamCore/blob/main/docs/runbooks/kafka-incidents.md";
+    showReport(
+      report([finding("lag", "WARNING", { runbook: "consumer-lag-growing" }), finding("old", "INFO")], {
+        model: answered({ runbook: "stuck-consumer" }),
+      }),
+    );
+    await screen.findByRole("region", { name: "Model" });
+    expect(screen.getAllByRole("link", { name: "Runbook" }).map((a) => a.getAttribute("href"))).toEqual([
+      `${docs}#consumer-lag-growing`,
+      `${docs}#stuck-consumer`,
+    ]);
   });
 
   it("says that no rule matched, not that the cluster is healthy", async () => {

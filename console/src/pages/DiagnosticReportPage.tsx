@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router";
 import { api } from "@/api/client";
 import type { DiagnosticFinding, DiagnosticReport } from "@/api/types";
 import { Stat, StatStrip } from "@/components/Bars";
-import { DIAGNOSTIC_POLL_MS, DiagnosticStatusBadge, Reference, SEVERITIES } from "@/components/diagnosticsBits";
+import { DIAGNOSTIC_POLL_MS, DiagnosticStatusBadge, Reference, RunbookLink, SEVERITIES } from "@/components/diagnosticsBits";
 import { ModelPanel } from "@/components/ModelPanel";
 import { IconBack } from "@/components/icons";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
@@ -18,6 +18,7 @@ function Finding({ f, base }: { f: DiagnosticFinding; base: string }) {
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h4 className="font-semibold">{f.title}</h4>
         <code className="font-mono text-xs text-muted">{f.ruleId}</code>
+        {f.runbook ? <RunbookLink anchor={f.runbook} /> : null}
       </div>
       <p className="text-sm">{f.explanation}</p>
       <Table aria-label={`Evidence for ${f.title}`}>

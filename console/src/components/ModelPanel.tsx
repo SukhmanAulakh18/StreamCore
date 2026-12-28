@@ -1,5 +1,5 @@
 import type { DiagnosticHypothesis, DiagnosticModelSection } from "@/api/types";
-import { Reference } from "@/components/diagnosticsBits";
+import { Reference, RunbookLink } from "@/components/diagnosticsBits";
 import { Badge } from "@/components/ui/badge";
 import { fmtInt } from "@/lib/utils";
 
@@ -71,6 +71,11 @@ export function ModelPanel({ model, base }: { model: DiagnosticModelSection; bas
             </span>
           </p>
           <p className="text-sm break-words">{model.summary}</p>
+          {model.runbook ? (
+            <p>
+              <RunbookLink anchor={model.runbook} />
+            </p>
+          ) : null}
           {model.hypotheses.length === 0 ? (
             <p className="text-sm text-muted">The model gave no hypotheses.</p>
           ) : (

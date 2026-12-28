@@ -568,6 +568,8 @@ export interface DiagnosticFinding {
   explanation: string;
   evidence: DiagnosticEvidence[];
   nextChecks: string[];
+  /** Anchor of the rule's section in docs/runbooks/kafka-incidents.md; null in older reports. */
+  runbook: string | null;
 }
 
 export type DiagnosticModelStatus = "OK" | "REFUSED" | "FAILED" | "SKIPPED" | "SKIPPED_BUDGET";
@@ -616,6 +618,8 @@ export interface DiagnosticModelSection {
   summary: string | null;
   droppedEvidence: number | null;
   error: string | null;
+  /** The runbook section the model cited, or null. */
+  runbook: string | null;
 }
 
 /** Only the parts of the snapshot that the console shows. */

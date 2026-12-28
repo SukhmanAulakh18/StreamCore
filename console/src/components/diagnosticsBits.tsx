@@ -62,3 +62,18 @@ export function Reference({ e, base }: { e: Omit<DiagnosticEvidenceRef, "kind">;
     </span>
   );
 }
+
+const RUNBOOK_URL = "https://github.com/SukhmanAulakh18/StreamCore/blob/main/docs/runbooks/kafka-incidents.md";
+
+export function RunbookLink({ anchor }: { anchor: string }) {
+  return (
+    <a
+      href={`${RUNBOOK_URL}#${encodeURIComponent(anchor)}`}
+      target="_blank"
+      rel="noreferrer"
+      className="text-sm underline underline-offset-2 hover:text-fg"
+    >
+      Runbook
+    </a>
+  );
+}
