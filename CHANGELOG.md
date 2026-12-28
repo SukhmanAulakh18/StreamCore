@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Added
 
+- Diagnosis reports put the likely main cause first and say which finding likely caused another ([how](docs/diagnostics/README.md#cause-ranking)).
 - The diagnosis model can propose a replay, which a person plans and approves like any other; off unless a workspace enables it ([guide](docs/diagnostics/README.md#proposed-replays)).
 - [Kafka incident runbooks](docs/runbooks/kafka-incidents.md): each diagnostic finding links its section, the optional model can read them and cite one (checked to exist), and the evaluation scores runbook precision and recall.
 - A TOTP second factor with recovery codes for password sign-in, and a per-workspace "require a second factor" with an audited owner fallback ([guide](docs/auth/mfa.md)).

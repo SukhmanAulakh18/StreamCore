@@ -47,7 +47,26 @@ Rules judge the second sample and use the first only to see what changed. Proper
 
 Each finding has an explanation, evidence (exact topic, partition, group, value and threshold), read-only next
 checks and `runbook`: the anchor of its rule's section in the [Kafka incident runbooks](../runbooks/kafka-incidents.md),
-which the console links. It is fixed by the rule, and null in reports stored before the field existed. Findings are ordered by severity, rule id and reference, so the same snapshot always gives the same report.
+which the console links. It is fixed by the rule, and null in reports stored before the field existed.
+
+### Cause ranking
+
+The first finding of a report is its main cause. One fault often shows up as several findings, so a finding can name the
+one that likely caused it (`explainedBy`, shown in the console as "Likely caused by"). There is a link only where both
+findings share an object ([ADR-0030](../adr/0030-cause-ranking.md)):
+
+- offline partitions explain under-replication of a topic whose missing replicas are all on a broker that holds an
+  offline partition and leads nothing;
+- a group with no members, or one that is rebalancing, explains its own lag (and a rebalance its stall);
+- a stalled consumer explains its group's lag, when the lag rule would not fire without the stalled partitions, and a
+  growing dead letter queue named after a topic it is stalled on;
+- a skewed topic explains a group's lag, when the lag rule would not fire without the hot partitions.
+
+A finding and what it explains are placed together, cause first, as high as the most severe of them. Unrelated findings
+are ordered by severity, rule id and reference, which between two warnings says nothing about which matters more. The
+same snapshot always gives the same report. A link is a likely explanation, not proof: a stuck thread can, for example,
+cause the rebalance that the ranking then blames. The console still groups findings by severity, so a warning that
+causes a critical finding is shown below it, and the "Likely caused by" line connects the two.
 
 Things to keep in mind:
 

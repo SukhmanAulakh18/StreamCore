@@ -37,6 +37,26 @@ class RulesPropertyTest {
         assertSameFindings(Snapshots.of(List.of(), List.of()));
     }
 
+    /** A cause always comes before what it explains, so the links can never form a cycle. */
+    @Test
+    void everyExplanationPointsAtAnEarlierFinding() {
+        int[] links = {0};
+        Seeds.check(403, 1000, r -> {
+            List<Finding> findings = Rules.evaluate(anything(r), Thresholds.DEFAULTS);
+            for (int i = 0; i < findings.size(); i++) {
+                Finding.ExplainedBy by = findings.get(i).explainedBy();
+                if (by != null) {
+                    links[0]++;
+                    assertThat(findings.subList(0, i)).anySatisfy(f -> {
+                        assertThat(f.ruleId()).isEqualTo(by.ruleId());
+                        assertThat(f.title()).isEqualTo(by.title());
+                    });
+                }
+            }
+        });
+        assertThat(links[0]).as("the generator reaches the ranking").isPositive();
+    }
+
     private static void assertNoFindings(DiagnosticSnapshot s) {
         assertThat(Rules.evaluate(s, Thresholds.DEFAULTS)).isEmpty();
     }

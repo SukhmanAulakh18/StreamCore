@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticSnapshot.GroupPart;
+import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticSnapshot.PartitionPart;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Finding.Evidence;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Finding.Severity;
 import java.util.List;
@@ -206,7 +207,8 @@ class RulesTest {
     void findingsAreOrderedBySeverityRuleAndReference() {
         DiagnosticSnapshot s = Snapshots.of(
                 List.of(topic("b", partition(0, 1, List.of(1))), topic("a", partition(0, 1, List.of(1))),
-                        topic("z", partition(0, null, List.of()))),
+                        // Its only replica is on broker 4, which no other topic uses, so it explains nothing (ADR-0030).
+                        topic("z", new PartitionPart(0, null, List.of(4), List.of(), 0, -1, -1))),
                 List.of(group("g", "EMPTY", 0, offsets(0, 0, 0, 1, 1, null))));
         assertThat(Rules.evaluate(s, T)).extracting(Finding::ruleId).containsExactly("offline-partitions",
                 "lag-without-members", "under-replicated-partitions", "under-replicated-partitions");

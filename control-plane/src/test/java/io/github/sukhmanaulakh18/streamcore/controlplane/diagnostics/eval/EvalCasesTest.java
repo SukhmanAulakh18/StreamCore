@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -28,12 +29,21 @@ class EvalCasesTest {
         assertThat(set.cases()).extracting(c -> c.expected().primary()).contains("other", "none");
     }
 
-    /** The rule in docs/diagnostics/evaluation.md: every third case of each group, in manifest order, is held out. */
+    /** Written for ADR-0030 before the ranking existed, and all held out so that none of them could be tuned on. */
+    private static final Set<String> HELD_OUT_AS_A_BATCH = Set.of("mixed-dead-app-lag", "mixed-stalled-partition-dlq",
+            "mixed-hot-partition-lag", "mixed-rebalance-stall", "mixed-unrelated-stall-replicas",
+            "mixed-unrelated-offline-lag", "mixed-empty-group-beside-skew", "mixed-custom-dlq-name");
+
+    /**
+     * The rule in docs/diagnostics/evaluation.md: every third case of each group, in manifest order, is held out,
+     * except the named batch, which is held out as a whole and not counted.
+     */
     @Test
     void everyThirdCaseOfAGroupIsHeldOut() {
         Map<String, Integer> seen = new HashMap<>();
         EvalCases.v2().cases().forEach(c -> assertThat(c.split()).as(c.id())
-                .isEqualTo(seen.merge(c.group(), 1, Integer::sum) % 3 == 0 ? "heldout" : "tune"));
+                .isEqualTo(HELD_OUT_AS_A_BATCH.contains(c.id())
+                        || seen.merge(c.group(), 1, Integer::sum) % 3 == 0 ? "heldout" : "tune"));
     }
 
     @Test

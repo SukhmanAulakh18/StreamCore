@@ -50,19 +50,22 @@ public final class Rules {
 
     private Rules() {}
 
-    /** Runs every rule; findings are ordered by severity, rule id, then the references of their evidence. */
+    /**
+     * Runs every rule, then ranks causes ({@link CauseRanking}): a finding comes before the ones it explains, and
+     * unrelated findings are ordered by severity, rule id, then the references of their evidence.
+     */
     public static List<Finding> evaluate(DiagnosticSnapshot s, Thresholds t) {
         List<Finding> out = new ArrayList<>();
         ALL.forEach(rule -> out.addAll(rule.evaluate(s, t)));
         out.sort(Comparator.comparing(Finding::severity).thenComparing(Finding::ruleId)
                 .thenComparing(f -> f.evidence().get(0), EVIDENCE_ORDER)
                 .thenComparing(Finding::title));
-        return List.copyOf(out);
+        return CauseRanking.rank(s, t, out);
     }
 
     // ---- topics -----------------------------------------------------------------------------------------------
 
-    private static boolean offline(PartitionPart p) {
+    static boolean offline(PartitionPart p) {
         return p.leader() == null || p.leader() < 0;
     }
 
@@ -183,7 +186,7 @@ public final class Rules {
         return Math.max(0, end - committed);
     }
 
-    private static List<Finding> lagGrowing(DiagnosticSnapshot s, Thresholds t) {
+    static List<Finding> lagGrowing(DiagnosticSnapshot s, Thresholds t) {
         List<Finding> out = new ArrayList<>();
         for (GroupPart g : s.groups()) {
             // Only partitions known in both samples, so that the two totals are comparable.

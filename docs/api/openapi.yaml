@@ -2412,7 +2412,7 @@ components:
     DiagnosticFinding:
       type: object
       additionalProperties: false
-      required: [ruleId, severity, title, explanation, evidence, nextChecks, runbook]
+      required: [ruleId, severity, title, explanation, evidence, nextChecks, runbook, explainedBy]
       properties:
         runbook:
           type: [string, "null"]
@@ -2427,6 +2427,17 @@ components:
         explanation: { type: string }
         evidence: { type: array, items: { $ref: "#/components/schemas/DiagnosticEvidence" } }
         nextChecks: { type: array, items: { type: string } }
+        explainedBy:
+          type: [object, "null"]
+          description: >-
+            The finding of the same report that likely caused this one (ADR-0030), by rule id and title. Null when none
+            does, and in reports stored before findings were ranked. Findings are listed causes first, so the first one
+            is the report's main cause.
+          additionalProperties: false
+          required: [ruleId, title]
+          properties:
+            ruleId: { type: string }
+            title: { type: string }
     DiagnosticEvidence:
       type: object
       additionalProperties: false

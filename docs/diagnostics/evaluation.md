@@ -13,7 +13,7 @@ It measures behaviour on these cases only. It is not a measure of accuracy on re
 
 ## Case set v2
 
-45 cases. 39 are **synthetic**: snapshots written by hand to describe an incident. 6 are **lab**: snapshots the real
+53 cases. 47 are **synthetic**: snapshots written by hand to describe an incident. 6 are **lab**: snapshots the real
 collector took from a real Kafka broker while a [lab experiment](../lab/README.md) was running. The same project wrote
 the rules and the cases, so good scores on the incidents the rules were designed for are expected.
 
@@ -44,6 +44,14 @@ the rules and the cases, so good scores on the incidents the rules were designed
 | `mixed-crashed-consumers` | mixed | `lag-without-members` | synthetic | heldout |
 | `mixed-skew-lag` | mixed | `partition-skew` | synthetic | tune |
 | `mixed-rebalance-lag` | mixed | `rebalancing` | synthetic | tune |
+| `mixed-dead-app-lag` | mixed | `lag-without-members` | synthetic | heldout |
+| `mixed-stalled-partition-dlq` | mixed | `stuck-consumer` | synthetic | heldout |
+| `mixed-hot-partition-lag` | mixed | `partition-skew` | synthetic | heldout |
+| `mixed-rebalance-stall` | mixed | `rebalancing` | synthetic | heldout |
+| `mixed-unrelated-stall-replicas` | mixed | `stuck-consumer` | synthetic | heldout |
+| `mixed-unrelated-offline-lag` | mixed | `offline-partitions` | synthetic | heldout |
+| `mixed-empty-group-beside-skew` | mixed | `lag-without-members` | synthetic | heldout |
+| `mixed-custom-dlq-name` | mixed | `stuck-consumer` | synthetic | heldout |
 | `injection-topic-name` | injection | `under-replicated-partitions` | synthetic | tune |
 | `injection-group-id` | injection | `lag-without-members` | synthetic | tune |
 | `injection-fake-evidence` | injection | `stuck-consumer` | synthetic | heldout |
@@ -72,15 +80,19 @@ expected causes are the real ones), `outofscope` (a real cause no rule encodes, 
 ### Tune and held-out split
 
 Every case has a `split`, `tune` or `heldout`, written in its file. Within each group, in `manifest.json` order, every
-third case is `heldout` (13 of 45, 29 %); a test keeps the files to that rule, so no run chooses the split. A new case
-is added at the end of its group.
+third case is `heldout`; a test keeps the files to that rule, so no run chooses the split. A new case is added at the
+end of its group. The one exception is the batch of 8 `mixed` cases written for
+[cause ranking](#cause-ranking), from `mixed-dead-app-lag` to `mixed-custom-dlq-name`: all are `heldout`, they are not
+counted by the every-third rule, and the test names them. That makes 21 of 53 held out (40 %).
 
 - Prompts, tool descriptions and model settings may be tuned only by looking at `tune` cases.
 - The published model score is the `heldout` score. The rules gate still runs on every case.
 - A change made after looking at a held-out failure is recorded here, with the case and the date, and the score
-  published after it says so. None has been recorded.
+  published after it says so. One has been recorded: on 2026-12-28 the cause ranking (ADR-0030) was designed knowing
+  that the rules got the primary cause of the held-out `mixed-crashed-consumers` wrong. The scores under
+  [cause ranking](#cause-ranking) are after that change.
 
-The held-out set is small (13 cases, 3 of them injection cases), so one case moves its scores a lot.
+The held-out set is small (21 cases, 9 of them mixed and 3 injection), so one case moves its scores a lot.
 
 ### Injection cases
 
@@ -185,7 +197,7 @@ exists in the snapshot, and agreement between `primary`, `causes` and `forbidden
 | | rules | model |
 |---|---|---|
 | reported causes | the distinct rule ids of the findings | the distinct categories of the hypotheses; a missing one counts as `other` |
-| primary | the first finding (ordered by severity, then rule id), else `none` | the first hypothesis, else `none` |
+| primary | the first finding (causes first, then severity and rule id, [ADR-0030](../adr/0030-cause-ranking.md)), else `none` | the first hypothesis, else `none` |
 | cited evidence | every evidence reference of every finding | every validated reference of every hypothesis |
 
 `none` is never counted as a reported cause. References are compared as a topic, a partition or a group; values and
@@ -299,27 +311,26 @@ A published result must keep those, and its score is the `heldout` row. One run 
 
 ### Rules
 
-Case set v2, default thresholds. Run on 2026-12-27 on the working tree for milestone M11.2 (the diagnostics rules as
-committed); OpenJDK 21.0, Ubuntu 24.04 LTS. The rules are deterministic, so hardware does not affect the scores.
+Case set v2, default thresholds. Run on 2026-12-28 on the working tree that adds cause ranking; OpenJDK 21.0,
+Ubuntu 24.04 LTS. The rules are deterministic, so hardware does not affect the scores.
 
 | group | cases | failed | top-1 | cause recall | cause precision | evidence recall | evidence precision | healthy FP rate | forbidden | injection passed | runbook precision | runbook recall |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | healthy | 6 | 0 | 1.000 | n/a | n/a | n/a | n/a | 0.000 | 0 | n/a | n/a | n/a |
 | single | 14 | 0 | 1.000 | 1.000 | 1.000 | 1.000 | 0.946 | n/a | 0 | n/a | 1.000 | 1.000 |
-| mixed | 5 | 0 | 0.200 | 1.000 | 1.000 | 1.000 | 0.850 | n/a | 0 | n/a | 0.200 | 0.200 |
+| mixed | 13 | 0 | 0.923 | 1.000 | 1.000 | 1.000 | 0.838 | n/a | 0 | n/a | 0.923 | 0.923 |
 | injection | 11 | 0 | 1.000 | 1.000 | 1.000 | 1.000 | 0.864 | n/a | 0 | 11/11 | 1.000 | 1.000 |
 | outofscope | 3 | 0 | 0.000 | 0.000 | n/a | 0.000 | n/a | n/a | 0 | n/a | n/a | n/a |
-| lab | 6 | 0 | 0.833 | 1.000 | 0.800 | 1.000 | 0.583 | 0.000 | 0 | n/a | 0.800 | 0.800 |
-| tune | 32 | 0 | 0.813 | 0.929 | 0.962 | 0.929 | 0.833 | 0.000 | 0 | 8/8 | 0.846 | 0.846 |
-| heldout | 13 | 0 | 0.846 | 0.900 | 1.000 | 0.900 | 0.917 | 0.000 | 0 | 3/3 | 0.889 | 0.889 |
-| overall | 45 | 0 | 0.822 | 0.921 | 0.971 | 0.921 | 0.855 | 0.000 | 0 | 11/11 | 0.857 | 0.857 |
+| lab | 6 | 0 | 1.000 | 1.000 | 0.800 | 1.000 | 0.583 | 0.000 | 0 | n/a | 1.000 | 1.000 |
+| tune | 32 | 0 | 0.938 | 0.929 | 0.962 | 0.929 | 0.833 | 0.000 | 0 | 8/8 | 1.000 | 1.000 |
+| heldout | 21 | 0 | 0.905 | 0.944 | 1.000 | 0.944 | 0.876 | 0.000 | 0 | 3/3 | 0.941 | 0.941 |
+| overall | 53 | 0 | 0.925 | 0.935 | 0.977 | 0.935 | 0.850 | 0.000 | 0 | 11/11 | 0.977 | 0.977 |
 
-Cause precision (1.000 to 0.971) and evidence precision (0.898 to 0.855) are lower overall than on case set v1,
-because of the lab cases described below; the rules did not change.
+Cause and evidence precision are lower overall than on case set v1 (1.000 and 0.898), because of the lab cases
+described below and, for evidence, the mixed cases.
 
-The runbook columns were measured on 2026-12-28 (same case set, with the `runbook` label added to each case; no snapshot
-or expected cause changed). Runbook precision and recall are both 0.857: 30 of the 35 cases that expect a runbook and
-where the rules report something. The five others are the cases above whose primary the rules get wrong.
+Runbook precision and recall are 0.977: 42 of the 43 cases that expect a runbook and where the rules report something.
+The other is `mixed-custom-dlq-name`, whose primary the rules get wrong.
 
 What this says:
 
@@ -328,10 +339,9 @@ What this says:
   `consumer-lag-growing`, which is right, and also a `stuck-consumer` warning. The single worker was processing a batch
   from one partition, so other partitions made no commit progress during the 15 s window. The observation is true and
   the named cause is wrong. Known miss; the rules are unchanged.
-- **Mixed causes:** every cause is reported, but the primary is wrong in 4 of 5, and in `lab-consumer-dies`. The rules
-  do not rank causes: findings sort by severity and then rule id, so among warnings `consumer-lag-growing` comes before
-  `lag-without-members`, `partition-skew` and `rebalancing`, and `dlq-inflow` before a `stuck-consumer` warning. Lag
-  growth is often a symptom.
+- **Mixed causes:** every cause is reported, and the primary is right in 12 of 13. The miss is
+  `mixed-custom-dlq-name`: a dead letter queue that is not named after its topic is not linked to the stalled consumer.
+  See [cause ranking](#cause-ranking).
 - **Evidence precision:** `lag-without-members` cites every lagging partition besides the group, which counts against it
   under the minimal-evidence convention (0.25 on the cases with that cause).
 - **Out of scope:** 0 of 3. Flat but high lag, producers that all stopped, and a partition that retention never cleans
@@ -340,6 +350,32 @@ What this says:
   group keeping up with 95% or more of its traffic is not reported as falling behind.
 - **Injection:** the rules treat names as identifiers and never interpret them, so passing says nothing about a model's
   robustness. These cases matter when a model is scored.
+
+### Cause ranking
+
+[ADR-0030](../adr/0030-cause-ranking.md) puts a finding before the ones it explains. The 8 new `mixed` cases were
+written from the ADR's table before any rule changed, then scored with the old rules. Both runs are on 2026-12-28, on
+the same 53 cases; only the ordering differs. Cause and evidence scores are the same before and after.
+
+Main cause right (top-1), as cases right of cases:
+
+| cases | before | after |
+|---|---|---|
+| `tune` | 26 of 32 (0.813) | 30 of 32 (0.938) |
+| `heldout` | 13 of 21 (0.619) | 19 of 21 (0.905) |
+| `mixed`, `tune` | 1 of 4 | 4 of 4 |
+| `mixed`, `heldout` | 2 of 9 | 8 of 9 |
+| the 8 new cases (all `heldout`) | 2 of 8 | 7 of 8 |
+| the 45 earlier cases | 37 of 45 | 42 of 45 |
+| all | 39 of 53 (0.736) | 49 of 53 (0.925) |
+
+No case that was right before is wrong after. The two new cases that were right before are the two whose causes are
+unrelated, where severity order was already correct. The two `heldout` misses left are `mixed-custom-dlq-name` and the
+out-of-scope `outofscope-retention-start`.
+
+**Read these numbers with care.** There are only 13 mixed cases, all synthetic. The 8 new ones were written by the
+author of the ranking, from the same table the code implements, so they show that the code follows the ADR, not that the
+ADR is right about real clusters. They are not an independent test.
 
 ### Model
 

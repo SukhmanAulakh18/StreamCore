@@ -100,7 +100,7 @@ All on virtual machines in a development sandbox, not on production hardware.
 
 ## Never measured
 
-- The rows above are case set v1. Case set v2 (45 cases, including lab captures) and its held-out split are in the [evaluation](../diagnostics/evaluation.md#results).
+- The rows above are case set v1. Case set v2 (53 cases, including lab captures) and its held-out split are in the [evaluation](../diagnostics/evaluation.md#results).
 - How good the diagnoses of the model are: the model evaluation has not been run with an API key.
 - Fetch and mixed workloads of the load generator, and its end-to-end fetch workload after the read-path change.
 - Cold (uncached) reads and concurrent-reader throughput.
