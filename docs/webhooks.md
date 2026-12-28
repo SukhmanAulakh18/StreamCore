@@ -6,7 +6,7 @@ A workspace can send events to other systems: your own HTTPS service (signed JSO
 
 1. The operator lists the receiver's host in `STREAMCORE_WEBHOOK_ALLOWED_HOSTS` (`streamcore.webhooks.allowed-hosts`; comma separated, exact name or `*.example.com` for subdomains) and restarts. The list is empty by default and separate from `STREAMCORE_ALLOWED_HOSTS`, which guards cluster addresses. For Slack add `hooks.slack.com`, for PagerDuty `events.pagerduty.com` (or `events.eu.pagerduty.com`).
 2. A keyring must be configured, as for cluster credentials.
-3. An admin or owner opens Members, then Webhooks, and adds an endpoint. The API is `/api/v1/workspaces/{ws}/webhooks` ([contract](api/openapi.yaml)). Creating, changing and deleting need a console session.
+3. An admin or owner opens Settings, then Webhooks, and adds an endpoint. The API is `/api/v1/workspaces/{ws}/webhooks` ([contract](api/openapi.yaml)). Creating, changing and deleting need a console session.
 
 | Format | You give | Stored secret | Signed |
 |---|---|---|---|
@@ -15,6 +15,8 @@ A workspace can send events to other systems: your own HTTPS service (signed JSO
 | `pagerduty` | the Events API v2 routing key, and optionally another URL | the routing key | no |
 
 Secrets are encrypted with the keyring ([ADR-0017](adr/0017-cluster-credentials-envelope-encryption.md)); key rotation re-wraps them too. A secret or URL cannot be changed: delete the endpoint and add a new one. "Send test" queues a `webhook.test` event.
+
+To try it on the local Compose stack, where the list is empty, name the host when you start it: `STREAMCORE_WEBHOOK_ALLOWED_HOSTS=hooks.slack.com docker compose up -d --wait`. The URL must be `https` and resolve to a public address, so a receiver on your own machine does not qualify.
 
 ## Events
 

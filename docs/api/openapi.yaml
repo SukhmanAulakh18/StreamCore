@@ -159,11 +159,11 @@ paths:
     get:
       tags: [auth]
       operationId: getSetupStatus
-      summary: Whether registering needs the one-time setup token.
+      summary: What a signed-out client needs to know to offer the registration form.
       security: []
       responses:
         "200":
-          description: '`setupTokenRequired` is true only while no account exists and a token is configured.'
+          description: '`setupTokenRequired` is true only while no account exists and a token is configured. `registrationOpen` is false when only an invite link can create an account.'
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SetupStatus" }
@@ -2004,10 +2004,14 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items, sampleBugs]
+                required: [items, sampleBugs, unavailable]
                 properties:
                   items: { type: array, items: { $ref: "#/components/schemas/Experiment" } }
                   sampleBugs: { type: array, items: { $ref: "#/components/schemas/SampleBug" } }
+                  unavailable:
+                    type: object
+                    description: Experiment id to why it cannot be started right now (for example dependency_failure without a reachable Toxiproxy). Empty when all can run.
+                    additionalProperties: { type: string }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Problem" }
@@ -2248,10 +2252,11 @@ components:
         lastDeliveryStatus: { type: [string, "null"], enum: [pending, delivered, failed, null] }
     WebhookPage:
       type: object
-      required: [items, nextCursor]
+      required: [items, nextCursor, hostsAllowed]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/Webhook" } }
         nextCursor: { type: [string, "null"] }
+        hostsAllowed: { type: boolean, description: "False while the operator's webhook host allowlist is empty, so no webhook can be added." }
     WebhookCreate:
       type: object
       required: [name, events]
@@ -2853,9 +2858,10 @@ components:
     SetupStatus:
       type: object
       additionalProperties: false
-      required: [setupTokenRequired]
+      required: [setupTokenRequired, registrationOpen]
       properties:
         setupTokenRequired: { type: boolean }
+        registrationOpen: { type: boolean, description: "Whether someone without an invite can register: open mode, or no account exists yet." }
     LoginRequest:
       type: object
       additionalProperties: false

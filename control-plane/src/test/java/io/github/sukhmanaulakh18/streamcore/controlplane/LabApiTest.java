@@ -99,6 +99,9 @@ class LabApiTest extends IntegrationTestBase {
         JsonNode duplicate = r.json().get("items").get(0);
         assertThat(duplicate.get("catches").get(0).asString()).isEqualTo("not_idempotent");
         assertThat(duplicate.get("limits").get("duplicateRatio").asDouble()).isEqualTo(1.0);
+        // This application has no Toxiproxy: only dependency_failure says it cannot run, and why.
+        assertThat(r.json().get("unavailable").propertyNames()).containsExactly("dependency_failure");
+        assertThat(r.json().get("unavailable").get("dependency_failure").asString()).contains("toxiproxy");
     }
 
     @Test

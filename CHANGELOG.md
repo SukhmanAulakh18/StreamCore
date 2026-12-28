@@ -9,6 +9,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 ### Changed
 
 - The build uses Gradle 9.9.4 (wrapper and build images).
+- Console: guardrails, webhooks and SCIM moved from Members to a new Settings page, which also renames the workspace.
+- Console: pages fit a 390 px screen; an unreachable cluster, a second-factor or SSO refusal, closed registration, an empty webhook allowlist, a stopped Toxiproxy and unconfigured SSO are each explained; a DLQ opens on its failed events.
+
+### Fixed
+
+- A refused webhook host names the `url` field, so the console shows the error instead of nothing.
+- Reloading or opening a link to a topic or group whose name has a dot (such as `orders.dlq`) shows the page, not a 404.
 
 ### Added
 

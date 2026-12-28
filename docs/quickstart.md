@@ -52,7 +52,7 @@ Expected: a line of JSON containing `"status":"UP"` and a `version`. An untagged
 
 Open <http://localhost:8080> in a browser.
 
-1. On the sign-in page, follow the link to create an account (or go to <http://localhost:8080/register>).
+1. On the sign-in page, follow the link to create an account (offered only while registration is open, as it is until the first account exists; or go to <http://localhost:8080/register>).
 2. Enter a display name, an email address and a password of at least 12 characters. Common passwords are refused. The email is only a login name; the local stack sends no mail.
 3. Submit. No setup token is asked for on this local stack.
 
@@ -90,7 +90,7 @@ Expected: the `app` container is recreated and becomes healthy again. Your accou
 
 **Register it.** In the console choose **Clusters**, then **Register cluster**:
 
-- **Bootstrap servers**: `host:port`, comma separated if there is more than one. The address must work from inside the `app` container. There, `localhost` is the container itself.
+- **Bootstrap servers**: `host:port`, comma separated if there is more than one. The address must work from inside the `app` container. There, `localhost` is the container itself; the stack's own Kafka is `kafka:9092`.
 - **Security protocol**: `PLAINTEXT`, `SSL`, `SASL_PLAINTEXT` or `SASL_SSL`.
 - **Credentials**, if the protocol needs them: SASL mechanism, user name and password; a CA certificate (PEM) if your broker's certificate is not signed by a public authority; a client certificate and PKCS#8 key for mutual TLS. Rules and limits are in [cluster credentials](control-plane/README.md#cluster-credentials-milestone-42-adr-0017). TLS and `SASL_SSL` against a live broker have [not been tested](known-limitations.md#control-plane-and-console).
 

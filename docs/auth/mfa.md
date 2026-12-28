@@ -35,7 +35,7 @@ Single sign-on does not ask for this code: the second factor is the identity pro
 
 ## Require a second factor in a workspace
 
-An owner can turn on "Require a second factor" (Members page, Guardrails; or
+An owner can turn on "Require a second factor" (Settings page, Guardrails; or
 `PATCH /api/v1/workspaces/{ws}/settings` with `{"requireMfa": true}`). The owner must have set up their own first,
 otherwise the answer is `409`.
 

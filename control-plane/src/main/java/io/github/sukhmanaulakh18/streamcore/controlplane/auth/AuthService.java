@@ -74,6 +74,12 @@ public class AuthService {
         return properties.auth().configuredSetupToken() != null && tx.inTransaction(() -> !users.anyExist());
     }
 
+    /** Whether someone without an invite can register now: open mode, or no account exists yet. */
+    public boolean registrationOpen() {
+        return properties.auth().registration() == StreamcoreProperties.Auth.Registration.OPEN
+                || tx.inTransaction(() -> !users.anyExist());
+    }
+
     /**
      * The first account of an installation owns it, so with a configured setup token only someone who holds the token
      * can create it. Once any account exists the token is not looked at.

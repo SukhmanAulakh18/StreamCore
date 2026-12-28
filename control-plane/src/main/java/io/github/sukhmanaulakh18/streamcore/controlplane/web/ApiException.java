@@ -48,8 +48,13 @@ public class ApiException extends RuntimeException {
     }
 
     public static ApiException hostNotAllowed(String detail) {
+        return hostNotAllowed("bootstrapServers", detail);
+    }
+
+    /** As {@link #hostNotAllowed(String)}, for a request whose host came from another field. */
+    public static ApiException hostNotAllowed(String field, String detail) {
         return new ApiException(HttpStatusCode.valueOf(422), "host-not-allowed", "Host not allowed", detail, List.of(
-                new FieldError("bootstrapServers", detail)));
+                new FieldError(field, detail)));
     }
 
     /** 422: the request is well formed but cannot be done as asked (for example an empty or oversized replay plan). */

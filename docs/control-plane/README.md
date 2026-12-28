@@ -198,7 +198,7 @@ Spring Boot's usual relaxed binding applies: `streamcore.events.preview-bytes` c
 | `streamcore.events.scan-deadline-ms` | `5000` | Overall time budget of one event scan. |
 | `streamcore.events.redact-fields` | `password, passwd, secret, token, accesstoken, refreshtoken, apikey, authorization, cookie, ssn, creditcard, cardnumber, cvv, pin, privatekey` | Field names whose JSON values are replaced. Matching ignores case, `-` and `_`. |
 | `streamcore.kafka.request-timeout-ms` | `5000` | Kafka `request.timeout.ms` for every client. |
-| `streamcore.kafka.default-api-timeout-ms` | `8000` | Kafka `default.api.timeout.ms` for every client. |
+| `streamcore.kafka.default-api-timeout-ms` | `8000` | Kafka `default.api.timeout.ms` for every client. It bounds how long an interactive read of an unreachable cluster takes; the console does not retry it. |
 | `streamcore.kafka.connection-test-timeout-ms` | `5000` | Timeout of `test-connection`. |
 | `streamcore.stream.max-streams` | `16` | Maximum concurrent SSE streams; more get 503. |
 | `streamcore.stream.max-streams-per-workspace` | `4` | Maximum concurrent SSE streams per workspace; more get 503. |
@@ -317,7 +317,7 @@ The lab operations (`docs/api/openapi.yaml`, tag `lab`) run the `lab` library in
 
 Two settings per workspace, both off by default. `GET /api/v1/workspaces/{ws}/settings` (any member) returns them;
 `PATCH` on the same path changes them, for an owner in a signed-in session only (an API key or access token gets 403).
-A change is audited as `workspace.settings_changed` with old and new values. The console shows them on the Members page.
+A change is audited as `workspace.settings_changed` with old and new values. The console shows them on the Settings page.
 
 - **`requireSecondApprover`** (default `false`). The person who planned a production replay cannot approve it (403, "a
   second admin must approve this replay"). A replay planned with a key or token belongs to its creator or owner. Sandbox

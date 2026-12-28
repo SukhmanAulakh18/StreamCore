@@ -159,7 +159,13 @@ public class LabService {
     // ---- reads ------------------------------------------------------------------------------------------------
 
     public Catalogue catalogue() {
-        return new Catalogue(ExperimentCatalog.experiments(), ExperimentCatalog.sampleBugs());
+        Map<String, String> unavailable = new LinkedHashMap<>();
+        try {
+            gateway.requireToxiproxy(); // the same check start() makes
+        } catch (ApiException e) {
+            unavailable.put(ExperimentId.DEPENDENCY_FAILURE.id(), e.getMessage());
+        }
+        return new Catalogue(ExperimentCatalog.experiments(), ExperimentCatalog.sampleBugs(), unavailable);
     }
 
     public Paging.Page<Run> list(UUID ws, Integer limitParam, String cursor) {

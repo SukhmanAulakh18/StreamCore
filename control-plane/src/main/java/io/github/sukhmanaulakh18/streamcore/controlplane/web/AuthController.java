@@ -45,7 +45,7 @@ public class AuthController {
     public record PasswordResetRequest(String token, String newPassword) {}
 
     /** What a signed-out client needs to know to show the registration form. */
-    public record SetupStatus(boolean setupTokenRequired) {}
+    public record SetupStatus(boolean setupTokenRequired, boolean registrationOpen) {}
 
     public record Me(UserView user, List<Membership> workspaces) {}
 
@@ -71,7 +71,7 @@ public class AuthController {
     /** Public. */
     @GetMapping("/auth/setup")
     public SetupStatus setup() {
-        return new SetupStatus(auth.setupTokenRequired());
+        return new SetupStatus(auth.setupTokenRequired(), auth.registrationOpen());
     }
 
     @PostMapping("/auth/register")

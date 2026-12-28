@@ -18,7 +18,7 @@ provider. **Neither provider has been tested by hand.** Check each step against 
 
 ## Create the token
 
-As an owner, open the workspace's Members page, section **Provisioning (SCIM)**, and create the token. It starts with
+As an owner, open the workspace's Settings page, section **Provisioning (SCIM)**, and create the token. It starts with
 `scim_` and is shown once. It is valid for this workspace and on `/scim/v2` only. There is one active token per
 workspace; to rotate, revoke it, create the next one and paste it into the provider.
 

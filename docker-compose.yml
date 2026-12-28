@@ -81,7 +81,8 @@ services:
       # Listen on all interfaces inside the container; the published port below is loopback-only.
       SERVER_ADDRESS: 0.0.0.0
       STREAMCORE_ALLOWED_HOSTS: localhost,127.0.0.1,kafka
-      # Webhook targets (docs/webhooks.md); empty means no webhook can be added.
+      # Webhook targets (docs/webhooks.md); empty means no webhook can be added. To try one, name its host when starting:
+      # STREAMCORE_WEBHOOK_ALLOWED_HOSTS=hooks.slack.com docker compose up -d --wait
       STREAMCORE_WEBHOOK_ALLOWED_HOSTS: ${STREAMCORE_WEBHOOK_ALLOWED_HOSTS:-}
       # The local stack is plain HTTP on loopback, where the Secure cookie flag adds nothing and Safari would refuse the
       # cookie. Every other deployment keeps the default (true).

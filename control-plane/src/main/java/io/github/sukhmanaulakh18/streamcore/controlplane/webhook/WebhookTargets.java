@@ -41,7 +41,7 @@ public class WebhookTargets {
         try {
             resolve(uri);
         } catch (Blocked e) {
-            throw ApiException.hostNotAllowed(e.getMessage());
+            throw ApiException.hostNotAllowed("url", e.getMessage());
         }
         return uri;
     }

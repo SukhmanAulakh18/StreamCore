@@ -16,6 +16,12 @@ class WebConfigTest {
     }
 
     @Test
+    void aDotInATopicOrGroupNameIsNotAFileExtension() {
+        assertThat(WebConfig.SpaFallbackResolver.isSpaRoute("w/local/clusters/c/topics/orders.dlq", HTML)).isTrue();
+        assertThat(WebConfig.SpaFallbackResolver.isSpaRoute("w/local/clusters/c/groups/billing.v2", HTML)).isTrue();
+    }
+
+    @Test
     void apiHealthAndAssetsDoNot() {
         assertThat(WebConfig.SpaFallbackResolver.isSpaRoute("api/v1/nope", HTML)).isFalse();
         assertThat(WebConfig.SpaFallbackResolver.isSpaRoute("api", HTML)).isFalse();

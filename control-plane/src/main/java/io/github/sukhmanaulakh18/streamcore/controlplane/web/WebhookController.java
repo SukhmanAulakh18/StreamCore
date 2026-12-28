@@ -7,6 +7,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.webhook.WebhookService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.MinRole;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.SessionOnly;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceContext;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
@@ -31,9 +32,12 @@ public class WebhookController {
 
     @GetMapping
     @MinRole(Role.ADMIN)
-    public Paging.Page<Webhook> list(WorkspaceContext ctx) {
-        return new Paging.Page<>(webhooks.list(ctx.id()), null);
+    public WebhookList list(WorkspaceContext ctx) {
+        return new WebhookList(webhooks.list(ctx.id()), null, webhooks.anyHostAllowed());
     }
+
+    /** {@code hostsAllowed} is false while the operator's webhook allowlist is empty, so no webhook can be added. */
+    public record WebhookList(List<Webhook> items, String nextCursor, boolean hostsAllowed) {}
 
     @GetMapping("/{webhookId}")
     @MinRole(Role.ADMIN)

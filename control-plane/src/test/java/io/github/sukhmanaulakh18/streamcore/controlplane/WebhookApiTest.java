@@ -87,8 +87,12 @@ class WebhookApiTest extends WebhookTestBase {
         Map<String, Object> pager = webhook(URL);
         pager.put("format", "pagerduty");
         assertThat(create(owner, s, pager).status()).as("no routing key").isEqualTo(400);
-        assertThat(create(owner, s, webhook("https://not-listed.example/hook")).status()).as("allowlist").isEqualTo(422);
+        Response notListed = create(owner, s, webhook("https://not-listed.example/hook"));
+        assertThat(notListed.status()).as("allowlist").isEqualTo(422);
+        // The refused host came from "url", so that is the field the problem names.
+        assertThat(notListed.json().get("errors").get(0).get("field").asString()).isEqualTo("url");
         assertThat(owner.get(webhooks(s)).json().get("items")).isEmpty();
+        assertThat(owner.get(webhooks(s)).json().get("hostsAllowed").asBoolean()).isTrue();
 
         for (int i = 0; i < 10; i++) {
             created(owner, s, webhook(URL));

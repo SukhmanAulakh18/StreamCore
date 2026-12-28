@@ -61,6 +61,11 @@ public class WebhookService {
         return tx.inWorkspace(ws, () -> repository.list(ws));
     }
 
+    /** Whether the operator allows any webhook host at all. */
+    public boolean anyHostAllowed() {
+        return properties.allowedHosts().stream().anyMatch(h -> !h.isBlank());
+    }
+
     public Webhook get(UUID ws, UUID id) {
         return tx.inWorkspace(ws, () -> load(ws, id));
     }

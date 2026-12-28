@@ -16,7 +16,8 @@ import org.springframework.web.servlet.resource.ResourceResolverChain;
 
 /**
  * Serves the web console from {@code classpath:/static/} with a single-page-app fallback: a GET for a path that is
- * not an API or health path, has no file extension and accepts HTML gets {@code index.html}.
+ * not an API or health path, has no file extension and accepts HTML gets {@code index.html}. Under {@code /w/} a dot
+ * is part of a topic or group name (orders.dlq), not an extension.
  */
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
@@ -67,7 +68,7 @@ public class WebConfig implements WebMvcConfigurer {
                 return false;
             }
             String last = p.substring(p.lastIndexOf('/') + 1);
-            return last.indexOf('.') < 0 && accept != null && accept.contains("text/html");
+            return (p.startsWith("w/") || last.indexOf('.') < 0) && accept != null && accept.contains("text/html");
         }
     }
 }

@@ -37,6 +37,7 @@ class FirstUserOnlyTest extends IntegrationTestBase {
 
     @Test
     void firstUserOwnsEveryWorkspaceThenSelfRegistrationIsClosedButInvitesWork() {
+        assertThat(newClient().get("/api/v1/auth/setup").json().get("registrationOpen").asBoolean()).isTrue();
         Client first = newClient();
         Response r = first.post("/api/v1/auth/register", registration("first@example.test", null));
         assertThat(r.status()).isEqualTo(201);
@@ -44,6 +45,7 @@ class FirstUserOnlyTest extends IntegrationTestBase {
         r.json().get("workspaces").forEach(m -> assertThat(m.get("role").asString()).isEqualTo("owner"));
         assertThat(r.json().get("workspaces").toString()).contains("\"slug\":\"local\"");
 
+        assertThat(newClient().get("/api/v1/auth/setup").json().get("registrationOpen").asBoolean()).isFalse();
         assertThat(newClient().post("/api/v1/auth/register", registration("second@example.test", null)).status()).isEqualTo(403);
         // does not reveal whether the email exists
         assertThat(newClient().post("/api/v1/auth/register", registration("first@example.test", null)).status()).isEqualTo(403);

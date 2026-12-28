@@ -25,5 +25,6 @@ public final class LabDtos {
         }
     }
 
-    public record Catalogue(List<Experiment> items, List<SampleBugInfo> sampleBugs) {}
+    /** {@code unavailable} maps an experiment id to why it cannot be started on this installation right now. */
+    public record Catalogue(List<Experiment> items, List<SampleBugInfo> sampleBugs, Map<String, String> unavailable) {}
 }

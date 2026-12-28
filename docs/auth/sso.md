@@ -99,7 +99,7 @@ not remove existing links. Providers configured with the same issuer share ident
 
 ## Require single sign-on
 
-An owner can turn on "Require single sign-on" for a workspace (console, Members page, Guardrails; or
+An owner can turn on "Require single sign-on" for a workspace (console, Settings page, Guardrails; or
 `PATCH /api/v1/workspaces/{ws}/settings` with `{"requireSso": true}`). It needs a configured provider.
 
 While it is on, a session that did not start through a configured provider gets `403` with problem type `sso-required`
