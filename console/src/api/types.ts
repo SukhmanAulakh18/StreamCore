@@ -642,3 +642,42 @@ export interface DiagnosticReport {
   model: DiagnosticModelSection;
   error: string | null;
 }
+
+export type WebhookFormat = "json" | "slack" | "pagerduty";
+export type WebhookEvent = "diagnostics.finding" | "lab.run_finished" | "replay.approval_needed";
+
+export interface Webhook {
+  id: string;
+  name: string;
+  url: string;
+  format: WebhookFormat;
+  events: WebhookEvent[];
+  enabled: boolean;
+  createdAt: string;
+  lastDeliveryStatus: "pending" | "delivered" | "failed" | null;
+}
+export type WebhookPage = Page<Webhook>;
+
+export interface WebhookCreate {
+  name: string;
+  format: WebhookFormat;
+  events: WebhookEvent[];
+  url?: string;
+  routingKey?: string;
+}
+export interface WebhookCreated {
+  webhook: Webhook;
+  secret: string | null;
+}
+export interface WebhookDelivery {
+  id: string;
+  event: string;
+  status: "pending" | "delivered" | "failed";
+  attempts: number;
+  nextAttemptAt: string | null;
+  lastStatusCode: number | null;
+  lastError: string | null;
+  createdAt: string;
+  deliveredAt: string | null;
+}
+export type WebhookDeliveryPage = Page<WebhookDelivery>;

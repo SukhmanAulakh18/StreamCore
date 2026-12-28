@@ -51,6 +51,11 @@ import type {
   Workspace,
   WorkspaceCreate,
   WorkspaceSettings,
+  Webhook,
+  WebhookCreate,
+  WebhookCreated,
+  WebhookDeliveryPage,
+  WebhookPage,
 } from "./types";
 
 export const API = "/api/v1";
@@ -202,6 +207,14 @@ export const api = {
   listApiKeys: (ws: string, q: Q = {}, signal?: AbortSignal) => request<ApiKeyPage>(`${wsBase(ws)}/api-keys`, { query: q, ...sig(signal) }),
   createApiKey: (ws: string, body: ApiKeyCreate) => request<ApiKeyCreated>(`${wsBase(ws)}/api-keys`, { method: "POST", body }),
   revokeApiKey: (ws: string, id: string) => request<void>(`${wsBase(ws)}/api-keys/${seg(id)}`, { method: "DELETE" }),
+  listWebhooks: (ws: string, signal?: AbortSignal) => request<WebhookPage>(`${wsBase(ws)}/webhooks`, sig(signal)),
+  createWebhook: (ws: string, body: WebhookCreate) => request<WebhookCreated>(`${wsBase(ws)}/webhooks`, { method: "POST", body }),
+  updateWebhook: (ws: string, id: string, body: { enabled: boolean }) =>
+    request<Webhook>(`${wsBase(ws)}/webhooks/${seg(id)}`, { method: "PATCH", body }),
+  deleteWebhook: (ws: string, id: string) => request<void>(`${wsBase(ws)}/webhooks/${seg(id)}`, { method: "DELETE" }),
+  testWebhook: (ws: string, id: string) => request<{ deliveryId: string }>(`${wsBase(ws)}/webhooks/${seg(id)}/test`, { method: "POST" }),
+  listWebhookDeliveries: (ws: string, id: string, signal?: AbortSignal) =>
+    request<WebhookDeliveryPage>(`${wsBase(ws)}/webhooks/${seg(id)}/deliveries`, sig(signal)),
   listAccessTokens: (ws: string, q: Q = {}, signal?: AbortSignal) =>
     request<AccessTokenPage>(`${wsBase(ws)}/tokens`, { query: q, ...sig(signal) }),
   createAccessToken: (ws: string, body: AccessTokenCreate) => request<AccessTokenCreated>(`${wsBase(ws)}/tokens`, { method: "POST", body }),
