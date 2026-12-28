@@ -591,6 +591,8 @@ export interface DiagnosticFinding {
   nextChecks: string[];
   /** Anchor of the rule's section in docs/runbooks/kafka-incidents.md; null in older reports. */
   runbook: string | null;
+  /** The finding that likely caused this one (ADR-0030); null when none does, absent in older reports. */
+  explainedBy?: { ruleId: string; title: string } | null;
 }
 
 export type DiagnosticModelStatus = "OK" | "REFUSED" | "FAILED" | "SKIPPED" | "SKIPPED_BUDGET";

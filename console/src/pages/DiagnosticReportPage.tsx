@@ -22,6 +22,11 @@ function Finding({ f, base }: { f: DiagnosticFinding; base: string }) {
         {f.runbook ? <RunbookLink anchor={f.runbook} /> : null}
       </div>
       <p className="text-sm">{f.explanation}</p>
+      {f.explainedBy ? (
+        <p className="text-sm text-muted">
+          Likely caused by <span className="font-medium text-fg">{f.explainedBy.title}</span>
+        </p>
+      ) : null}
       <Table aria-label={`Evidence for ${f.title}`}>
         <THead>
           <TR>

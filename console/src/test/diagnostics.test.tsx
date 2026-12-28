@@ -151,6 +151,20 @@ describe("diagnostic report", () => {
     ]);
   });
 
+  it("says which finding likely caused another, and nothing where none does", async () => {
+    showReport(
+      report([
+        finding("rebalancing", "WARNING"),
+        finding("lag", "WARNING", { explainedBy: { ruleId: "rebalancing", title: "Group <b>billing</b> is rebalancing" } }),
+        finding("skew", "WARNING", { explainedBy: null }),
+      ]),
+    );
+    const line = await screen.findByText(/Likely caused by/);
+    expect(line).toHaveTextContent("Likely caused by Group <b>billing</b> is rebalancing");
+    expect(line.closest("article")).toHaveTextContent("Title of lag");
+    expect(screen.getAllByText(/Likely caused by/)).toHaveLength(1);
+  });
+
   it("says that no rule matched, not that the cluster is healthy", async () => {
     showReport(report([]));
     expect(await screen.findByText("No rule matched")).toBeInTheDocument();
