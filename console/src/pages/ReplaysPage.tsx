@@ -23,7 +23,8 @@ export function ReplaysPage() {
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
-  const name = (id: string) => clusters.data?.items.find((c) => c.id === id)?.name ?? id.slice(0, 8);
+  const name = (end: { clusterId: string; clusterName?: string }) =>
+    clusters.data?.items.find((c) => c.id === end.clusterId)?.name ?? (end.clusterName ? `${end.clusterName} (deleted)` : "deleted cluster");
   return (
     <div>
       <PageHeader title="Replays" sub="Copy a range of records to another topic. Every replay is planned, approved and audited. Start one from the event browser of a topic.">
@@ -63,13 +64,13 @@ export function ReplaysPage() {
                   </TD>
                   <TD className="font-mono text-xs">
                     <span className="break-all">
-                      {name(j.source.clusterId)} / {j.source.topic} / p{j.source.partition}
+                      {name(j.source)} / {j.source.topic} / p{j.source.partition}
                     </span>
                     <span aria-hidden className="mx-1.5 text-muted">
                       →
                     </span>
                     <span className="break-all">
-                      {name(j.target.clusterId)} / {j.target.topic}
+                      {name(j.target)} / {j.target.topic}
                     </span>{" "}
                     <EnvBadge production={j.plan.production} />
                   </TD>

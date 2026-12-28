@@ -5,7 +5,7 @@ import type { ApiKeyCreated, ApiKeyRole } from "@/api/types";
 import { Confirm } from "@/components/Confirm";
 import { Field, FormError, toApiError } from "@/components/form";
 import { ShowOnce } from "@/components/ShowOnce";
-import { EmptyState, ErrorState, Loading, PageHeader } from "@/components/states";
+import { EmptyState, ErrorState, Loading, PageHeader, Status } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -122,6 +122,7 @@ export function ApiKeysPage() {
     enabled: can,
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ["api-keys", ws] });
+  const [done, setDone] = useState("");
   if (!can) return <ErrorState error={new ApiError({ status: 403, title: "Not allowed" })} />;
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
   const now = Date.now();
@@ -130,6 +131,7 @@ export function ApiKeysPage() {
       <PageHeader title="API keys" sub="Machine access to this workspace. The secret is shown once, when the key is created.">
         <CreateKeyDialog onCreated={() => void refresh()} />
       </PageHeader>
+      <Status className="mb-3">{done}</Status>
       {q.isPending ? (
         <Loading label="Loading API keys" />
       ) : q.isError ? (
@@ -138,7 +140,7 @@ export function ApiKeysPage() {
         <EmptyState title="No API keys">Create one to call the API from scripts.</EmptyState>
       ) : (
         <>
-          <Table>
+          <Table stack>
             <THead>
               <TR>
                 <TH>Name</TH>
@@ -161,14 +163,14 @@ export function ApiKeysPage() {
                     <TD className="font-medium">
                       {k.name} {k.revokedAt ? <Badge tone="danger">revoked</Badge> : expired ? <Badge tone="warn">expired</Badge> : null}
                     </TD>
-                    <TD className="num text-muted">{k.prefix}</TD>
-                    <TD>
+                    <TD data-label="Prefix" className="num text-muted">{k.prefix}</TD>
+                    <TD data-label="Role">
                       <Badge>{k.role}</Badge>
                     </TD>
-                    <TD>{k.createdBy.displayName}</TD>
-                    <TD className="num whitespace-nowrap text-muted">{fmtTime(k.createdAt)}</TD>
-                    <TD className="num whitespace-nowrap text-muted">{k.expiresAt ? fmtTime(k.expiresAt) : "never"}</TD>
-                    <TD className="num whitespace-nowrap text-muted">{k.lastUsedAt ? fmtTime(k.lastUsedAt) : "never"}</TD>
+                    <TD data-label="Created by">{k.createdBy.displayName}</TD>
+                    <TD data-label="Created" className="num whitespace-nowrap text-muted">{fmtTime(k.createdAt)}</TD>
+                    <TD data-label="Expires" className="num whitespace-nowrap text-muted">{k.expiresAt ? fmtTime(k.expiresAt) : "never"}</TD>
+                    <TD data-label="Last used" className="num whitespace-nowrap text-muted">{k.lastUsedAt ? fmtTime(k.lastUsedAt) : "never"}</TD>
                     <TD className="text-right">
                       {k.revokedAt ? null : (
                         <Confirm
@@ -183,6 +185,7 @@ export function ApiKeysPage() {
                           confirmLabel="Revoke"
                           onConfirm={async () => {
                             await api.revokeApiKey(ws, k.id);
+                            setDone(`API key ${k.name} revoked.`);
                             await refresh();
                           }}
                         />

@@ -5,7 +5,7 @@ import type { InviteCreated, Role } from "@/api/types";
 import { Confirm } from "@/components/Confirm";
 import { Field, FormError, toApiError } from "@/components/form";
 import { ShowOnce } from "@/components/ShowOnce";
-import { EmptyState, ErrorState, Loading, PageHeader } from "@/components/states";
+import { EmptyState, ErrorState, Loading, PageHeader, Status } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -101,12 +101,14 @@ export function InvitesPage() {
   const can = useCan("admin");
   const q = useQuery({ queryKey: ["invites", ws], queryFn: ({ signal }) => api.listInvites(ws, signal), enabled: can });
   const refresh = () => qc.invalidateQueries({ queryKey: ["invites", ws] });
+  const [done, setDone] = useState("");
   if (!can) return <ErrorState error={new ApiError({ status: 403, title: "Not allowed" })} />;
   return (
     <div>
       <PageHeader title="Invites" sub="Open invite links. They can be used once.">
         <CreateInviteDialog onCreated={() => void refresh()} />
       </PageHeader>
+      <Status className="mb-3">{done}</Status>
       {q.isPending ? (
         <Loading label="Loading invites" />
       ) : q.isError ? (
@@ -114,7 +116,7 @@ export function InvitesPage() {
       ) : q.data.items.length === 0 ? (
         <EmptyState title="No open invites">Create an invite to add someone to this workspace.</EmptyState>
       ) : (
-        <Table>
+        <Table stack>
           <THead>
             <TR>
               <TH>Role</TH>
@@ -129,12 +131,12 @@ export function InvitesPage() {
           <TBody>
             {q.data.items.map((i) => (
               <TR key={i.id}>
-                <TD>
+                <TD data-label="Role">
                   <Badge tone={i.role === "owner" ? "accent" : "neutral"}>{i.role}</Badge>
                 </TD>
-                <TD className="max-w-xs truncate text-muted">{i.note ?? "–"}</TD>
-                <TD>{i.createdBy.displayName}</TD>
-                <TD className="num whitespace-nowrap text-muted">{fmtTime(i.expiresAt)}</TD>
+                <TD data-label="Note" className="max-w-xs truncate text-muted">{i.note ?? "–"}</TD>
+                <TD data-label="Created by">{i.createdBy.displayName}</TD>
+                <TD data-label="Expires" className="num whitespace-nowrap text-muted">{fmtTime(i.expiresAt)}</TD>
                 <TD className="text-right">
                   <Confirm
                     label="Revoke"
@@ -144,6 +146,7 @@ export function InvitesPage() {
                     confirmLabel="Revoke"
                     onConfirm={async () => {
                       await api.revokeInvite(ws, i.id);
+                            setDone("Invite revoked. Its link no longer works.");
                       await refresh();
                     }}
                   />

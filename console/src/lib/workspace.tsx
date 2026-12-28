@@ -39,8 +39,9 @@ export function useCan(min: Role): boolean {
   return role === undefined ? true : atLeast(role, min);
 }
 
-export function useMe() {
+export function useMe({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
+    enabled,
     queryKey: ["me"],
     queryFn: ({ signal }) => api.getMe(signal),
     staleTime: 60_000,

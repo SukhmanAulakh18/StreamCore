@@ -1,11 +1,11 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { api, ApiError } from "@/api/client";
 import type { Role } from "@/api/types";
 import { Confirm } from "@/components/Confirm";
 import { errorMessage } from "@/components/form";
-import { EmptyState, ErrorState, Loading, PageHeader } from "@/components/states";
+import { EmptyState, ErrorState, Loading, PageHeader, Status } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -18,7 +18,9 @@ export function MembersPage() {
   const role = useRole();
   const me = useMe();
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const [notice, setNotice] = useState<string | null>(null);
+  const [done, setDone] = useState("");
   const canManage = role === undefined ? true : atLeast(role, "admin");
   const isOwner = role === "owner";
   const q = useInfiniteQuery({
@@ -58,6 +60,7 @@ export function MembersPage() {
           {notice}
         </p>
       ) : null}
+      <Status className="mb-3">{done}</Status>
       {q.isPending ? (
         <Loading label="Loading members" />
       ) : q.isError ? (
@@ -66,7 +69,7 @@ export function MembersPage() {
         <EmptyState title="No members" />
       ) : (
         <>
-          <Table>
+          <Table stack>
             <THead>
               <TR>
                 <TH>Name</TH>
@@ -89,15 +92,15 @@ export function MembersPage() {
                       {m.user.displayName}
                       {self ? <span className="ml-2 text-xs font-normal text-muted">(you)</span> : null}
                     </TD>
-                    <TD className="text-muted">{m.user.email}</TD>
-                    <TD>
+                    <TD data-label="Email" className="text-muted">{m.user.email}</TD>
+                    <TD data-label="Role">
                       {canManage && !locked ? (
                         <Select label={`Role of ${m.user.displayName}`} value={m.role} options={options(m.role)} onValueChange={(r) => void changeRole(m.user.id, r as Role)} />
                       ) : (
                         <Badge tone={m.role === "owner" ? "accent" : "neutral"}>{m.role}</Badge>
                       )}
                     </TD>
-                    <TD className="num whitespace-nowrap text-muted">{fmtTime(m.joinedAt)}</TD>
+                    <TD data-label="Joined" className="num whitespace-nowrap text-muted">{fmtTime(m.joinedAt)}</TD>
                     <TD className="text-right whitespace-nowrap">
                       {canManage && !locked ? (
                         <Confirm
@@ -121,8 +124,15 @@ export function MembersPage() {
                               if (e instanceof ApiError && e.status === 409) throw new ApiError({ status: 409, title: "Cannot remove the last owner", detail: "A workspace needs at least one owner. Make someone else an owner first." });
                               throw e;
                             }
+                            if (self) {
+                              // This workspace is gone for this account: leave it before its pages say "not found".
+                              const name = me.data?.workspaces.find((x) => x.workspace.slug === ws)?.workspace.name ?? ws;
+                              navigate("/", { replace: true, state: { notice: `You left ${name}.` } });
+                              await qc.invalidateQueries({ queryKey: ["me"] });
+                              return;
+                            }
+                            setDone(`${m.user.displayName} was removed from this workspace.`);
                             await qc.invalidateQueries({ queryKey: ["members", ws] });
-                            if (self) await qc.invalidateQueries({ queryKey: ["me"] });
                           }}
                         />
                       ) : null}

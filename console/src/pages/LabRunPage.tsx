@@ -3,13 +3,13 @@ import { Link, useParams } from "react-router";
 import { api } from "@/api/client";
 import type { LabRun } from "@/api/types";
 import { Confirm } from "@/components/Confirm";
-import { fmtValue, isScalar, LabStatusBadge } from "@/components/labBits";
+import { fmtValue, isScalar, LabStatusBadge, labVerdict } from "@/components/labBits";
 import { IconCheck, IconX } from "@/components/icons";
 import { ErrorState, Loading } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { useAllClusters } from "@/lib/clusters";
-import { fmtTime } from "@/lib/utils";
+import { cn, fmtTime } from "@/lib/utils";
 import { useCan, useWs } from "@/lib/workspace";
 
 // SECURITY (T-6): evidence and measurements are server-built, but may contain keys and values from
@@ -172,6 +172,7 @@ export function LabRunPage() {
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   const run = q.data;
   const cluster = clusters.data?.items.find((c) => c.id === run.clusterId)?.name ?? run.clusterId;
+  const verdict = labVerdict(run.status, run.sampleBugs.length);
   return (
     <div className="space-y-5">
       <div>
@@ -219,6 +220,7 @@ export function LabRunPage() {
           )}
         </p>
       </div>
+      {verdict ? <p className={cn("mb-4 text-base font-semibold", verdict.tone === "ok" ? "text-ok" : "text-danger")}>{verdict.text}</p> : null}
       {run.status === "running" ? (
         <p role="status" className="text-sm text-muted">
           Running. This page refreshes every 2 seconds and shows the report when the run finishes.

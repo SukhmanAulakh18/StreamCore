@@ -5,7 +5,7 @@ import type { ApiKeyRole, ScimTokenCreated } from "@/api/types";
 import { Confirm } from "@/components/Confirm";
 import { errorMessage } from "@/components/form";
 import { ShowOnce } from "@/components/ShowOnce";
-import { ErrorState, Loading } from "@/components/states";
+import { ErrorState, Loading, Status } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/select";
@@ -27,6 +27,7 @@ export function ScimSection() {
   const isOwner = useRole() === "owner";
   const qc = useQueryClient();
   const [notice, setNotice] = useState<string | null>(null);
+  const [done, setDone] = useState("");
   // The token lives only in this state; closing the dialog drops it.
   const [created, setCreated] = useState<ScimTokenCreated | null>(null);
   const tokens = useQuery({ queryKey: ["scim-tokens", ws], queryFn: ({ signal }) => api.listScimTokens(ws, signal) });
@@ -72,6 +73,7 @@ export function ScimSection() {
       <p className="mb-3 text-sm">
         SCIM base URL <code className="num break-all">{`${window.location.origin}/scim/v2`}</code>
       </p>
+      <Status className="mb-3">{done}</Status>
       {tokens.isPending ? (
         <Loading label="Loading SCIM token" />
       ) : tokens.isError ? (
@@ -90,6 +92,7 @@ export function ScimSection() {
               confirmLabel="Revoke"
               onConfirm={async () => {
                 await api.revokeScimToken(ws, active.id);
+                setDone("SCIM token revoked.");
                 await qc.invalidateQueries({ queryKey: ["scim-tokens", ws] });
               }}
             />
@@ -122,7 +125,7 @@ export function ScimSection() {
       ) : groups.data.items.length === 0 ? (
         <p className="text-sm text-muted">No groups yet. They appear when your identity provider pushes them.</p>
       ) : (
-        <Table>
+        <Table stack>
           <THead>
             <TR>
               <TH>Group</TH>
@@ -134,8 +137,8 @@ export function ScimSection() {
             {groups.data.items.map((g) => (
               <TR key={g.groupId}>
                 <TD className="font-medium">{g.displayName}</TD>
-                <TD className="num text-muted">{g.members}</TD>
-                <TD>
+                <TD data-label="Members" className="num text-muted">{g.members}</TD>
+                <TD data-label="Role">
                   <Select label={`Role of group ${g.displayName}`} value={g.role ?? NONE} options={ROLE_OPTIONS} onValueChange={(r) => void map(g.groupId, r)} />
                 </TD>
               </TR>

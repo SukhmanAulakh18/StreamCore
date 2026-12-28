@@ -74,8 +74,14 @@ export function TotpSection({ hasPassword }: { hasPassword: boolean }) {
         <form onSubmit={run("confirm")} className="space-y-3">
           <p>Scan this with an authenticator app, or enter the secret by hand.</p>
           <QrCode text={secret.otpauthUri} label="QR code for your authenticator app" />
-          <ShowOnce label="Secret" value={secret.secret} rows={1} copyLabel="Copy secret" warning="Add this to an authenticator app (SHA-1, 6 digits, 30 seconds), then enter the code it shows." />
-          <ShowOnce label="Setup address" value={secret.otpauthUri} rows={3} copyLabel="Copy address" warning="The same secret as an otpauth address, for apps that take one. Keep it private." />
+          <ShowOnce label="Secret" value={secret.secret} copyLabel="Copy secret" />
+          <ShowOnce
+            label="Setup address"
+            value={secret.otpauthUri}
+            rows={3}
+            copyLabel="Copy address"
+            warning="Add the secret to an authenticator app (SHA-1, 6 digits, 30 seconds), or give apps that take one the setup address, which holds the same secret. Keep both private, then enter the code the app shows."
+          />
           {codeField("Code from the app")}
           <FormError error={general} />
           <div className="flex gap-2">

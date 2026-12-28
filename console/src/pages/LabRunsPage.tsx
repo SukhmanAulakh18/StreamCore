@@ -53,6 +53,7 @@ export function LabRunsPage() {
                     <Link to={`${base}/runs/${encodeURIComponent(r.id)}`} aria-label={`Open run ${r.id}`}>
                       <LabStatusBadge status={r.status} />
                     </Link>
+                    {r.status === "failed" && r.sampleBugs.length > 0 ? <span className="ml-2 text-xs whitespace-nowrap text-muted">as expected</span> : null}
                   </TD>
                   <TD className="font-mono text-xs">{r.experiment}</TD>
                   <TD>{clusters.data?.items.find((c) => c.id === r.clusterId)?.name ?? r.clusterId.slice(0, 8)}</TD>

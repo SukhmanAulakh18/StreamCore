@@ -14,7 +14,7 @@ export function ShowOnce({
 }: {
   label: string;
   value: string;
-  warning: string;
+  warning?: string;
   rows?: number;
   copyLabel?: string;
 }) {
@@ -35,7 +35,7 @@ export function ShowOnce({
       <label htmlFor={id} className="mb-1 block text-sm font-medium">
         {label}
       </label>
-      <div className="flex items-start gap-2">
+      <div className="flex flex-col items-start gap-2 sm:flex-row">
         <textarea
           id={id}
           ref={ref}
@@ -45,7 +45,7 @@ export function ShowOnce({
           autoComplete="off"
           spellCheck={false}
           onFocus={(e) => e.currentTarget.select()}
-          className="num min-w-0 flex-1 resize-none rounded-md border border-border bg-surface-2 px-3 py-1.5 text-sm break-all text-fg"
+          className="num w-full min-w-0 resize-none [field-sizing:content] sm:flex-1 rounded-md border border-border bg-surface-2 px-3 py-1.5 text-sm break-all text-fg"
         />
         <Button type="button" onClick={() => void copy()}>
           {copied === "yes" ? "Copied" : copyLabel}
@@ -55,7 +55,7 @@ export function ShowOnce({
         {copied === "yes" ? "Copied to clipboard" : copied === "no" ? "Copy failed" : ""}
       </p>
       {copied === "no" ? <p className="mt-1 text-sm text-danger">Could not copy automatically. Select the text and copy it.</p> : null}
-      <p className="mt-2 rounded-md bg-warn-soft px-3 py-2 text-sm text-warn">{warning}</p>
+      {warning ? <p className="mt-2 rounded-md bg-warn-soft px-3 py-2 text-sm text-warn">{warning}</p> : null}
     </div>
   );
 }

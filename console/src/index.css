@@ -217,9 +217,47 @@ pre,
   background-size: 2.5rem 100%, 2.5rem 100%, 0.9rem 100%, 0.9rem 100%;
   background-attachment: local, local, scroll, scroll;
 }
-nav.scroll-cue {
-  --bg-cue: var(--bg);
+/* Tables marked "stacked" turn into one card per row when their box is too narrow for the columns. */
+.stack-box {
+  container-type: inline-size;
 }
-header nav.scroll-cue {
-  --bg-cue: var(--surface);
+@container (max-width: 60rem) {
+  table.stacked,
+  .stacked tbody,
+  .stacked tr,
+  .stacked td {
+    display: block;
+  }
+  .stacked thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .stacked tr {
+    padding-block: 0.5rem;
+  }
+  .stacked td {
+    width: auto;
+    max-width: none;
+    padding: 0.25rem 0.875rem;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .stacked td:empty {
+    display: none;
+  }
+  .stacked td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+  .stacked td > div {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
 }

@@ -14,8 +14,8 @@ export default defineConfig({
       "react-remove-scroll": fileURLToPath(new URL("./src/lib/remove-scroll-shim.tsx", import.meta.url)),
     },
   },
-  server: { proxy: { "/api": target, "/health": target } },
-  preview: { proxy: { "/api": target, "/health": target } },
+  server: { proxy: { "/api": target, "/health": target, "/openapi.yaml": target } },
+  preview: { proxy: { "/api": target, "/health": target, "/openapi.yaml": target } },
   build: {
     outDir: "dist",
     sourcemap: false,

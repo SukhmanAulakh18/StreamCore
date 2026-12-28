@@ -146,6 +146,11 @@ describe("lab run page", () => {
     return f;
   };
 
+  it("says that a failure with seeded bugs on was the expected result", async () => {
+    show("viewer", failed);
+    expect(await screen.findByText(/Failed as expected/)).toBeInTheDocument();
+  });
+
   it("renders a failed report: invariants with evidence, measurements, environment, limit and cleanup", async () => {
     show("viewer", failed);
     const table = (await screen.findByRole("heading", { name: /Invariants/ })).closest("section")!;

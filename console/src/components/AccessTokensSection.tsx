@@ -5,7 +5,7 @@ import type { AccessTokenCreated, ApiKeyRole, Membership } from "@/api/types";
 import { Confirm } from "@/components/Confirm";
 import { Field, FormError, toApiError } from "@/components/form";
 import { ShowOnce } from "@/components/ShowOnce";
-import { EmptyState, ErrorState, Loading, isSignInRefusal } from "@/components/states";
+import { EmptyState, ErrorState, Loading, isSignInRefusal, Status } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -129,6 +129,7 @@ function TokenList({ membership }: { membership: Membership }) {
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ["access-tokens", ws] });
+  const [done, setDone] = useState("");
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
   const now = Date.now();
   // Refused because of how you signed in: this page does not need the workspace, so no error block, only the reason.
@@ -142,6 +143,7 @@ function TokenList({ membership }: { membership: Membership }) {
   return (
     <div className="space-y-3">
       <CreateTokenDialog ws={ws} membership={membership} onCreated={() => void refresh()} />
+      <Status>{done}</Status>
       {q.isPending ? (
         <Loading label="Loading access tokens" />
       ) : q.isError ? (
@@ -150,7 +152,7 @@ function TokenList({ membership }: { membership: Membership }) {
         <EmptyState title="No access tokens">Create one to use the CLI.</EmptyState>
       ) : (
         <>
-          <Table>
+          <Table stack>
             <THead>
               <TR>
                 <TH>Name</TH>
@@ -170,12 +172,12 @@ function TokenList({ membership }: { membership: Membership }) {
                     {t.name}{" "}
                     {t.revokedAt ? <Badge tone="danger">revoked</Badge> : Date.parse(t.expiresAt) < now ? <Badge tone="warn">expired</Badge> : null}
                   </TD>
-                  <TD className="num text-muted">{t.prefix}</TD>
-                  <TD>
+                  <TD data-label="Prefix" className="num text-muted">{t.prefix}</TD>
+                  <TD data-label="Role">
                     <Badge>{t.role}</Badge>
                   </TD>
-                  <TD className="num whitespace-nowrap text-muted">{fmtTime(t.expiresAt)}</TD>
-                  <TD className="num whitespace-nowrap text-muted">{t.lastUsedAt ? fmtTime(t.lastUsedAt) : "never"}</TD>
+                  <TD data-label="Expires" className="num whitespace-nowrap text-muted">{fmtTime(t.expiresAt)}</TD>
+                  <TD data-label="Last used" className="num whitespace-nowrap text-muted">{t.lastUsedAt ? fmtTime(t.lastUsedAt) : "never"}</TD>
                   <TD className="text-right">
                     {t.revokedAt ? null : (
                       <Confirm
@@ -190,6 +192,7 @@ function TokenList({ membership }: { membership: Membership }) {
                         confirmLabel="Revoke"
                         onConfirm={async () => {
                           await api.revokeAccessToken(ws, t.id);
+                            setDone(`Access token ${t.name} revoked.`);
                           await refresh();
                         }}
                       />

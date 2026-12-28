@@ -5,7 +5,7 @@ import { Link } from "react-router";
 import { api, ApiError } from "@/api/client";
 import type { Cluster, ConnectionTest } from "@/api/types";
 import { IconCheck } from "@/components/icons";
-import { EmptyState, ErrorState, Loading, PageHeader } from "@/components/states";
+import { EmptyState, ErrorState, Loading, PageHeader, Status } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -44,7 +44,7 @@ function TestResult({ r, bootstrap }: { r: ConnectionTest | ApiError; bootstrap:
   );
 }
 
-function DeleteDialog({ cluster }: { cluster: Cluster }) {
+function DeleteDialog({ cluster, onDeleted }: { cluster: Cluster; onDeleted: (name: string) => void }) {
   const ws = useWs();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -52,6 +52,7 @@ function DeleteDialog({ cluster }: { cluster: Cluster }) {
     mutationFn: () => api.deleteCluster(ws, cluster.id),
     onSuccess: async () => {
       setOpen(false);
+      onDeleted(cluster.name);
       await qc.invalidateQueries({ queryKey: ["clusters"] });
     },
   });
@@ -66,6 +67,7 @@ function DeleteDialog({ cluster }: { cluster: Cluster }) {
         <DialogTitle>Delete cluster?</DialogTitle>
         <DialogDescription>
           Forget <strong>{cluster.name}</strong> in StreamCore. The Kafka cluster itself is not touched.
+          Planned or approved replays from or into it are cancelled, and it cannot be deleted while one is running.
         </DialogDescription>
         {del.isError ? (
           <p role="alert" className="mt-3 text-sm text-danger">
@@ -85,7 +87,7 @@ function DeleteDialog({ cluster }: { cluster: Cluster }) {
   );
 }
 
-function ClusterRow({ cluster }: { cluster: Cluster }) {
+function ClusterRow({ cluster, onDeleted }: { cluster: Cluster; onDeleted: (name: string) => void }) {
   const ws = useWs();
   const admin = useCan("admin");
   const [result, setResult] = useState<ConnectionTest | ApiError | null>(null);
@@ -110,13 +112,13 @@ function ClusterRow({ cluster }: { cluster: Cluster }) {
           </Badge>
         )}
       </TD>
-      <TD className="max-w-48 font-mono text-xs break-all text-muted">{cluster.bootstrapServers}</TD>
-      <TD>
+      <TD data-label="Bootstrap servers" className="max-w-48 font-mono text-xs break-all text-muted">{cluster.bootstrapServers}</TD>
+      <TD data-label="Security">
         <Badge>{cluster.securityProtocol}</Badge>
         {cluster.credentialSummary ? <span className="mt-1 block max-w-52 text-xs leading-snug text-muted">{describeCredentials(cluster.credentialSummary)}</span> : null}
       </TD>
-      <TD className="num text-[0.8rem] whitespace-nowrap text-muted">{fmtTime(cluster.createdAt)}</TD>
-      <TD>{test.isPending ? <span role="status" className="text-muted">Testing…</span> : result ? <TestResult r={result} bootstrap={cluster.bootstrapServers} /> : null}</TD>
+      <TD data-label="Created" className="num text-[0.8rem] whitespace-nowrap text-muted">{fmtTime(cluster.createdAt)}</TD>
+      <TD data-label={test.isPending || result ? "Connection" : undefined}>{test.isPending ? <span role="status" className="text-muted">Testing…</span> : result ? <TestResult r={result} bootstrap={cluster.bootstrapServers} /> : null}</TD>
       <TD className="text-right">
         <div className="flex justify-end gap-1">
           <Button size="sm" disabled={test.isPending} onClick={() => test.mutate()} aria-label={`Test connection for ${cluster.name}`}>
@@ -132,7 +134,7 @@ function ClusterRow({ cluster }: { cluster: Cluster }) {
                   </Button>
                 }
               />
-              <DeleteDialog cluster={cluster} />
+              <DeleteDialog cluster={cluster} onDeleted={onDeleted} />
             </>
           ) : null}
         </div>
@@ -144,6 +146,7 @@ function ClusterRow({ cluster }: { cluster: Cluster }) {
 export function ClustersPage() {
   const ws = useWs();
   const admin = useCan("admin");
+  const [done, setDone] = useState("");
   const q = useInfiniteQuery({
     queryKey: ["clusters", ws],
     queryFn: ({ pageParam, signal }) => api.listClusters(ws, pageParam ? { cursor: pageParam } : {}, signal),
@@ -153,9 +156,10 @@ export function ClustersPage() {
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
   return (
     <div>
-      <PageHeader title="Clusters" sub="Kafka clusters registered in this workspace. Access is read-only.">
+      <PageHeader title="Clusters" sub="Kafka clusters registered in this workspace. StreamCore can write to one when asked: replays, new topics (operators on a sandbox, admins elsewhere) and Lab experiments, which run on sandboxes only.">
         {admin ? <ClusterDialog trigger={<Button variant="primary">Register cluster</Button>} /> : null}
       </PageHeader>
+      <Status className="mb-3">{done}</Status>
       {q.isPending ? (
         <Loading label="Loading clusters" />
       ) : q.isError ? (
@@ -168,7 +172,7 @@ export function ClustersPage() {
         </EmptyState>
       ) : (
         <>
-          <Table>
+          <Table stack>
             <THead>
               <TR>
                 <TH>Name</TH>
@@ -183,7 +187,7 @@ export function ClustersPage() {
             </THead>
             <TBody>
               {items.map((c) => (
-                <ClusterRow key={c.id} cluster={c} />
+                <ClusterRow key={c.id} cluster={c} onDeleted={(name) => setDone(`Cluster ${name} deleted. Kafka was not changed.`)} />
               ))}
             </TBody>
           </Table>

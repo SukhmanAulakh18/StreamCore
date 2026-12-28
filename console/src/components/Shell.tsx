@@ -1,9 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import type { Me, Role } from "@/api/types";
 import { CreateWorkspaceForm } from "@/components/WorkspaceForms";
 import { IconAudit, IconChevron, IconClusters, IconKey, IconLab, IconMail, IconMembers, IconReplay, IconSettings, LogoMark } from "@/components/icons";
+import { Status } from "@/components/states";
 import { VersionFooter } from "@/components/VersionFooter";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -94,18 +95,16 @@ export function Shell({ workspace, children }: { workspace?: { slug: string; rol
   const me = useMe();
   const base = workspace ? `/w/${encodeURIComponent(workspace.slug)}` : null;
   const role = workspace?.role;
-  // On a narrow screen the navigation scrolls sideways: keep the current section in sight.
-  const nav = useRef<HTMLElement>(null);
-  const { pathname } = useLocation();
-  useEffect(() => {
-    nav.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [pathname, role]);
+  // Set by the page that redirected here (history state), and gone with the next navigation.
+  const { state } = useLocation();
+  const notice = (state as { notice?: string } | null)?.notice;
   return (
     <TooltipProvider delayDuration={200}>
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-md focus:bg-surface focus:p-2 focus:shadow-md">
         Skip to content
       </a>
-      <header className="sticky top-0 z-30 border-b border-border bg-surface/95">
+      {/* Not sticky on a phone, where the wrapped navigation would cover a good part of the screen. */}
+      <header className="top-0 z-30 sm:sticky border-b border-border bg-surface/95">
         <div className="mx-auto flex h-13 max-w-6xl items-center gap-2 px-4 sm:gap-3">
           <Link to="/" className="flex items-center gap-2 rounded-md text-[1.05rem] tracking-tight" aria-label="StreamCore home">
             <LogoMark size={24} />
@@ -129,7 +128,7 @@ export function Shell({ workspace, children }: { workspace?: { slug: string; rol
         </div>
         {base && role ? (
           <div className="mx-auto max-w-6xl px-4">
-            <nav ref={nav} aria-label="Workspace" className="scroll-cue flex items-center gap-x-1 overflow-x-auto overflow-y-hidden">
+            <nav aria-label="Workspace" className="flex flex-wrap items-center gap-x-1">
               <NavLink to={base} end className={navClass}>
                 <IconClusters className="size-4" />
                 Clusters
@@ -171,6 +170,7 @@ export function Shell({ workspace, children }: { workspace?: { slug: string; rol
         ) : null}
       </header>
       <main id="main" className="sc-enter mx-auto max-w-6xl px-4 pt-7 pb-16">
+        <Status className="mb-4">{notice}</Status>
         {children}
       </main>
       <VersionFooter />

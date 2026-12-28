@@ -222,21 +222,23 @@ describe("register", () => {
 
 describe("invite page", () => {
   const token = "tok_abcdefghijklmnopqrstuvwxyz";
-  const preview = json({ workspaceName: "Acme Streams", role: "operator", expiresAt: "2026-12-30T10:00:00Z" });
+  const invitation = { workspaceName: "Acme Streams", role: "operator", expiresAt: "2026-12-30T10:00:00Z" };
+  const preview = json({ ...invitation, signedIn: false });
 
   it("signed out: shows workspace and role and links to register with the token and login with next", async () => {
-    mockApi({ [`GET /api/v1/invites/${token}`]: preview, "GET /api/v1/me": problem(401, "Unauthorized") });
+    const f = mockApi({ [`GET /api/v1/invites/${token}`]: preview, "GET /api/v1/me": problem(401, "Unauthorized") });
     renderApp(`/invite/${token}`);
     expect(await screen.findByText("Acme Streams")).toBeInTheDocument();
     expect(screen.getByText("operator")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Create an account/ })).toHaveAttribute("href", `/register?invite=${token}`);
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", `/login?next=${encodeURIComponent(`/invite/${token}`)}`);
     expect(loc()).toBe(`/invite/${token}`);
+    expect(calls(f, "GET").map((c) => c.url.pathname).filter((u) => u === "/api/v1/me")).toEqual([]);
   });
 
   it("signed in: Join accepts and opens the workspace", async () => {
     const f = mockApi({
-      [`GET /api/v1/invites/${token}`]: preview,
+      [`GET /api/v1/invites/${token}`]: json({ ...invitation, signedIn: true }),
       [`POST /api/v1/invites/${token}`]: json({ workspace: ws("acme", "Acme Streams"), role: "operator" }),
       "GET /api/v1/me": json(me("owner", ["local", "acme"])),
       "GET /api/v1/workspaces/acme/clusters": empty,

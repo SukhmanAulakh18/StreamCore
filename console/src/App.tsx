@@ -70,11 +70,12 @@ function AuthGate() {
 
 function Home() {
   const me = useMe();
+  const { state } = useLocation();
   if (!me.data) return null;
   const slugs = me.data.workspaces.map((m) => m.workspace.slug);
   const last = getLastWorkspace();
   const target = last && slugs.includes(last) ? last : slugs[0];
-  if (target) return <Navigate to={`/w/${encodeURIComponent(target)}`} replace />;
+  if (target) return <Navigate to={`/w/${encodeURIComponent(target)}`} state={state} replace />;
   return (
     <Shell>
       <div className="mx-auto max-w-md">
@@ -170,7 +171,7 @@ function ClusterLayout() {
         )}
         <code className="max-w-full break-all rounded-md bg-surface-2 px-2 py-0.5 font-mono text-xs text-muted ring-1 ring-border ring-inset">{q.data.bootstrapServers}</code>
       </div>
-      <nav aria-label="Cluster sections" className="scroll-cue mb-6 flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--border)]">
+      <nav aria-label="Cluster sections" className="mb-6 flex flex-wrap gap-1 shadow-[inset_0_-1px_0_var(--border)]">
         <NavLink to={`${base}/topics`} className={tabClass}>
           Topics
         </NavLink>

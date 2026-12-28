@@ -99,6 +99,7 @@ describe("clusters page", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Delete local" }));
     expect(f.mock.calls.some((c) => (c[1] as RequestInit | undefined)?.method === "DELETE")).toBe(false);
     const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Planned or approved replays from or into it are cancelled");
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(f.mock.calls.some((c) => (c[1] as RequestInit | undefined)?.method === "DELETE")).toBe(true));
   });

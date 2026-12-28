@@ -306,6 +306,7 @@ export interface InviteCreated extends Invite {
 }
 
 export interface InvitePreview {
+  signedIn: boolean;
   workspaceName: string;
   role: Role;
   expiresAt: string;
@@ -364,6 +365,8 @@ export interface AccessTokenCreated extends AccessToken {
 export type AuditActorType = "user" | "api_key" | "access_token" | "system";
 
 export interface AuditEvent {
+  /** The target's current name, or "deleted" / "no longer a member"; null when the target reads as it is. */
+  targetLabel: string | null;
   id: number;
   at: string;
   actorType: AuditActorType;
@@ -400,6 +403,8 @@ export type ReplayStatus =
 
 export interface ReplaySource {
   clusterId: string;
+  /** Set only once the cluster has been deleted. */
+  clusterName?: string;
   topic: string;
   partition: number;
   fromOffset: number;
@@ -410,6 +415,8 @@ export interface ReplaySource {
 
 export interface ReplayTarget {
   clusterId: string;
+  /** Set only once the cluster has been deleted. */
+  clusterName?: string;
   topic: string;
   partition?: number | null;
 }

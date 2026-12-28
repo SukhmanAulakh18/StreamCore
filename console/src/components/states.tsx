@@ -121,3 +121,12 @@ export function PageHeader({ title, children, sub }: { title: ReactNode; sub?: R
     </div>
   );
 }
+
+/** A short confirmation. The live region is always there, so that screen readers announce what appears in it. */
+export function Status({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div role="status" aria-live="polite" className={children ? className : undefined}>
+      {children ? <p className="rounded-md border border-border bg-surface-2 px-3 py-2 text-sm">{children}</p> : null}
+    </div>
+  );
+}

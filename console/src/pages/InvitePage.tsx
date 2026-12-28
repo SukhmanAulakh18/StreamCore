@@ -14,7 +14,8 @@ export function InvitePage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const invite = useQuery({ queryKey: ["invite", token], queryFn: ({ signal }) => api.getInvite(token, signal), retry: false });
-  const me = useMe();
+  // The preview says whether there is a session, so a signed-out visitor causes no failing /me request.
+  const me = useMe({ enabled: invite.data?.signedIn === true });
   const signedIn = !!me.data;
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -32,7 +33,7 @@ export function InvitePage() {
     }
   };
 
-  if (invite.isPending || me.isPending) {
+  if (invite.isPending || me.isLoading) {
     return (
       <AuthLayout title="Invite">
         <p role="status" className="text-sm text-muted">

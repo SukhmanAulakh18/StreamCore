@@ -13,17 +13,26 @@ export function GuardrailsSection() {
   const isOwner = useRole() === "owner";
   const qc = useQueryClient();
   const [notice, setNotice] = useState<string | null>(null);
+  // What was asked for and not yet answered: shown at once, dropped again (rolled back) if the server refuses.
+  const [pending, setPending] = useState<Partial<WorkspaceSettings>>({});
+  const [saved, setSaved] = useState(false);
   const q = useQuery({ queryKey: ["settings", ws], queryFn: ({ signal }) => api.getSettings(ws, signal) });
 
   const providers = useQuery({ queryKey: ["sso-providers"], queryFn: ({ signal }) => api.listSsoProviders(signal), retry: false });
   const save = async (change: Partial<Pick<WorkspaceSettings, "requireSecondApprover" | "payloadMinRole" | "requireSso" | "requireMfa" | "modelProposals">>) => {
     setNotice(null);
+    setSaved(false);
+    setPending((p) => ({ ...p, ...change }));
     try {
       qc.setQueryData(["settings", ws], await api.updateSettings(ws, change));
+      setSaved(true);
     } catch (e) {
-      setNotice(errorMessage(e));
+      setNotice(`Not saved. ${errorMessage(e)}`);
     }
+    setPending((p) => Object.fromEntries(Object.entries(p).filter(([k]) => !(k in change))));
   };
+  const saving = Object.keys(pending).length > 0;
+  const shown = q.data && { ...q.data, ...pending };
 
   return (
     <section className="mt-10" aria-label="Guardrails">
@@ -34,6 +43,9 @@ export function GuardrailsSection() {
           {notice}
         </p>
       ) : null}
+      <p role="status" aria-live="polite" className="mb-2 min-h-5 text-sm text-muted">
+        {saving ? "Saving…" : saved ? <span className="text-ok">Saved</span> : null}
+      </p>
       {q.isPending ? (
         <Loading label="Loading guardrails" />
       ) : q.isError ? (
@@ -41,22 +53,22 @@ export function GuardrailsSection() {
       ) : (
         <div className="space-y-4 text-sm">
           <label className="flex items-center gap-2">
-            <input type="checkbox" checked={q.data.requireSecondApprover} disabled={!isOwner} onChange={(e) => void save({ requireSecondApprover: e.target.checked })} />
+            <input type="checkbox" checked={shown!.requireSecondApprover} disabled={!isOwner || "requireSecondApprover" in pending} onChange={(e) => void save({ requireSecondApprover: e.target.checked })} />
             Require a second admin to approve production replays
           </label>
           <div>
             <label className="flex items-center gap-2">
-              <input type="checkbox" checked={Boolean(q.data.modelProposals)} disabled={!isOwner} onChange={(e) => void save({ modelProposals: e.target.checked })} />
+              <input type="checkbox" checked={Boolean(shown!.modelProposals)} disabled={!isOwner || "modelProposals" in pending} onChange={(e) => void save({ modelProposals: e.target.checked })} />
               Let the diagnosis model propose replays
             </label>
             <p className="mt-1 text-muted">
               A proposal is unverified and runs nothing: an operator plans it and the replay is approved like any other. Into a production cluster it also needs the second admin setting above.
             </p>
           </div>
-          {isOwner && (providers.data?.items?.length || q.data.requireSso) ? (
+          {isOwner && (providers.data?.items?.length || shown!.requireSso) ? (
             <div>
               <label className="flex items-center gap-2">
-                <input type="checkbox" checked={Boolean(q.data.requireSso)} onChange={(e) => void save({ requireSso: e.target.checked })} />
+                <input type="checkbox" checked={Boolean(shown!.requireSso)} disabled={"requireSso" in pending} onChange={(e) => void save({ requireSso: e.target.checked })} />
                 Require single sign-on
               </label>
               <p className="mt-1 text-muted">Members who signed in with a password are refused. Owners keep password access, which is audited. Access tokens and API keys are not affected.</p>
@@ -65,7 +77,7 @@ export function GuardrailsSection() {
           {isOwner ? (
             <div>
               <label className="flex items-center gap-2">
-                <input type="checkbox" checked={Boolean(q.data.requireMfa)} onChange={(e) => void save({ requireMfa: e.target.checked })} />
+                <input type="checkbox" checked={Boolean(shown!.requireMfa)} disabled={"requireMfa" in pending} onChange={(e) => void save({ requireMfa: e.target.checked })} />
                 Require a second factor
               </label>
               <p className="mt-1 text-muted">
@@ -81,7 +93,7 @@ export function GuardrailsSection() {
           <div className="flex flex-wrap items-center gap-2">
             <span>Lowest role that sees record keys and values</span>
             {isOwner ? (
-              <Select label="Lowest role that sees payloads" value={q.data.payloadMinRole} options={ROLES.map((r) => ({ value: r, label: r }))} onValueChange={(r) => void save({ payloadMinRole: r as Role })} />
+              <Select label="Lowest role that sees payloads" value={shown!.payloadMinRole} options={ROLES.map((r) => ({ value: r, label: r }))} onValueChange={(r) => void save({ payloadMinRole: r as Role })} />
             ) : (
               <strong>{q.data.payloadMinRole}</strong>
             )}

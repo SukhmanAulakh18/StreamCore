@@ -128,7 +128,8 @@ export function ReplayJobPage() {
   if (q.isPending) return <Loading label="Loading replay" />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   const job = q.data;
-  const name = (id: string) => clusters.data?.items.find((c) => c.id === id)?.name ?? id;
+  const name = (end: { clusterId: string; clusterName?: string }) =>
+    clusters.data?.items.find((c) => c.id === end.clusterId)?.name ?? (end.clusterName ? `${end.clusterName} (deleted)` : "deleted cluster");
   const showProgress = job.status !== "planned" && job.status !== "rejected" && job.status !== "expired";
 
   return (
@@ -149,13 +150,13 @@ export function ReplayJobPage() {
         </div>
         <p className="mt-2 flex flex-wrap items-center gap-x-1 text-sm">
           <span className="rounded-md bg-surface-2 px-2 py-0.5 font-mono text-[0.8rem] ring-1 ring-border ring-inset">
-            {name(job.source.clusterId)} / {job.source.topic} / p{job.source.partition} / {job.source.fromOffset}–{job.source.toOffset}
+            {name(job.source)} / {job.source.topic} / p{job.source.partition} / {job.source.fromOffset}–{job.source.toOffset}
           </span>
           <span aria-hidden className="mx-2 text-muted">
             →
           </span>
           <span className={`rounded-md px-2 py-0.5 font-mono text-[0.8rem] ring-1 ring-inset ${job.plan.production ? "bg-danger-soft text-danger ring-danger/40" : "bg-sandbox-soft text-sandbox ring-sandbox/30"}`}>
-            {name(job.target.clusterId)} / {job.target.topic}
+            {name(job.target)} / {job.target.topic}
           </span>
         </p>
         <p className="mt-1 text-xs text-muted">
@@ -188,7 +189,7 @@ export function ReplayJobPage() {
 
       {showProgress ? <Progress job={job} /> : null}
 
-      <ReplayPlanView job={job} targetName={name(job.target.clusterId)} />
+      <ReplayPlanView job={job} targetName={name(job.target)} />
 
       {canOperate && job.status === "planned" ? (
         job.plan.production ? (

@@ -227,7 +227,7 @@ export function WebhooksSection() {
         ) : q.data.items.length === 0 ? (
           <EmptyState title="No webhooks">Add one to hear about events outside the console.</EmptyState>
         ) : (
-          <Table>
+          <Table stack>
             <THead>
               <TR>
                 <TH>Name</TH>
@@ -245,9 +245,9 @@ export function WebhooksSection() {
                   <TD className="font-medium">
                     {w.name} <Badge>{w.format}</Badge>
                   </TD>
-                  <TD className="num max-w-xs truncate text-muted">{w.url}</TD>
-                  <TD className="num text-muted">{w.events.join(", ")}</TD>
-                  <TD className="whitespace-nowrap">
+                  <TD data-label="Address" className="num max-w-xs truncate text-muted">{w.url}</TD>
+                  <TD data-label="Events" className="num text-muted">{w.events.join(", ")}</TD>
+                  <TD data-label="Status" className="whitespace-nowrap">
                     {w.enabled ? <Badge tone="ok">enabled</Badge> : <Badge tone="warn">disabled</Badge>}{" "}
                     {w.lastDeliveryStatus ? <Badge tone={tone[w.lastDeliveryStatus]}>last: {w.lastDeliveryStatus}</Badge> : null}
                   </TD>
@@ -282,6 +282,7 @@ export function WebhooksSection() {
                       confirmLabel="Delete"
                       onConfirm={async () => {
                         await api.deleteWebhook(ws, w.id);
+                        setNotice({ error: false, text: `Webhook ${w.name} deleted.` });
                         await refresh();
                       }}
                     />

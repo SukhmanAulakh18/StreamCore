@@ -30,7 +30,7 @@ export function DeleteWorkspaceSection() {
       await api.deleteWorkspace(ws, typed);
       clearLastWorkspace();
       qc.setQueryData<Me>(["me"], (old) => old && { ...old, workspaces: old.workspaces.filter((m) => m.workspace.slug !== ws) });
-      navigate("/", { replace: true });
+      navigate("/", { replace: true, state: { notice: `Workspace ${name} was deleted.` } });
     } catch (e2) {
       setErr(toApiError(e2));
       setBusy(false);
@@ -38,7 +38,7 @@ export function DeleteWorkspaceSection() {
   };
 
   return (
-    <section aria-label="Danger zone" className="max-w-md rounded-md border border-danger/40 p-4">
+    <section aria-label="Danger zone" className="mt-10 rounded-md border border-danger/40 p-4">
       <h2 className="mb-1 text-base font-semibold">Danger zone</h2>
       <p className="mb-3 text-sm text-muted">
         Deleting a workspace removes its clusters and their credentials, reports, replays, lab runs, webhooks, tokens, API keys, invites and members. Kafka is not changed, and the audit log is kept.

@@ -7,12 +7,16 @@ import { Button } from "@/components/ui/button";
 
 export const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{2,39}$/;
 
-const slugify = (s: string) =>
+/** Accented letters keep their base letter (é to e) instead of turning into hyphens. */
+export const slugify = (s: string) =>
   s
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40);
+    .replace(/^-+/, "")
+    .slice(0, 40)
+    .replace(/-+$/, "");
 
 /** Creates a workspace and opens it. Rendered inside a dialog or the first-run screen. */
 export function CreateWorkspaceForm({ onDone, onCancel }: { onDone?: () => void; onCancel?: () => void }) {
