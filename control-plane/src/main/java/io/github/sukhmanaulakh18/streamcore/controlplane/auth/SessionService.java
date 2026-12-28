@@ -23,6 +23,14 @@ public class SessionService {
     /** How a session was established: {@value #PASSWORD}, or this prefix and a single sign-on provider id. */
     public static final String PASSWORD = "password";
     public static final String OIDC_PREFIX = "oidc:";
+    private static final String MFA = "sc.mfa";
+    private static final String CHALLENGE = "sc.loginChallenge";
+
+    /** The second factor behind a session: none, a TOTP or recovery code, or left to the identity provider. */
+    public static final String NONE = "none";
+    public static final String TOTP = "totp";
+    public static final String RECOVERY = "recovery";
+    public static final String SSO = "sso";
 
     private final FindByIndexNameSessionRepository<? extends Session> repository;
     private final StreamcoreProperties.Auth.Session settings;
@@ -37,15 +45,53 @@ public class SessionService {
 
     /** Starts a session for the user, always with a new id (an old session of this browser is dropped). */
     public void start(HttpServletRequest request, UUID userId, String method) {
+        start(request, userId, method, method.startsWith(OIDC_PREFIX) ? SSO : NONE);
+    }
+
+    public void start(HttpServletRequest request, UUID userId, String method, String mfa) {
+        HttpSession session = fresh(request, userId, settings.idleTimeout());
+        session.setAttribute(USER_ID, userId.toString());
+        session.setAttribute(METHOD, method);
+        session.setAttribute(MFA, mfa);
+    }
+
+    /**
+     * A session that signs nobody in: it only binds a pending login to this browser. It is indexed under the user, so
+     * {@link #deleteOthers} (a password change) ends pending logins too.
+     */
+    public void startPending(HttpServletRequest request, UUID userId, UUID challengeId, Duration ttl) {
+        fresh(request, userId, ttl).setAttribute(CHALLENGE, challengeId.toString());
+    }
+
+    public Optional<UUID> pendingChallenge(HttpSession session) {
+        return session != null && session.getAttribute(CHALLENGE) instanceof String s
+                ? Optional.of(UUID.fromString(s)) : Optional.empty();
+    }
+
+    private HttpSession fresh(HttpServletRequest request, UUID userId, Duration idle) {
         HttpSession old = request.getSession(false);
         if (old != null) {
             old.invalidate();
         }
         HttpSession session = request.getSession(true);
-        session.setMaxInactiveInterval((int) settings.idleTimeout().toSeconds());
+        session.setMaxInactiveInterval((int) idle.toSeconds());
         session.setAttribute(FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME, userId.toString());
-        session.setAttribute(USER_ID, userId.toString());
-        session.setAttribute(METHOD, method);
+        return session;
+    }
+
+    public String mfaOf(HttpSession session) {
+        return session != null && session.getAttribute(MFA) instanceof String s ? s : NONE;
+    }
+
+    public void setMfa(HttpSession session, String mfa) {
+        if (session != null) {
+            session.setAttribute(MFA, mfa);
+        }
+    }
+
+    /** After the factor is turned off. A single sign-on session keeps relying on its provider. */
+    public void clearMfa(HttpSession session) {
+        setMfa(session, methodOf(session).startsWith(OIDC_PREFIX) ? SSO : NONE);
     }
 
     /** A session from before methods were recorded was a password login. */

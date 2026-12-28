@@ -125,3 +125,5 @@ address in one `rate-limit.window`; past it the answer is `429` with `Retry-Afte
 - No single logout and no back-channel logout. Signing out of StreamCore does not sign out of the provider.
 - ID tokens must be signed with RS256.
 - A single sign-on account cannot set a password.
+
+See also: [second factor](mfa.md), which a single sign-on session counts as satisfying.

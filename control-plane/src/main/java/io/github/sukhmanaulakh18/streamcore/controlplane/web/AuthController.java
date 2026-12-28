@@ -3,6 +3,7 @@ package io.github.sukhmanaulakh18.streamcore.controlplane.web;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.AuthService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Caller;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.CallerAuthentication;
+import io.github.sukhmanaulakh18.streamcore.controlplane.auth.SecondFactorService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.SessionService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.UserRepository;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.UserView;
@@ -13,6 +14,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
@@ -32,6 +34,11 @@ public class AuthController {
 
     public record LoginRequest(String email, String password) {}
 
+    public record SecondFactorRequest(String code, String recoveryCode) {}
+
+    /** The password was right but nobody is signed in yet: send the code to {@code /auth/login/totp}. */
+    public record SecondFactorNeeded(boolean secondFactorRequired) {}
+
     public record PasswordRequest(String currentPassword, String newPassword) {}
 
     /** What a signed-out client needs to know to show the registration form. */
@@ -44,9 +51,11 @@ public class AuthController {
     private final WorkspaceService workspaces;
     private final CookieCsrfTokenRepository csrf;
     private final UserRepository users;
+    private final SecondFactorService secondFactor;
 
     public AuthController(AuthService auth, SessionService sessions, WorkspaceService workspaces,
-            CookieCsrfTokenRepository csrf, UserRepository users) {
+            CookieCsrfTokenRepository csrf, UserRepository users, SecondFactorService secondFactor) {
+        this.secondFactor = secondFactor;
         this.auth = auth;
         this.sessions = sessions;
         this.workspaces = workspaces;
@@ -64,13 +73,29 @@ public class AuthController {
     public ResponseEntity<Me> register(@RequestBody RegisterRequest body, HttpServletRequest request, HttpServletResponse response) {
         UserRepository.Account account = auth.register(body.email(), body.password(), body.displayName(), body.inviteToken(),
                 body.setupToken(), request.getRemoteAddr());
-        return ResponseEntity.status(HttpStatus.CREATED).body(signIn(account, request, response));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(signIn(account, SessionService.NONE, request, response));
     }
 
     @PostMapping("/auth/login")
-    public Me login(@RequestBody LoginRequest body, HttpServletRequest request, HttpServletResponse response) {
-        UserRepository.Account account = auth.login(body.email(), body.password(), request.getRemoteAddr());
-        return signIn(account, request, response);
+    public ResponseEntity<Object> login(@RequestBody LoginRequest body, HttpServletRequest request,
+            HttpServletResponse response) {
+        AuthService.PasswordLogin login = auth.login(body.email(), body.password(), request.getRemoteAddr());
+        if (login.secondFactorRequired()) {
+            UUID userId = login.account().id();
+            sessions.startPending(request, userId, secondFactor.challenge(userId), SecondFactorService.CHALLENGE_TTL);
+            return ResponseEntity.status(HttpStatus.ACCEPTED).body(new SecondFactorNeeded(true));
+        }
+        return ResponseEntity.ok(signIn(login.account(), SessionService.NONE, request, response));
+    }
+
+    @PostMapping("/auth/login/totp")
+    public Me loginSecondFactor(@RequestBody SecondFactorRequest body, HttpServletRequest request,
+            HttpServletResponse response) {
+        SecondFactorService.SignedIn done = secondFactor.finishLogin(
+                sessions.pendingChallenge(request.getSession(false)).orElse(null), body.code(), body.recoveryCode(),
+                request.getRemoteAddr());
+        return signIn(done.account(), done.mfa(), request, response);
     }
 
     @PostMapping("/auth/logout")
@@ -104,8 +129,9 @@ public class AuthController {
         return new Me(account.view(), workspaces.allOf(user.id()));
     }
 
-    private Me signIn(UserRepository.Account account, HttpServletRequest request, HttpServletResponse response) {
-        sessions.start(request, account.id(), SessionService.PASSWORD);
+    private Me signIn(UserRepository.Account account, String mfa, HttpServletRequest request,
+            HttpServletResponse response) {
+        sessions.start(request, account.id(), SessionService.PASSWORD, mfa);
         boolean hadToken = request.getCookies() != null && java.util.Arrays.stream(request.getCookies())
                 .anyMatch(c -> "XSRF-TOKEN".equals(c.getName()));
         if (hadToken) {

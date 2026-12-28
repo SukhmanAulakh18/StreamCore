@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.sukhmanaulakh18.streamcore.controlplane.TestIdp.Fault;
 import io.github.sukhmanaulakh18.streamcore.controlplane.TestIdp.Person;
+import io.github.sukhmanaulakh18.streamcore.controlplane.auth.TotpCodes;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -12,6 +13,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -494,5 +496,26 @@ class SsoTest extends IntegrationTestBase {
 
         assertThat(owner.patch(base + "/settings", "{\"requireSso\":false}").status()).isEqualTo(200);
         assertThat(admin.get(base).status()).isEqualTo(200);
+    }
+
+    @Test
+    void aSingleSignOnSessionSatisfiesARequiredSecondFactor() {
+        Tenant t = newTenant();
+        String base = "/api/v1/workspaces/" + t.slug();
+        Client owner = t.owner();
+        Client admin = userIn(t.slug(), "admin");
+        Person who = person();
+        assertThat(link(admin, who)).isEqualTo("/account?sso=linked");
+        String secret = owner.post("/api/v1/auth/totp/enrolment", "{}").json().get("secret").asString();
+        assertThat(owner.post("/api/v1/auth/totp/enrolment/confirm",
+                "{\"code\":\"" + TotpCodes.code(secret, Instant.now()) + "\"}").status()).isEqualTo(200);
+        assertThat(owner.patch(base + "/settings", "{\"requireMfa\":true}").status()).isEqualTo(200);
+        assertThat(admin.get(base).status()).isEqualTo(403);
+
+        Client viaSso = newClient();
+        signIn(viaSso, who);
+        assertThat(viaSso.get(base).status()).isEqualTo(200);
+        // The database is shared: later contexts must not find the secret.
+        OWNER.sql("delete from user_totp where user_id = :u").param("u", userId(owner.email)).update();
     }
 }

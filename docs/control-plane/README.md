@@ -20,6 +20,8 @@ register, login and the invite preview needs a caller: a session, an API key or 
 - **Single sign-on.** OpenID Connect providers from `streamcore.auth.oidc.*` start the same session as a password login;
   identities are matched by issuer and subject. A workspace can require it (`requireSso`), with an audited password
   fallback for owners; tokens and API keys are unaffected. Setup and rules: [single sign-on](../auth/sso.md).
+- **Second factor.** A user with TOTP on finishes a password login with a code or a recovery code; a workspace can
+  require a second factor (`requireMfa`), with the same owner fallback. Rules: [second factor](../auth/mfa.md).
 - **API keys.** `Authorization: Bearer sc_<id>_<secret>`. Keys belong to one workspace, carry a role up to admin, may
   expire, and are shown once; only a SHA-256 hash of the secret is stored. A key never falls back to the cookie and needs
   no CSRF token. Session-only operations answer 403 to a key: the account operations (logout, password, creating a

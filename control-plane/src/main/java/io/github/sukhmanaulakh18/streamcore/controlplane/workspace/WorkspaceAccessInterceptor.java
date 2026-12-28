@@ -89,17 +89,28 @@ public class WorkspaceAccessInterceptor implements HandlerInterceptor {
                 && providers.find(method.substring(SessionService.OIDC_PREFIX.length())).isPresent();
     }
 
+    /** A TOTP or recovery code, or a single sign-on session, whose second factor is the provider's job. */
+    private boolean secondFactor(HttpSession session) {
+        String mfa = sessions.mfaOf(session);
+        return mfa.equals(SessionService.TOTP) || mfa.equals(SessionService.RECOVERY) || throughProvider(session);
+    }
+
     /**
      * For a response that outlives its request: whether this caller may still receive data from the workspace. Only a
-     * member's password session can lose that, when single sign-on becomes required.
+     * member's session can lose that, when single sign-on or a second factor becomes required.
      */
     public BooleanSupplier continuingAccess(HttpServletRequest request, WorkspaceContext context) {
-        if (!(context.caller() instanceof Caller.User) || context.role() == Role.OWNER
-                || throughProvider(request.getSession(false))) {
+        if (!(context.caller() instanceof Caller.User) || context.role() == Role.OWNER) {
+            return () -> true;
+        }
+        boolean sso = throughProvider(request.getSession(false));
+        boolean mfa = secondFactor(request.getSession(false));
+        if (sso && mfa) {
             return () -> true;
         }
         UUID id = context.id();
-        return () -> workspaces.guardrails(id).map(g -> !g.requireSso()).orElse(false);
+        return () -> workspaces.guardrails(id)
+                .map(g -> (sso || !g.requireSso()) && (mfa || !g.requireMfa())).orElse(false);
     }
 
     /**
@@ -111,15 +122,33 @@ public class WorkspaceAccessInterceptor implements HandlerInterceptor {
         if (throughProvider(session)) {
             return;
         }
-        String method = sessions.methodOf(session);
         if (context.role() != Role.OWNER) {
             throw new ApiException(HttpStatus.FORBIDDEN, "sso-required", "Single sign-on required",
                     "This workspace requires single sign-on. Sign out and sign in with your identity provider.", List.of());
         }
-        String audited = "sc.breakGlass." + context.id();
+        breakGlass(session, context, "workspace.sso_break_glass", "sc.breakGlass.");
+    }
+
+    /** As {@link #requireSso}, for a workspace that requires a second factor: the same owner fallback. */
+    private void requireMfa(HttpServletRequest request, WorkspaceContext context) {
+        HttpSession session = request.getSession(false);
+        if (secondFactor(session)) {
+            return;
+        }
+        if (context.role() != Role.OWNER) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "mfa-required", "Second factor required",
+                    "This workspace requires a second factor. Set one up on your Account page, or sign out and sign in"
+                            + " with it.", List.of());
+        }
+        breakGlass(session, context, "workspace.mfa_break_glass", "sc.mfaBreakGlass.");
+    }
+
+    private void breakGlass(HttpSession session, WorkspaceContext context, String action, String key) {
+        String audited = key + context.id();
         if (session != null && session.getAttribute(audited) == null) {
+            String method = sessions.methodOf(session);
             tx.inTransaction(() -> {
-                audit.append(context.id(), "workspace.sso_break_glass", context.slug(), Map.of("method", method));
+                audit.append(context.id(), action, context.slug(), Map.of("method", method));
                 return null;
             });
             session.setAttribute(audited, Boolean.TRUE);
@@ -151,6 +180,9 @@ public class WorkspaceAccessInterceptor implements HandlerInterceptor {
                 var context = new WorkspaceContext(found.get().workspace().id(), slug, Role.parse(found.get().role()), caller);
                 if (found.get().requireSso()) {
                     requireSso(request, context);
+                }
+                if (found.get().requireMfa()) {
+                    requireMfa(request, context);
                 }
                 return context;
             }

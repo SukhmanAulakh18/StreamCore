@@ -8,6 +8,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.crypto.CredentialMainte
 import io.github.sukhmanaulakh18.streamcore.controlplane.crypto.CredentialCipher;
 import io.github.sukhmanaulakh18.streamcore.controlplane.crypto.Keyring;
 import io.github.sukhmanaulakh18.streamcore.controlplane.crypto.KeyringKeyWrapper;
+import io.github.sukhmanaulakh18.streamcore.controlplane.auth.TotpRepository;
 import io.github.sukhmanaulakh18.streamcore.controlplane.cluster.ClusterRepository;
 import io.github.sukhmanaulakh18.streamcore.controlplane.db.WorkspaceTx;
 import io.github.sukhmanaulakh18.streamcore.controlplane.webhook.WebhookRepository;
@@ -39,6 +40,8 @@ class WebhookApiTest extends WebhookTestBase {
     WorkspaceTx tx;
     @Autowired
     WebhookRepository repository;
+    @Autowired
+    TotpRepository totp;
 
     @Test
     void theJsonSecretIsReturnedOnceAndSlackAndPagerDutySecretsNever() {
@@ -326,7 +329,7 @@ class WebhookApiTest extends WebhookTestBase {
     private CredentialMaintenance maintenance(String keys) {
         Keyring keyring = Keyring.parse(keys);
         return new CredentialMaintenance(keyring, new CredentialCipher(new KeyringKeyWrapper(keyring)), clusters,
-                workspaces, tx, repository);
+                workspaces, tx, repository, totp);
     }
 
     private String cluster(Tenant t) {

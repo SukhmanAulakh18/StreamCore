@@ -43,7 +43,8 @@ public class AuthService {
 
     public AuthService(UserRepository users, PasswordService passwords, LoginRateLimiter limiter, InviteRepository invites,
             InviteService inviteService, WorkspaceRepository workspaces, WorkspaceTx tx, AuditLog audit, JdbcClient jdbc,
-            StreamcoreProperties properties, Clock clock, AccessTokenService accessTokens) {
+            StreamcoreProperties properties, Clock clock, AccessTokenService accessTokens, TotpRepository secondFactors) {
+        this.secondFactors = secondFactors;
         this.accessTokens = accessTokens;
         this.users = users;
         this.passwords = passwords;
@@ -59,6 +60,10 @@ public class AuthService {
     }
 
     private final Clock clock;
+    private final TotpRepository secondFactors;
+
+    /** A right password: the account, and whether a second factor is still needed. */
+    public record PasswordLogin(UserRepository.Account account, boolean secondFactorRequired) {}
 
     static String normalizeEmail(String email) {
         return email == null ? null : email.strip().toLowerCase(Locale.ROOT);
@@ -177,7 +182,7 @@ public class AuthService {
     }
 
     /** Verifies credentials. Unknown email and wrong password are indistinguishable, including in time. */
-    public UserRepository.Account login(String emailInput, String password, String address) {
+    public PasswordLogin login(String emailInput, String password, String address) {
         String email = normalizeEmail(emailInput);
         if (email == null || email.isEmpty() || email.length() > 254 || password == null || password.length() > 128) {
             throw ApiException.validation("body", "email and password are required.");
@@ -208,12 +213,16 @@ public class AuthService {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "invalid-credentials", "Unauthorized",
                     "Wrong email or password.", List.of());
         }
+        if (secondFactors.isActive(account.id())) {
+            // Not a login yet: the failure count stays, or each password entry would give an attacker fresh code guesses.
+            return new PasswordLogin(account, true);
+        }
         limiter.clearEmail(email);
         tx.inTransaction(() -> {
             audit.append(null, new AuditActor("user", account.id(), account.email()), "auth.login", null, Map.of("ip", address));
             return null;
         });
-        return account;
+        return new PasswordLogin(account, false);
     }
 
     public void recordLogout(Caller.User user) {

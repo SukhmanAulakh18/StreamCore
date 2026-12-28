@@ -163,6 +163,18 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Me" }
+        "202":
+          description: >-
+            The password is right and the account has a second factor. Nobody is signed in yet: the `SC_SESSION`
+            cookie only binds a pending login to this browser. Finish with `POST /api/v1/auth/login/totp` within
+            five minutes, sending the `XSRF-TOKEN` cookie value as `X-XSRF-TOKEN`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [secondFactorRequired]
+                properties:
+                  secondFactorRequired: { type: boolean }
         "400": { $ref: "#/components/responses/Problem" }
         "401":
           description: Wrong email or password. The same response whether or not the email exists.
@@ -187,6 +199,229 @@ paths:
         - session: []
       responses:
         "204": { description: 'Signed out; the session is deleted and the cookie cleared.' }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/auth/login/totp:
+    post:
+      tags: [auth]
+      operationId: loginSecondFactor
+      summary: Finish a password login with a TOTP code or a recovery code.
+      description: >-
+        Needs the pending login from `POST /api/v1/auth/login` (its cookie) and the CSRF header. Send exactly one of
+        `code` and `recoveryCode`. A TOTP code is accepted for one 30 second step either side of the current one, and
+        only once; a recovery code works once. Five failures, or five minutes, end the pending login.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                code: { type: string, maxLength: 40 }
+                recoveryCode: { type: string, maxLength: 40 }
+      responses:
+        "200":
+          description: Signed in; a new `SC_SESSION` id.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401":
+          description: >-
+            `invalid-code` (try again) or `login-expired` (start again with the password).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429":
+          description: Too many failed attempts for this email or client address.
+          headers:
+            Retry-After:
+              schema: { type: integer }
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /api/v1/auth/totp:
+    get:
+      tags: [auth]
+      operationId: getSecondFactor
+      summary: Whether the TOTP second factor is on, and how many recovery codes are left.
+      description: >-
+        Session only.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The status.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, recoveryCodesRemaining]
+                properties:
+                  enabled: { type: boolean }
+                  recoveryCodesRemaining: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    delete:
+      tags: [auth]
+      operationId: disableSecondFactor
+      summary: Turn the second factor off. Ends every other session.
+      description: >-
+        Needs the password (accounts created by single sign-on have none) and a current TOTP code or an unused recovery code.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                password: { type: string, format: password, maxLength: 128 }
+                code: { type: string, maxLength: 40 }
+      responses:
+        "204": { description: Turned off. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "429":
+          description: Too many failed attempts for this email or client address.
+          headers:
+            Retry-After:
+              schema: { type: integer }
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/auth/totp/enrolment:
+    post:
+      tags: [auth]
+      operationId: startSecondFactorEnrolment
+      summary: Create a TOTP secret, pending until a code from it is confirmed.
+      description: >-
+        Replacing an active factor needs `code`, a current TOTP code or an unused recovery code. The old factor keeps working until the new one is confirmed.
+      security:
+        - session: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                code: { type: string, maxLength: 40 }
+      responses:
+        "200":
+          description: The secret, shown so it can be added to an authenticator app (SHA-1, 6 digits, 30 s).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [secret, otpauthUri]
+                properties:
+                  secret: { type: string, description: Base32. }
+                  otpauthUri: { type: string }
+        "400": { $ref: "#/components/responses/Problem" }
+        "429":
+          description: Too many failed attempts for this email or client address.
+          headers:
+            Retry-After:
+              schema: { type: integer }
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/auth/totp/enrolment/confirm:
+    post:
+      tags: [auth]
+      operationId: confirmSecondFactorEnrolment
+      summary: Turn the pending secret on and receive the recovery codes.
+      description: >-
+        The session that confirms counts as having used the second factor.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code: { type: string, maxLength: 40 }
+      responses:
+        "200":
+          description: Ten single-use recovery codes. They are not shown again.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [recoveryCodes]
+                properties:
+                  recoveryCodes: { type: array, items: { type: string } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "429":
+          description: Too many failed attempts for this email or client address.
+          headers:
+            Retry-After:
+              schema: { type: integer }
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/auth/totp/recovery-codes:
+    post:
+      tags: [auth]
+      operationId: regenerateRecoveryCodes
+      summary: Replace the recovery codes.
+      description: >-
+        Needs a current TOTP code. The old codes stop working.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code: { type: string, maxLength: 40 }
+      responses:
+        "200":
+          description: Ten single-use recovery codes. They are not shown again.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [recoveryCodes]
+                properties:
+                  recoveryCodes: { type: array, items: { type: string } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "429":
+          description: Too many failed attempts for this email or client address.
+          headers:
+            Retry-After:
+              schema: { type: integer }
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
@@ -511,6 +746,9 @@ paths:
                 requireSso:
                   type: boolean
                   description: Turning it on needs a configured provider.
+                requireMfa:
+                  type: boolean
+                  description: Turning it on needs a second factor on the caller's own account.
       responses:
         "200":
           description: The settings after the change.
@@ -521,6 +759,11 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Problem" }
+        "409":
+          description: '`requireMfa` was turned on by an owner who has no second factor.'
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
 
   /api/v1/workspaces/{ws}/members:
     parameters:
@@ -2407,7 +2650,7 @@ components:
         workspaces: { type: array, items: { $ref: "#/components/schemas/Membership" } }
     WorkspaceSettings:
       type: object
-      required: [requireSecondApprover, payloadMinRole, requireSso, warning]
+      required: [requireSecondApprover, payloadMinRole, requireSso, requireMfa, warning]
       properties:
         requireSecondApprover:
           type: boolean
@@ -2416,6 +2659,12 @@ components:
           type: string
           enum: [viewer, operator, admin, owner]
           description: The lowest role that sees record keys, values and header values. Default viewer.
+        requireMfa:
+          type: boolean
+          description: >-
+            When true, a member's session without a second factor gets 403 `mfa-required` on this workspace's paths.
+            A TOTP or recovery code login, or single sign-on, satisfies it. Owners keep access, audited as
+            `workspace.mfa_break_glass`. Access tokens and API keys are not affected. Default false.
         requireSso:
           type: boolean
           description: >-

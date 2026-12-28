@@ -1,5 +1,6 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.crypto;
 
+import io.github.sukhmanaulakh18.streamcore.controlplane.auth.TotpRepository;
 import io.github.sukhmanaulakh18.streamcore.controlplane.cluster.ClusterRepository;
 import io.github.sukhmanaulakh18.streamcore.controlplane.cluster.ClusterRepository.EnvelopeRow;
 import io.github.sukhmanaulakh18.streamcore.controlplane.cluster.ClusterRepository.StoredCredentials;
@@ -15,7 +16,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-/** Startup check and key rotation over every workspace's stored credentials. */
+/** Startup check and key rotation over every stored envelope: each workspace's credentials and users' TOTP secrets. */
 @Component
 public class CredentialMaintenance {
 
@@ -27,9 +28,11 @@ public class CredentialMaintenance {
     private final WorkspaceRepository workspaces;
     private final WorkspaceTx tx;
     private final WebhookRepository webhooks;
+    private final TotpRepository totp;
 
     public CredentialMaintenance(Keyring keyring, CredentialCipher cipher, ClusterRepository clusters,
-            WorkspaceRepository workspaces, WorkspaceTx tx, WebhookRepository webhooks) {
+            WorkspaceRepository workspaces, WorkspaceTx tx, WebhookRepository webhooks, TotpRepository totp) {
+        this.totp = totp;
         this.webhooks = webhooks;
         this.keyring = keyring;
         this.cipher = cipher;
@@ -49,6 +52,10 @@ public class CredentialMaintenance {
                 used.add(row.keyId());
                 count++;
             }
+        }
+        for (EnvelopeRow row : totp.envelopes()) {
+            used.add(row.keyId());
+            count++;
         }
         if (count == 0) {
             return;
@@ -99,6 +106,18 @@ public class CredentialMaintenance {
                 } else {
                     log.warn("Webhook {} changed while re-wrapping; run the re-wrap again", row.id());
                 }
+            }
+        }
+        for (EnvelopeRow row : totp.envelopes()) {
+            if (row.keyId().equals(keyring.primaryId())) {
+                continue;
+            }
+            byte[] next = cipher.rewrap(row.ciphertext());
+            StoredCredentials replacement = new StoredCredentials(next, cipher.keyId(next));
+            if (tx.inTransaction(() -> totp.replaceEnvelope(row.id(), row.ciphertext(), replacement))) {
+                changed++;
+            } else {
+                log.warn("The TOTP secret of user {} changed while re-wrapping; run the re-wrap again", row.id());
             }
         }
         log.info("Re-wrapped {} credential record(s) under key id {}", changed, keyring.primaryId());

@@ -1,7 +1,9 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.workspace;
 
 import io.github.sukhmanaulakh18.streamcore.controlplane.audit.AuditLog;
+import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Caller;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Role;
+import io.github.sukhmanaulakh18.streamcore.controlplane.auth.TotpRepository;
 import io.github.sukhmanaulakh18.streamcore.controlplane.db.WorkspaceTx;
 import io.github.sukhmanaulakh18.streamcore.controlplane.sso.OidcProviders;
 import io.github.sukhmanaulakh18.streamcore.controlplane.web.ApiException;
@@ -22,9 +24,11 @@ public class WorkspaceSettingsService {
     private final AuditLog audit;
 
     private final OidcProviders providers;
+    private final TotpRepository secondFactors;
 
     public WorkspaceSettingsService(WorkspaceRepository repository, WorkspaceTx tx, AuditLog audit,
-            OidcProviders providers) {
+            OidcProviders providers, TotpRepository secondFactors) {
+        this.secondFactors = secondFactors;
         this.providers = providers;
         this.repository = repository;
         this.tx = tx;
@@ -35,15 +39,15 @@ public class WorkspaceSettingsService {
         WorkspaceRepository.Guardrails g = guardrails(workspaceId);
         boolean warn = g.requireSecondApprover() && repository.adminCount(workspaceId) < 2;
         return new WorkspaceSettings(g.requireSecondApprover(), g.payloadMinRole(), g.requireSso(),
-                warn ? ONE_ADMIN : null);
+                g.requireMfa(), warn ? ONE_ADMIN : null);
     }
 
     /** A null argument leaves that setting as it is. */
     public WorkspaceSettings update(WorkspaceContext ctx, Boolean requireSecondApprover, String payloadMinRole,
-            Boolean requireSso) {
-        if (requireSecondApprover == null && payloadMinRole == null && requireSso == null) {
+            Boolean requireSso, Boolean requireMfa) {
+        if (requireSecondApprover == null && payloadMinRole == null && requireSso == null && requireMfa == null) {
             throw ApiException.validation("requireSecondApprover",
-                    "Give requireSecondApprover, payloadMinRole or requireSso.");
+                    "Give requireSecondApprover, payloadMinRole, requireSso or requireMfa.");
         }
         if (Boolean.TRUE.equals(requireSso) && !providers.enabled()) {
             throw ApiException.validation("requireSso", "No single sign-on provider is configured.");
@@ -66,8 +70,16 @@ public class WorkspaceSettingsService {
             if (sso != old.requireSso()) {
                 changes.put("requireSso", Map.of("from", old.requireSso(), "to", sso));
             }
+            boolean mfa = requireMfa == null ? old.requireMfa() : requireMfa;
+            if (mfa != old.requireMfa()) {
+                // An owner without one of their own would be working on break-glass access from the first request.
+                if (mfa && !(ctx.caller() instanceof Caller.User user && secondFactors.isActive(user.id()))) {
+                    throw ApiException.conflict("Set up a second factor on your Account page before requiring one.");
+                }
+                changes.put("requireMfa", Map.of("from", old.requireMfa(), "to", mfa));
+            }
             if (!changes.isEmpty()) {
-                repository.setGuardrails(ctx.id(), second, minRole, sso);
+                repository.setGuardrails(ctx.id(), second, minRole, sso, mfa);
                 audit.append(ctx.id(), "workspace.settings_changed", ctx.slug(), changes);
             }
             return null;
