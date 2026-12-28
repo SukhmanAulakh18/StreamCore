@@ -77,21 +77,35 @@ public class AuditLog {
                 .update();
     }
 
-    /** Newest first. Run inside {@code WorkspaceTx.inWorkspace}. */
+    /**
+     * Newest first. Run inside {@code WorkspaceTx.inWorkspace}. {@code action} matches that action and every action
+     * below it: {@code replay} finds {@code replay.planned} but not {@code replays.x}.
+     */
     public List<AuditEvent> page(UUID workspaceId, Long beforeId, String action, int limit) {
-        return jdbc.sql("""
-                select id, at, actor_type, actor_id, actor_label, action, target, details::text as details
-                from audit_events
-                where workspace_id = :ws
-                  and (cast(:before as bigint) is null or id < :before)
-                  and (cast(:action as text) is null or action = :action)
-                order by id desc limit :limit
-                """)
-                .param("ws", workspaceId).param("before", beforeId).param("action", action).param("limit", limit)
+        var query = action == null
+                ? jdbc.sql("""
+                        select id, at, actor_type, actor_id, actor_label, action, target, details::text as details
+                        from audit_events
+                        where workspace_id = :ws
+                          and (cast(:before as bigint) is null or id < :before)
+                        order by id desc limit :limit
+                        """)
+                // A half-open range ('/' follows '.') rather than LIKE: nothing to escape, and
+                // audit_events_action_idx serves it.
+                : jdbc.sql("""
+                        select id, at, actor_type, actor_id, actor_label, action, target, details::text as details
+                        from audit_events
+                        where workspace_id = :ws
+                          and (cast(:before as bigint) is null or id < :before)
+                          and (action collate "C" = :action
+                               or (action collate "C" >= :action || '.' and action collate "C" < :action || '/'))
+                        order by id desc limit :limit
+                        """).param("action", action);
+        return query.param("ws", workspaceId).param("before", beforeId).param("limit", limit)
                 .query((rs, i) -> new AuditEvent(
                         rs.getLong("id"), rs.getObject("at", OffsetDateTime.class).toInstant(),
                         rs.getString("actor_type"), rs.getObject("actor_id", UUID.class), rs.getString("actor_label"),
-                        rs.getString("action"), rs.getString("target"), mapper.readTree(rs.getString("details"))))
+                        rs.getString("action"), rs.getString("target"), mapper.readTree(rs.getString("details")), null))
                 .list();
     }
 

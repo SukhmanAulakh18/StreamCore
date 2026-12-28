@@ -16,6 +16,9 @@ public final class RecordGenerator {
     public static final String PAYMENTS = "payments";
     public static final String CUSTOMER_EVENTS = "customer-events";
 
+    /** Orders that "failed", as a Spring Kafka dead letter publisher would write them. */
+    public static final String ORDERS_DLQ = "orders.dlq";
+
     public static final String XSS_NAME = "<img src=x onerror=alert(1)><script>alert(2)</script>";
 
     /** A record to send. Headers keep insertion order. */
@@ -28,6 +31,7 @@ public final class RecordGenerator {
     private long orderSeq;
     private long paymentSeq;
     private long eventSeq;
+    private long failureSeq;
 
     public RecordGenerator(long seed) {
         this.rnd = new Random(seed);
@@ -64,6 +68,25 @@ public final class RecordGenerator {
         String key = "customer-" + (1 + rnd.nextInt(500));
         return new Rec(CUSTOMER_EVENTS, key,
                 customerEvent(n, key, "profile-update", XSS_NAME).getBytes(StandardCharsets.UTF_8), headers());
+    }
+
+    /**
+     * An invented failed order with the standard dead letter headers. The address and number are fake (example.com,
+     * 555-01xx) and there so that the masking of failure reasons can be seen. Draws nothing from the random source, so
+     * the other records stay as they are for a seed.
+     */
+    public Rec failedOrder() {
+        long n = ++failureSeq;
+        String json = "{\"orderId\":\"order-" + n + "\",\"status\":\"PLACED\",\"customer\":{\"id\":\"customer-" + n
+                + "\",\"email\":\"customer" + n + "@example.com\"}}";
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("kafka_dlt-exception-fqcn", "com.example.shop.PaymentDeclinedException");
+        headers.put("kafka_dlt-exception-message",
+                "Card declined for customer" + n + "@example.com, phone +1 415 555 0134");
+        headers.put("kafka_dlt-original-topic", ORDERS);
+        headers.put("kafka_dlt-original-partition", "0");
+        headers.put("kafka_dlt-original-offset", Long.toString(n));
+        return new Rec(ORDERS_DLQ, "order-" + n, json.getBytes(StandardCharsets.UTF_8), headers);
     }
 
     private String order(long n) {

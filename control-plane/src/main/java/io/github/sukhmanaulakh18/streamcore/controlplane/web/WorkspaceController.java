@@ -16,6 +16,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceDele
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceSettings;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceSettingsService;
 import java.net.URI;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -162,9 +163,14 @@ public class WorkspaceController {
         return ResponseEntity.noContent().build();
     }
 
+    /** {@code signedIn} lets the invite page skip asking who the visitor is, which fails when they are signed out. */
+    public record InvitePreview(String workspaceName, String role, Instant expiresAt, boolean signedIn) {}
+
     @GetMapping("/invites/{token}")
-    public InviteService.Preview previewInvite(@PathVariable String token) {
-        return invites.preview(token);
+    public InvitePreview previewInvite(@PathVariable String token) {
+        InviteService.Preview preview = invites.preview(token);
+        boolean signedIn = CallerAuthentication.current().filter(Caller.User.class::isInstance).isPresent();
+        return new InvitePreview(preview.workspaceName(), preview.role(), preview.expiresAt(), signedIn);
     }
 
     @PostMapping("/invites/{token}")

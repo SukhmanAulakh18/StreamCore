@@ -35,9 +35,11 @@ public class ClusterService {
     private final WorkspaceTx tx;
     private final AuditLog audit;
     private final CredentialStore store;
+    private final List<ClusterDeletionHook> deletionHooks;
 
     public ClusterService(ClusterRepository repository, StreamcoreProperties properties, WorkspaceTx tx, AuditLog audit,
-            CredentialStore store) {
+            CredentialStore store, List<ClusterDeletionHook> deletionHooks) {
+        this.deletionHooks = deletionHooks;
         this.store = store;
         this.repository = repository;
         this.properties = properties;
@@ -233,7 +235,11 @@ public class ClusterService {
     public void delete(UUID ws, String clusterId) {
         UUID id = parseId(clusterId);
         tx.inWorkspace(ws, () -> {
+            if (!repository.lock(ws, id)) {
+                throw ApiException.notFound("Cluster");
+            }
             Cluster c = repository.find(ws, id).orElseThrow(() -> ApiException.notFound("Cluster"));
+            deletionHooks.forEach(hook -> hook.beforeDelete(ws, id, c.name()));
             repository.delete(ws, id);
             audit.append(ws, "cluster.deleted", id.toString(), Map.of("name", c.name()));
         });

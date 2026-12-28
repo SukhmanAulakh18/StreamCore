@@ -95,6 +95,8 @@ public final class DemoApp implements AutoCloseable {
         return p;
     }
 
+    private static final long FAILURE_EVERY_MS = 20_000;
+
     private void produce() {
         RecordGenerator gen = new RecordGenerator(config.seed());
         java.util.Random topicPicker = new java.util.Random(config.seed() ^ 0x5DEECE66DL);
@@ -102,12 +104,17 @@ public final class DemoApp implements AutoCloseable {
         double perTick = config.rate() * tickMs / 1000.0;
         double owed = 0;
         long nextXss = 0;
+        long nextFailure = 0;
         try {
             while (running) {
                 long now = System.currentTimeMillis();
                 if (now >= nextXss) {
                     send(gen.xssEvent());
                     nextXss = now + 60_000;
+                }
+                if (now >= nextFailure) {
+                    send(gen.failedOrder());
+                    nextFailure = now + FAILURE_EVERY_MS;
                 }
                 owed += perTick;
                 for (; owed >= 1; owed--) {

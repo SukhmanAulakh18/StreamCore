@@ -1,0 +1,124 @@
+{
+ "id": "single-lag-slow-growing-batched",
+ "title": "Batch consumer slowly losing ground",
+ "origin": "synthetic",
+ "split": "heldout",
+ "description": "A consumer that commits large batches ends the window a little further behind than it began, with minutes of traffic waiting.",
+ "snapshot": {
+  "clusterId": "eval-single-lag-slow-growing-batched",
+  "firstAt": "2026-01-01T00:00:00Z",
+  "secondAt": "2026-01-01T00:00:15Z",
+  "windowMillis": 15000,
+  "cluster": {
+   "brokerCount": 1,
+   "controllerId": 1
+  },
+  "topics": [
+   {
+    "name": "orders",
+    "internal": false,
+    "dlq": false,
+    "partitions": [
+     {
+      "partition": 0,
+      "leader": 1,
+      "replicas": [
+       1
+      ],
+      "isr": [
+       1
+      ],
+      "startOffset": 0,
+      "endOffset1": 5000,
+      "endOffset2": 5070
+     },
+     {
+      "partition": 1,
+      "leader": 1,
+      "replicas": [
+       1
+      ],
+      "isr": [
+       1
+      ],
+      "startOffset": 0,
+      "endOffset1": 5007,
+      "endOffset2": 5077
+     },
+     {
+      "partition": 2,
+      "leader": 1,
+      "replicas": [
+       1
+      ],
+      "isr": [
+       1
+      ],
+      "startOffset": 0,
+      "endOffset1": 5014,
+      "endOffset2": 5084
+     }
+    ]
+   }
+  ],
+  "groups": [
+   {
+    "id": "invoicing",
+    "state1": "STABLE",
+    "state2": "STABLE",
+    "members": 1,
+    "partitions": [
+     {
+      "topic": "orders",
+      "partition": 0,
+      "committed1": 4000,
+      "committed2": 4049,
+      "endOffset1": 5000,
+      "endOffset2": 5070,
+      "ownerMemberId": "consumer-invoicing-1-0000"
+     },
+     {
+      "topic": "orders",
+      "partition": 1,
+      "committed1": 4007,
+      "committed2": 4056,
+      "endOffset1": 5007,
+      "endOffset2": 5077,
+      "ownerMemberId": "consumer-invoicing-1-0000"
+     },
+     {
+      "topic": "orders",
+      "partition": 2,
+      "committed1": 4014,
+      "committed2": 4063,
+      "endOffset1": 5014,
+      "endOffset2": 5084,
+      "ownerMemberId": "consumer-invoicing-1-0000"
+     }
+    ]
+   }
+  ],
+  "limits": {
+   "maxTopics": 500,
+   "maxGroups": 200,
+   "topicsCapped": false,
+   "groupsCapped": false
+  }
+ },
+ "expected": {
+  "primary": "consumer-lag-growing",
+  "runbook": "consumer-lag-growing",
+  "causes": [
+   "consumer-lag-growing"
+  ],
+  "evidence": [
+   {
+    "kind": "group",
+    "group": "invoicing"
+   }
+  ],
+  "forbidden": [
+   "stuck-consumer"
+  ]
+ }
+}

@@ -200,6 +200,20 @@ class CliTest {
         assertThat(fake.requests).anySatisfy(q -> assertThat(q.path()).endsWith("/cancel"));
     }
 
+    /** Cancelling a running replay only takes the request; the state printed is the one after the worker stopped. */
+    @Test
+    void cancelPrintsTheStateAfterTheCancel() {
+        String running = FakeApi.recorded("replay").replaceFirst("\"status\"\\s*:\\s*\"\\w+\"", "\"status\":\"running\"");
+        fake.on("POST", REPLAYS + "/" + REPLAY + "/cancel", 200, running);
+        fake.on("GET", REPLAYS + "/" + REPLAY, 200,
+                running.replaceFirst("\"status\":\"running\"", "\"status\":\"cancelled\""));
+
+        Result r = run("replay", "cancel", REPLAY);
+
+        assertThat(r.code()).as(r.err()).isZero();
+        assertThat(r.out()).contains(": cancelled").doesNotContain(": running");
+    }
+
     @Test
     void aSandboxReplayIsApprovedWithoutAConfirmationTopic() {
         fake.on("POST", REPLAYS + "/" + REPLAY + "/approve", 200, FakeApi.recorded("replay"));
@@ -252,6 +266,40 @@ class CliTest {
         assertThat(matches(examples, "groups lag \\S+ (\\S+)")).isNotEmpty().isSubsetOf(groups);
         assertThat(matches(examples, "(?:--\\w+-cluster|describe|lag|list|diagnose) (local-\\S+)"))
                 .isNotEmpty().isSubsetOf(clusters);
+    }
+
+    /** A documented {@code docker compose run|exec|logs ... SERVICE} must name a service of one of the two stacks. */
+    @Test
+    void documentedComposeCommandsNameRealServices() throws IOException {
+        var services = new java.util.HashSet<String>();
+        for (String file : List.of("../docker-compose.yml", "../deploy/production/compose.yaml")) {
+            String yaml = Files.readString(Path.of(file));
+            String block = yaml.substring(yaml.indexOf("\nservices:") + 10);
+            block = block.split("\n(?=[a-z])", 2)[0];
+            services.addAll(matches(block, "(?m)^  ([a-z0-9_-]+):"));
+        }
+        assertThat(services).contains("app", "postgres").doesNotContain("control-plane");
+
+        var documents = new java.util.ArrayList<Path>(List.of(Path.of("../README.md")));
+        for (String dir : List.of("../docs", "../deploy", "../scripts")) {
+            try (var tree = Files.walk(Path.of(dir))) {
+                tree.filter(f -> f.toString().endsWith(".md") || f.toString().endsWith(".sh")).forEach(documents::add);
+            }
+        }
+        var unknown = new java.util.ArrayList<String>();
+        int checked = 0;
+        for (Path document : documents) {
+            String text = Files.readString(document).replace("\\\n", " ");
+            for (String service : matches(text, "\\bcompose (?:run|exec|logs|up|pull|restart|stop|start|ps)"
+                    + "(?: +-{1,2}[A-Za-z][\\w-]*(?:=\\S+)?)* +([a-z][a-z0-9_-]*)(?![\\w=-])")) {
+                checked++;
+                if (!services.contains(service)) {
+                    unknown.add(document + ": " + service);
+                }
+            }
+        }
+        assertThat(checked).isGreaterThan(10);
+        assertThat(unknown).isEmpty();
     }
 
     private static List<String> matches(String text, String regex) {

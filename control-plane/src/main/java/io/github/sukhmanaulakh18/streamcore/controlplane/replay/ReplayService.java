@@ -134,6 +134,9 @@ public class ReplayService {
                 (plan.production() || !targetCluster.isSandbox()) && settings.requiresSecondApprover(ws);
         try {
             Job created = tx.inWorkspace(ws, () -> {
+                if (!repository.holdClusters(ws, job.source().clusterId(), job.target().clusterId())) {
+                    throw ApiException.notFound("Cluster");
+                }
                 repository.insert(ws, idempotencyKey, job, requestedBy);
                 if (origin != null) {
                     origin.link().accept(job.id());
@@ -259,7 +262,9 @@ public class ReplayService {
         Source s = j.source();
         Plan p = j.plan();
         return new Job(j.id(), j.status(),
-                new Source(s.clusterId(), s.topic(), s.partition(), s.fromOffset(), s.toOffset(), null), j.target(),
+                new Source(s.clusterId(), s.topic(), s.partition(), s.fromOffset(), s.toOffset(), null,
+                        s.clusterName()),
+                j.target(),
                 j.options(), new Plan(p.records(), p.bytes(), p.firstOffset(), p.lastOffset(), p.production(),
                         p.samples().stream().map(Event::withoutContent).toList()),
                 j.recordsDone(), j.lastSourceOffset(), j.requestedBy(), j.approvedBy(), j.createdAt(), j.updatedAt(),

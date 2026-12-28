@@ -38,7 +38,7 @@ public class ReplayRepository {
 
     private static final String SELECT = """
             select j.id, j.workspace_id, j.status, j.source::text as source, j.target::text as target,
-                   j.options::text as options, j.plan::text as plan, j.source_cluster_id, j.target_cluster_id,
+                   j.source_cluster_name, j.target_cluster_name, j.options::text as options, j.plan::text as plan, j.source_cluster_id, j.target_cluster_id,
                    j.records_done, j.last_source_offset, j.cancel_requested, j.lease_owner, j.lease_until,
                    j.approved_target_sandbox, j.approved_target_bootstrap, j.created_at, j.updated_at, j.expires_at, j.error, j.proposal_report_id,
                    ru.id as req_id, ru.email as req_email, ru.display_name as req_name,
@@ -64,7 +64,8 @@ public class ReplayRepository {
                 : new UserView(rs.getObject("app_id", UUID.class), rs.getString("app_email"), rs.getString("app_name"));
         Job job = new Job(
                 rs.getObject("id", UUID.class), rs.getString("status"),
-                json.readValue(rs.getString("source"), Source.class), json.readValue(rs.getString("target"), Target.class),
+                json.readValue(rs.getString("source"), Source.class).named(rs.getString("source_cluster_name")),
+                json.readValue(rs.getString("target"), Target.class).named(rs.getString("target_cluster_name")),
                 json.readValue(rs.getString("options"), Options.class), json.readValue(rs.getString("plan"), Plan.class),
                 rs.getLong("records_done"), rs.getObject("last_source_offset", Long.class),
                 new UserView(rs.getObject("req_id", UUID.class), rs.getString("req_email"), rs.getString("req_name")),
@@ -158,6 +159,44 @@ public class ReplayRepository {
                 where workspace_id = :ws and id = :id and status = 'planned' and expires_at <= :now
                 """)
                 .param("now", Timestamp.from(now)).param("ws", workspaceId).param("id", id).update() > 0, "expired");
+    }
+
+    /** A replay that has not finished and may still write. */
+    public record OpenJob(UUID id, String status) {}
+
+    /** The planned, approved and running replays that read or write the cluster, row-locked. */
+    public List<OpenJob> lockOpen(UUID workspaceId, UUID clusterId) {
+        return jdbc.sql("""
+                select id, status from replay_jobs
+                where workspace_id = :ws and (source_cluster_id = :cluster or target_cluster_id = :cluster)
+                  and status in ('planned', 'approved', 'running')
+                order by id for update""")
+                .param("ws", workspaceId).param("cluster", clusterId)
+                .query((rs, i) -> new OpenJob(rs.getObject("id", UUID.class), rs.getString("status"))).list();
+    }
+
+    public void rememberClusterName(UUID workspaceId, UUID clusterId, String name) {
+        jdbc.sql("""
+                update replay_jobs
+                set source_cluster_name = case when source_cluster_id = :cluster then :name else source_cluster_name end,
+                    target_cluster_name = case when target_cluster_id = :cluster then :name else target_cluster_name end
+                where workspace_id = :ws and (source_cluster_id = :cluster or target_cluster_id = :cluster)""")
+                .param("ws", workspaceId).param("cluster", clusterId).param("name", name).update();
+    }
+
+    public void cancelForDeletedCluster(UUID workspaceId, UUID id, String reason, Instant now) {
+        counted(jdbc.sql("""
+                update replay_jobs set status = 'cancelled', error = :reason, updated_at = :now
+                where workspace_id = :ws and id = :id and status in ('planned', 'approved')""")
+                .param("reason", reason).param("now", Timestamp.from(now)).param("ws", workspaceId).param("id", id)
+                .update() > 0, "cancelled");
+    }
+
+    /** False when either cluster is gone; holds both against deletion until the transaction ends. */
+    public boolean holdClusters(UUID workspaceId, UUID source, UUID target) {
+        return jdbc.sql("select id from clusters where workspace_id = :ws and id in (:source, :target) for share")
+                .param("ws", workspaceId).param("source", source).param("target", target)
+                .query(UUID.class).list().size() == (source.equals(target) ? 1 : 2);
     }
 
     /** approved (not yet picked up) to cancelled. */

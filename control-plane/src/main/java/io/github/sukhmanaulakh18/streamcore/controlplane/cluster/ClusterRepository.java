@@ -46,6 +46,12 @@ public class ClusterRepository {
     }
 
     /** Insert; credentials, when given, are already encrypted. */
+    /** Locks the row until the transaction ends; false when there is no such cluster. */
+    public boolean lock(UUID workspaceId, UUID id) {
+        return jdbc.sql("select id from clusters where workspace_id = :ws and id = :id for update")
+                .param("ws", workspaceId).param("id", id).query(UUID.class).optional().isPresent();
+    }
+
     public Cluster insert(UUID workspaceId, Cluster c, StoredCredentials creds) {
         return jdbc.sql("insert into clusters (id, workspace_id, name, bootstrap_servers, security_protocol,"
                         + " credentials_ciphertext, credentials_key_id, credential_summary, is_sandbox, created_at, updated_at)"

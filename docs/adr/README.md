@@ -37,3 +37,5 @@ One file per decision, never edited after it is accepted (supersede it with a ne
 | [0031](0031-account-recovery-on-the-host.md) | Account recovery is a command on the host | Accepted |
 | [0032](0032-topic-creation.md) | StreamCore may create topics | Accepted |
 | [0033](0033-workspace-deletion.md) | Deleting a workspace keeps its audit chain | Accepted |
+| [0034](0034-value-pattern-masking.md) | Personal data is masked by value as well as by field name | Accepted |
+| [0035](0035-audit-log-reading.md) | Reading the audit log: action prefixes and names resolved at read time | Accepted |

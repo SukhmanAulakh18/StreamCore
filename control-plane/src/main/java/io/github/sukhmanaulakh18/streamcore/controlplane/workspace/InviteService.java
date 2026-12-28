@@ -2,6 +2,7 @@ package io.github.sukhmanaulakh18.streamcore.controlplane.workspace;
 
 import io.github.sukhmanaulakh18.streamcore.controlplane.apikey.ApiKeyRepository;
 import io.github.sukhmanaulakh18.streamcore.controlplane.apikey.ApiKeys;
+import io.github.sukhmanaulakh18.streamcore.controlplane.audit.AuditActor;
 import io.github.sukhmanaulakh18.streamcore.controlplane.audit.AuditLog;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Caller;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Role;
@@ -134,8 +135,11 @@ public class InviteService {
             throw ApiException.notFound("Invite");
         }
         workspaces.addMember(open.workspaceId(), userId, open.role());
-        audit.append(open.workspaceId(), "invite.accepted", open.id().toString(), Map.of("email", email));
-        audit.append(open.workspaceId(), "member.joined", userId.toString(), Map.of("email", email, "role", open.role()));
+        // The joining user is the actor: during registration there is no signed-in caller to take it from.
+        AuditActor joiner = new AuditActor("user", userId, email);
+        audit.append(open.workspaceId(), joiner, "invite.accepted", open.id().toString(), Map.of("email", email));
+        audit.append(open.workspaceId(), joiner, "member.joined", userId.toString(),
+                Map.of("email", email, "role", open.role()));
     }
 
     private static Invite view(InviteRepository.Listed i) {

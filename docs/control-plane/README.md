@@ -55,7 +55,7 @@ register, login and the invite preview needs a caller: a session, an API key or 
   `POST /api/v1/workspaces/{ws}/audit-events/verification` recomputes the chain and reports `firstBrokenId`. In production a
   nightly job also checks every chain against earlier anchors kept in a locked S3 bucket (`docs/runbooks/audit-chain.md`). Details never hold passwords, keys or credentials. A
   trigger rejects UPDATE, DELETE and TRUNCATE. Truncating the tail of a chain (removing the newest rows) is not detectable
-  without an external anchor.
+  without an external anchor. `?action=` matches an action and everything below it (`replay` finds `replay.*`), and each event carries a `targetLabel`, the target's current name in that workspace (ADR-0035).
 
 ### Database roles
 
@@ -196,7 +196,7 @@ Spring Boot's usual relaxed binding applies: `streamcore.events.preview-bytes` c
 | `streamcore.crypto.rewrap` (`--streamcore.crypto.rewrap=true`) | `false` | Admin action: re-wrap every stored data key under the primary key, then exit. |
 | `streamcore.events.preview-bytes` | `4096` | Maximum size of a payload preview in UTF-8 bytes (base64: characters). |
 | `streamcore.events.scan-deadline-ms` | `5000` | Overall time budget of one event scan. |
-| `streamcore.events.redact-fields` | `password, passwd, secret, token, accesstoken, refreshtoken, apikey, authorization, cookie, ssn, creditcard, cardnumber, cvv, pin, privatekey, email, emailaddress, phone, phonenumber, address` | Field names whose JSON values are replaced. Matching ignores case, `-` and `_`. |
+| `streamcore.events.redact-fields` | `password, passwd, secret, token, accesstoken, refreshtoken, apikey, authorization, cookie, ssn, creditcard, cardnumber, cvv, pin, privatekey, email, emailaddress, phone, phonenumber, address` | Field names whose JSON values are replaced. Matching ignores case and separators; [further names and value patterns](#redaction-threats-t-9-and-t-35) are redacted whatever this list says. |
 | `streamcore.topics.max-partitions` | `100` | Most partitions a topic created through StreamCore may have. |
 | `streamcore.topics.creations-per-minute` | `10` | Topics one workspace may create per minute, per instance. |
 | `streamcore.kafka.request-timeout-ms` | `5000` | Kafka `request.timeout.ms` for every client. |
@@ -210,7 +210,7 @@ Spring Boot's usual relaxed binding applies: `streamcore.events.preview-bytes` c
 | `streamcore.diagnostics.reports-per-cluster` | `100` | Newest reports kept per cluster; older ones are deleted the same way. |
 | `streamcore.diagnostics.window` | `15s` | Time between the two samples of a diagnostic report; above 0, at most 30s ([diagnostics](../diagnostics/README.md)). |
 | `streamcore.diagnostics.max-topics` / `.max-groups` | `500` / `200` | Most topics and consumer groups read into a snapshot. |
-| `streamcore.diagnostics.thresholds.skew-min-messages` / `.skew-ratio` / `.lag-growth-min` / `.lag-min` / `.skew-min-growth` / `.lag-growth-share-min` | `1000` / `3.0` / `100` / `1000` / `100` / `0.05` | Rule thresholds. |
+| `streamcore.diagnostics.thresholds.skew-min-messages` / `.skew-ratio` / `.lag-growth-min` / `.lag-min` / `.skew-min-growth` / `.lag-growth-share-min` / `.lag-slow-growth-min` / `.lag-slow-growth-share-min` / `.lag-backlog-seconds-min` | `1000` / `3.0` / `100` / `1000` / `100` / `0.05` / `30` / `0.2` / `60` | Rule thresholds. |
 | `streamcore.diagnostics.model.provider` | `none` | `none` or `anthropic`; `anthropic` needs the environment variable `ANTHROPIC_API_KEY` ([optional model](../diagnostics/README.md#optional-model)). |
 | `streamcore.diagnostics.model.model` / `.effort` | `claude-opus-5-6` / `medium` | Model id and effort. |
 | `streamcore.diagnostics.model.max-turns` / `.max-tokens` | `8` (at most 16) / `16000` | Most requests per report; output limit per request. |
@@ -357,21 +357,29 @@ signed-in session. Deletion is refused while a replay or lab run is running, or 
 It removes the workspace's rows in one transaction and changes nothing on Kafka. The workspace's audit chain is kept, and
 the global chain records `workspace.deleted` with its length and head hash (ADR-0033, threat T-34).
 
-## Redaction (threat T-9)
+## Redaction (threats T-9 and T-35)
 
 - A value is decoded in this order: null stays null; valid UTF-8 that parses as a JSON object or array is `json`; other
   valid UTF-8 is `utf8`; anything else is `base64`.
-- For `json`, every field whose normalised name (lower case, `-` and `_` removed) is in the deny list gets the value
-  `"[REDACTED]"`, in nested objects and arrays, and the document is re-serialised compactly. `redacted` is `true` when
-  something was replaced.
+- **By name.** For `json`, every field whose name is redacted gets the value `"[REDACTED]"`, in nested objects and
+  arrays, and the document is re-serialised compactly. A header with such a name has its value replaced too. Names are
+  compared in lower case without separators. A name is redacted when it is on the configured list (below), when it
+  contains `email`, `phone`, `mobile`, `address`, `password`, `secret`, `token`, `creditcard`, `debitcard` or
+  `cardnumber` (`mobileNumber`, `customer_email`, `authToken`), or when `ssn`, `card` or `iban` is one of its words
+  (`userSSN`, `payment-card`; not `className` or `discardReason`).
+- **By value.** In every text (keys, values, header values, failure reasons, JSON field names), whatever it is called,
+  email addresses become `[email]`, phone numbers `[phone]` and Luhn-valid card numbers `[card]`; only the match is
+  replaced ([ADR-0034](../adr/0034-value-pattern-masking.md) has the exact shapes). Bare digit runs are never phone
+  numbers. Base64 content holding one of these is shown as `[REDACTED]` as a whole.
+- `redacted` is `true` when something was replaced or masked.
 - The `filter` parameter matches the redacted text of the key and value, so it cannot be used to probe a hidden value.
-- A header whose name is on the deny list has its value replaced by `[REDACTED]`.
-- The default list covers credentials, card data and `email`, `emailAddress`, `phone`, `phoneNumber` and `address`. A name
-  must match whole: `customerEmail` is not `email`. Setting `streamcore.events.redact-fields` replaces the list. Redaction
-  is the same for every role, owners included; `payloadMinRole` decides who sees payloads at all.
-- Limitation: redaction applies to text that parses as a JSON object or array. A secret inside plain text, malformed
-  JSON, or an encoding the control plane does not parse (Avro, Protobuf, base64) is shown as is. Event payloads are
-  never logged and never stored.
+- The configured list (`streamcore.events.redact-fields`, which replaces the default) covers credentials, card data,
+  email, phone and address. Redaction is the same for every role, owners included; `payloadMinRole` decides who sees
+  payloads at all. Replay copies the original bytes; only what StreamCore shows is redacted.
+- Limitation: pattern masking is best effort. Name matching applies only to JSON and headers; a password inside plain
+  text or malformed JSON, a person's name, a postal address in a sentence, a phone number written without `+`, the
+  North American shape or a leading `0`, and encodings the control plane does not parse (Avro, Protobuf) can be shown
+  as is. Header names are not masked. Event payloads are never logged and never stored.
 
 ## Webhooks (ADR-0029)
 

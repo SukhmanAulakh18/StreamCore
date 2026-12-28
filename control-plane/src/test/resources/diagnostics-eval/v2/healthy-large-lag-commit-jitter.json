@@ -1,0 +1,118 @@
+{
+ "id": "healthy-large-lag-commit-jitter",
+ "title": "Large steady backlog whose measured lag wobbles with commit timing",
+ "origin": "synthetic",
+ "split": "heldout",
+ "description": "The group is far behind but keeps pace: the lag reads a few records higher in the second sample because of when it committed.",
+ "snapshot": {
+  "clusterId": "eval-healthy-large-lag-commit-jitter",
+  "firstAt": "2026-01-01T00:00:00Z",
+  "secondAt": "2026-01-01T00:00:15Z",
+  "windowMillis": 15000,
+  "cluster": {
+   "brokerCount": 1,
+   "controllerId": 1
+  },
+  "topics": [
+   {
+    "name": "orders",
+    "internal": false,
+    "dlq": false,
+    "partitions": [
+     {
+      "partition": 0,
+      "leader": 1,
+      "replicas": [
+       1
+      ],
+      "isr": [
+       1
+      ],
+      "startOffset": 0,
+      "endOffset1": 5000,
+      "endOffset2": 5050
+     },
+     {
+      "partition": 1,
+      "leader": 1,
+      "replicas": [
+       1
+      ],
+      "isr": [
+       1
+      ],
+      "startOffset": 0,
+      "endOffset1": 5007,
+      "endOffset2": 5057
+     },
+     {
+      "partition": 2,
+      "leader": 1,
+      "replicas": [
+       1
+      ],
+      "isr": [
+       1
+      ],
+      "startOffset": 0,
+      "endOffset1": 5014,
+      "endOffset2": 5064
+     }
+    ]
+   }
+  ],
+  "groups": [
+   {
+    "id": "billing-service",
+    "state1": "STABLE",
+    "state2": "STABLE",
+    "members": 1,
+    "partitions": [
+     {
+      "topic": "orders",
+      "partition": 0,
+      "committed1": 4333,
+      "committed2": 4375,
+      "endOffset1": 5000,
+      "endOffset2": 5050,
+      "ownerMemberId": "consumer-billing-service-1-0000"
+     },
+     {
+      "topic": "orders",
+      "partition": 1,
+      "committed1": 4340,
+      "committed2": 4382,
+      "endOffset1": 5007,
+      "endOffset2": 5057,
+      "ownerMemberId": "consumer-billing-service-1-0000"
+     },
+     {
+      "topic": "orders",
+      "partition": 2,
+      "committed1": 4348,
+      "committed2": 4390,
+      "endOffset1": 5014,
+      "endOffset2": 5064,
+      "ownerMemberId": "consumer-billing-service-1-0000"
+     }
+    ]
+   }
+  ],
+  "limits": {
+   "maxTopics": 500,
+   "maxGroups": 200,
+   "topicsCapped": false,
+   "groupsCapped": false
+  }
+ },
+ "expected": {
+  "primary": "none",
+  "runbook": null,
+  "causes": [],
+  "evidence": [],
+  "forbidden": [
+   "consumer-lag-growing",
+   "stuck-consumer"
+  ]
+ }
+}

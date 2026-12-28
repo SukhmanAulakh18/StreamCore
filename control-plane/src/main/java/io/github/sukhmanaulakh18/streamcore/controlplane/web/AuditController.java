@@ -2,6 +2,7 @@ package io.github.sukhmanaulakh18.streamcore.controlplane.web;
 
 import io.github.sukhmanaulakh18.streamcore.controlplane.audit.AuditEvent;
 import io.github.sukhmanaulakh18.streamcore.controlplane.audit.AuditLog;
+import io.github.sukhmanaulakh18.streamcore.controlplane.audit.AuditTargets;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Role;
 import io.github.sukhmanaulakh18.streamcore.controlplane.db.WorkspaceTx;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.MinRole;
@@ -20,10 +21,12 @@ public class AuditController {
     public record Verification(boolean ok, long checked, Long firstBrokenId) {}
 
     private final AuditLog audit;
+    private final AuditTargets targets;
     private final WorkspaceTx tx;
 
-    public AuditController(AuditLog audit, WorkspaceTx tx) {
+    public AuditController(AuditLog audit, AuditTargets targets, WorkspaceTx tx) {
         this.audit = audit;
+        this.targets = targets;
         this.tx = tx;
     }
 
@@ -44,7 +47,10 @@ public class AuditController {
             }
         }
         Long beforeId = before;
-        List<AuditEvent> rows = tx.inWorkspace(ctx.id(), () -> audit.page(ctx.id(), beforeId, action, size + 1));
+        // "replay.*" and "replay." mean the same as "replay".
+        String prefix = action == null ? null : action.replaceFirst("\\.\\*?$", "");
+        List<AuditEvent> rows = tx.inWorkspace(ctx.id(),
+                () -> targets.label(ctx.id(), audit.page(ctx.id(), beforeId, prefix, size + 1)));
         List<AuditEvent> items = rows.stream().limit(size).toList();
         return new Paging.Page<>(items,
                 rows.size() > size ? Cursors.encodeText(String.valueOf(items.get(size - 1).id())) : null);

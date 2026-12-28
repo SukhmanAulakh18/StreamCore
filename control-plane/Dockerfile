@@ -31,6 +31,7 @@ COPY lab-sample/src/main lab-sample/src/main
 COPY control-plane/src control-plane/src
 # Bundled into the jar by processResources.
 COPY docs/runbooks/kafka-incidents.md docs/runbooks/
+COPY docs/api/openapi.yaml docs/api/
 COPY --from=console /console/dist /console/dist
 # Declared here so that a new version does not invalidate the dependency layer above. Empty keeps gradle.properties.
 ARG VERSION=""

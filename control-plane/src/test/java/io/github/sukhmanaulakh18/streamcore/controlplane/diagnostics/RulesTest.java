@@ -85,7 +85,7 @@ class RulesTest {
 
     @Test
     void thresholdsRejectAZeroSkewMinGrowth() {
-        assertThatThrownBy(() -> new Thresholds(1000, 3.0, 100, 1000, 0, 0.05)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Thresholds(1000, 3.0, 100, 1000, 0, 0.05, 30, 0.2, 60)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -107,8 +107,8 @@ class RulesTest {
                                 org.assertj.core.groups.Tuple.tuple("total-lag-first", "900"),
                                 org.assertj.core.groups.Tuple.tuple("total-lag-growth", "100"),
                                 org.assertj.core.groups.Tuple.tuple("total-lag-second", "1000")));
-        // growth 99; lag 999; large but shrinking
-        for (GroupPart g : List.of(group("g", "STABLE", 1, offsets(0, 0, 0, 901, 1000, "m")),
+        // growth 99 at a small share of the traffic; lag 999; large but shrinking
+        for (GroupPart g : List.of(group("g", "STABLE", 1, offsets(0, 0, 501, 1000, 1600, "m")),
                 group("g", "STABLE", 1, offsets(0, 0, 0, 800, 999, "m")),
                 group("g", "STABLE", 1, offsets(0, 0, 4000, 9000, 9000, "m")))) {
             assertThat(run(Rules.CONSUMER_LAG_GROWING, groups(g))).isEmpty();
@@ -124,6 +124,24 @@ class RulesTest {
         // The same rise with little traffic is lag growth.
         GroupPart quiet = group("g", "STABLE", 1, offsets(0, 10_000, 10_000, 12_520, 12_730, "m"));
         assertThat(run(Rules.CONSUMER_LAG_GROWING, groups(quiet))).singleElement();
+    }
+
+    @Test
+    void slowGrowthCountsWhenItIsALargeShareOfTheTrafficAndMinutesAreWaiting() {
+        // The demo stack in a 15 s window: 150 records arrive, 100 are committed, over 2000 wait.
+        GroupPart slow = group("g", "STABLE", 1, offsets(0, 0, 100, 2314, 2464, "m"));
+        assertThat(run(Rules.CONSUMER_LAG_GROWING, groups(slow))).singleElement()
+                .satisfies(f -> assertThat(f.evidence()).extracting(Evidence::metric, Evidence::value).contains(
+                        org.assertj.core.groups.Tuple.tuple("lag-in-seconds-of-traffic", "78.80"),
+                        org.assertj.core.groups.Tuple.tuple("total-lag-growth", "50")));
+        // Each condition on its own (the window here is 5 s): growth 29 (below 30); share 0.19; 51 s of traffic
+        // waiting; lag below 1000.
+        for (GroupPart g : List.of(group("g", "STABLE", 1, offsets(0, 0, 0, 2000, 2029, "m")),
+                group("g", "STABLE", 1, offsets(0, 0, 162, 5000, 5200, "m")),
+                group("g", "STABLE", 1, offsets(0, 0, 150, 2000, 2200, "m")),
+                group("g", "STABLE", 1, offsets(0, 0, 20, 900, 970, "m")))) {
+            assertThat(run(Rules.CONSUMER_LAG_GROWING, groups(g))).isEmpty();
+        }
     }
 
     @Test
@@ -263,6 +281,6 @@ class RulesTest {
 
     @Test
     void thresholdsAreValidated() {
-        assertThatThrownBy(() -> new Thresholds(1, 1.0, 1, 1, 1, 0.05)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Thresholds(1, 1.0, 1, 1, 1, 0.05, 30, 0.2, 60)).isInstanceOf(IllegalArgumentException.class);
     }
 }

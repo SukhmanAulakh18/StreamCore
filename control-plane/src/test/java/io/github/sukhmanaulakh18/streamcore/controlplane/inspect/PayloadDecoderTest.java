@@ -38,7 +38,7 @@ class PayloadDecoderTest {
                 """.getBytes(StandardCharsets.UTF_8), false).payload();
         assertThat(p.text()).isEqualTo("{\"Email\":\"[REDACTED]\",\"e-mail\":\"[REDACTED]\",\"customer\":"
                 + "{\"email_address\":\"[REDACTED]\",\"phone\":\"[REDACTED]\",\"phoneNumber\":\"[REDACTED]\","
-                + "\"list\":[{\"ADDRESS\":\"[REDACTED]\"}]},\"customerEmail\":\"a@b.test\"}");
+                + "\"list\":[{\"ADDRESS\":\"[REDACTED]\"}]},\"customerEmail\":\"[REDACTED]\"}");
     }
 
     @Test
@@ -72,9 +72,9 @@ class PayloadDecoderTest {
     @Test
     void fieldNamesAreNormalizedBeforeMatching() {
         Payload p = decode("{\"Api-Key\":\"1\",\"API_KEY\":\"2\",\"APIKEY\":\"3\",\"Credit_Card\":\"4\","
-                + "\"user-name\":\"keep\",\"passwordHint\":\"keep\"}");
+                + "\"user-name\":\"keep\",\"passwordHint\":\"[REDACTED]\"}");
         assertThat(p.text()).isEqualTo("{\"Api-Key\":\"[REDACTED]\",\"API_KEY\":\"[REDACTED]\",\"APIKEY\":\"[REDACTED]\","
-                + "\"Credit_Card\":\"[REDACTED]\",\"user-name\":\"keep\",\"passwordHint\":\"keep\"}");
+                + "\"Credit_Card\":\"[REDACTED]\",\"user-name\":\"keep\",\"passwordHint\":\"[REDACTED]\"}");
     }
 
     @Test

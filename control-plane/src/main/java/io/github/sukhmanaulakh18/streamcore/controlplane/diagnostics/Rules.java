@@ -206,15 +206,29 @@ public final class Rules {
             long grown = second - first;
             // Relative to traffic: on a busy topic a small rise in lag is noise, not a group falling behind.
             double share = produced > 0 ? (double) grown / produced : 0;
-            if (grown > 0 && grown >= t.lagGrowthMin() && second >= t.lagMin() && share >= t.lagGrowthShareMin()) {
+            boolean fast = grown >= t.lagGrowthMin() && share >= t.lagGrowthShareMin();
+            // A consumer only somewhat slower than a quiet topic adds few records in one window but piles up a
+            // backlog: then a larger share of the traffic, and minutes of it already waiting, stand in for the size.
+            double backlogSeconds = produced > 0 ? second * (s.windowMillis() / 1000.0) / produced : 0;
+            boolean slow = grown >= t.lagSlowGrowthMin() && share >= t.lagSlowGrowthShareMin()
+                    && backlogSeconds >= t.lagBacklogSecondsMin();
+            if (grown > 0 && second >= t.lagMin() && (fast || slow)) {
+                List<Evidence> evidence = new ArrayList<>(List.of(
+                        group(g.id(), "total-lag-first", Long.toString(first), null),
+                        group(g.id(), "total-lag-second", Long.toString(second), ">= " + t.lagMin()),
+                        group(g.id(), "total-lag-growth", Long.toString(grown),
+                                ">= " + (fast ? t.lagGrowthMin() : t.lagSlowGrowthMin())),
+                        group(g.id(), "lag-growth-share-of-produced", decimal(share) + " (" + grown + " of "
+                                + produced + " produced)",
+                                ">= " + (fast ? t.lagGrowthShareMin() : t.lagSlowGrowthShareMin()))));
+                if (!fast) {
+                    evidence.add(group(g.id(), "lag-in-seconds-of-traffic", decimal(backlogSeconds),
+                            ">= " + t.lagBacklogSecondsMin()));
+                }
                 out.add(finding("consumer-lag-growing", Severity.WARNING,
                         "Lag of group " + g.id() + " is growing",
                         "The group is falling behind: its total lag rose between the two samples.",
-                        List.of(group(g.id(), "total-lag-first", Long.toString(first), null),
-                                group(g.id(), "total-lag-second", Long.toString(second), ">= " + t.lagMin()),
-                                group(g.id(), "total-lag-growth", Long.toString(grown), ">= " + t.lagGrowthMin()),
-                                group(g.id(), "lag-growth-share-of-produced", decimal(share) + " (" + grown + " of "
-                                        + produced + " produced)", ">= " + t.lagGrowthShareMin())),
+                        evidence,
                         "Compare the rate of incoming messages with the processing rate of the consumers.",
                         "Check whether more consumers (up to one per partition) are needed."));
             }

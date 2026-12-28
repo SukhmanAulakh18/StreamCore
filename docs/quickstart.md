@@ -61,8 +61,9 @@ Expected: you are signed in. The first account owns the workspace `local`. After
 ## 5. See the demo cluster
 
 1. Open **Clusters**. One cluster is already there: `local-compose`.
-2. Click `local-compose`. Expected: the topics `orders`, `payments` and `customer-events`, with message counts that are not zero. Personal fields such as `email` show as `[REDACTED]`. **Create topic** makes one of your own.
-3. Open **Consumer groups**. Expected: `billing-service`, `fulfillment` and `analytics`. The `fulfillment` group reads more slowly than `orders` is written, so its lag grows.
+2. Click `local-compose`. Expected: the topics `orders`, `payments`, `customer-events` and `orders.dlq`, with message counts that are not zero. Personal fields such as `email` show as `[REDACTED]`, and personal data inside other text as `[email]`, `[phone]` or `[card]`. **Create topic** makes one of your own.
+3. Open **Consumer groups**. Expected: `billing-service`, `fulfillment` and `analytics`. The `fulfillment` group reads more slowly than `orders` is written, so its lag grows; once it passes 1,000, a diagnosis (**Diagnostics**) reports it as growing.
+4. Open **DLQs**, then `orders.dlq`. The demo producer writes an invented failed order there every 20 seconds, with the standard dead letter headers. Expected: the failure reason reads `Card declined for [email], phone [phone]`; the address and number in the record are fake and are masked before they leave the server.
 
 If the lists are empty, wait a few seconds and reload. The demo producer creates the topics after Kafka is up.
 
@@ -148,4 +149,5 @@ Still stuck? File a [quickstart report](https://github.com/SukhmanAulakh18/Strea
 
 - [Running the stack with Docker Compose](deploy/compose.md): ports, volumes, the keyring.
 - [Control plane](control-plane/README.md): accounts, API, configuration.
+- The API of your installation: <http://localhost:8080/openapi.yaml> (OpenAPI; also linked at the foot of the console).
 - [Production stack](deploy/production.md): HTTPS, secrets and backups. Do not expose the local stack.

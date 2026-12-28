@@ -83,6 +83,10 @@ tasks.processResources {
     val runbook = rootProject.file("docs/runbooks/kafka-incidents.md")
     inputs.file(runbook)
     from(runbook) { into("runbooks") }
+    // The one source of the API description the running app serves at /openapi.yaml.
+    val openapi = rootProject.file("docs/api/openapi.yaml")
+    inputs.file(openapi)
+    from(openapi) { into("api-docs") }
     (project.findProperty("consoleDist") as String?)?.let { dist ->
         from(file(dist)) { into("static") }
     }

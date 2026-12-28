@@ -6,9 +6,27 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Walkthrough fixes: console and audit log
+
+- Console: on narrow screens, lists with actions (clusters, members, invites, API keys, access tokens, webhooks, SCIM groups, audit) show one card per row, so no action is off the side.
+- Console: the workspace navigation and cluster tabs wrap instead of being clipped on a phone.
+- Console: second-factor setup wraps the secret and address on a phone and shows one warning instead of two.
+- Console: the workspace danger zone lines up with the other settings blocks.
+- Console: guardrail changes show at once, say "Saving…" and "Saved", and go back with an error if refused.
+- Console: deleting a workspace or cluster, leaving, removing a member and revoking a key, token or invite are confirmed on the page.
+- Console: the suggested workspace address keeps the base letter of accented letters.
+- Audit: the action filter matches prefixes (`replay` finds every `replay.*` action).
+- Audit: rows name their target (`targetLabel` in the API) and keep the raw details behind "Details".
+- Audit: the joining user, not `system`, is the actor of new `invite.accepted` and `member.joined` events.
+- Console: the clusters page says what StreamCore can write instead of "Access is read-only".
+- Console: a Lab run says whether its result was expected, given the seeded bugs.
+- Console: the invite page no longer requests `/api/v1/me` for a signed-out visitor (`signedIn` in the invite preview).
+
 ### Changed
 
-- Event payloads now redact `email`, `emailAddress`, `phone`, `phoneNumber` and `address` by default ([redaction](docs/control-plane/README.md#redaction-threat-t-9)). An installation that sets `streamcore.events.redact-fields` keeps its own list.
+- Redaction also matches names that contain `email`, `phone`, `mobile`, `address`, `password`, `secret` or `token` (and `ssn`, `card`, `iban` as words), and masks email addresses, phone and card numbers inside any text ([ADR-0034](docs/adr/0034-value-pattern-masking.md)).
+- Deleting a cluster cancels its planned and approved replays and is refused while one is running; its replays keep showing its name.
+- Event payloads now redact `email`, `emailAddress`, `phone`, `phoneNumber` and `address` by default ([redaction](docs/control-plane/README.md#redaction-threats-t-9-and-t-35)). An installation that sets `streamcore.events.redact-fields` keeps its own list.
 - Renaming a workspace is for owners in a signed-in session; admins, API keys and access tokens get 403.
 - The build uses Gradle 9.9.4 (wrapper and build images).
 - Console: guardrails, webhooks and SCIM moved from Members to a new Settings page, which also renames the workspace.
@@ -16,12 +34,19 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Fixed
 
+- Email addresses and phone numbers in dead letter failure reasons and headers are masked wherever events are shown.
+- A consumer slowly falling behind a quiet topic is reported as `consumer-lag-growing` ([diagnostics](docs/diagnostics/README.md)).
+- `streamcore replay cancel` prints the state after the cancel, not the one before.
+- Documented `docker compose` commands name the `app` service, not `control-plane`.
+- The API description and README name topic creation among the writes to Kafka.
 - A slow consumer that had not reached every partition within the sample window is no longer reported as stalled ([diagnostics](docs/diagnostics/README.md)).
 - A refused webhook host names the `url` field, so the console shows the error instead of nothing.
 - Reloading or opening a link to a topic or group whose name has a dot (such as `orders.dlq`) shows the page, not a 404.
 
 ### Added
 
+- The running app serves its API description at `/openapi.yaml`, linked at the foot of the console.
+- The demo stack writes invented failed orders to `orders.dlq`, so failure reasons and their masking can be seen.
 - Create a topic from the console, the API or `streamcore topics create`; a production cluster needs an admin and the typed name ([ADR-0032](docs/adr/0032-topic-creation.md)).
 - The replay form suggests the target cluster's topics and can create a new one.
 - Change your display name or email on the Account page; a new email needs the password and signs out other sessions.

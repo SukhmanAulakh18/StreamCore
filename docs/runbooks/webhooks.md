@@ -11,7 +11,7 @@ Alert `WebhookDeliveriesFailing`: in the last 15 minutes at least one delivery w
 In the console, open Settings, then Webhooks, and look at the deliveries of the endpoint. Or:
 
 ```bash
-docker compose logs control-plane | grep "Webhook delivery"
+docker compose logs app | grep "Webhook delivery"
 ```
 
 | Last error | Meaning |

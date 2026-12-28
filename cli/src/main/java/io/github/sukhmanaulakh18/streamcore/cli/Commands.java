@@ -489,12 +489,28 @@ final class Commands {
 
     @Command(name = "cancel", mixinStandardHelpOptions = true, description = "Cancel an approved or running replay.")
     static final class ReplayCancel extends Leaf {
+        private static final int CANCEL_POLLS = 20;
+        private static final int CANCEL_POLL_MILLIS = 500;
         @Mixin ReplayArg arg;
 
         @Override
         public Integer call() {
             Session s = root().open();
-            printReplay(this, s.api().cancelReplay(s.ws(), arg.id));
+            var job = s.api().cancelReplay(s.ws(), arg.id);
+            // A running replay only takes the request; the worker stops it after the batch in progress.
+            for (int i = 0; i < CANCEL_POLLS && "running".equals(job.status()); i++) {
+                try {
+                    Thread.sleep(CANCEL_POLL_MILLIS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+                job = s.api().replay(s.ws(), arg.id);
+            }
+            printReplay(this, job);
+            if ("running".equals(job.status())) {
+                spec.commandLine().getErr().println("Cancel requested; the replay has not stopped yet.");
+            }
             return Cli.EXIT_OK;
         }
     }

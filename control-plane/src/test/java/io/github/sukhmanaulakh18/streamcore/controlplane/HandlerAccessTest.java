@@ -97,10 +97,12 @@ class HandlerAccessTest extends IntegrationTestBase {
             "GET /scim/v2/Users", "POST /scim/v2/Users", "GET /scim/v2/Users/{id}", "PUT /scim/v2/Users/{id}",
             "PATCH /scim/v2/Users/{id}", "DELETE /scim/v2/Users/{id}",
             "GET /scim/v2/Groups", "POST /scim/v2/Groups", "GET /scim/v2/Groups/{id}", "PUT /scim/v2/Groups/{id}",
-            "PATCH /scim/v2/Groups/{id}", "DELETE /scim/v2/Groups/{id}");
+            "PATCH /scim/v2/Groups/{id}", "DELETE /scim/v2/Groups/{id}",
+            // The contract itself (ApiDescriptionTest).
+            "GET /openapi.yaml");
 
     @Test
-    void theOnlyHandlersOutsideTheContractAreMcpAndScim() {
+    void theOnlyHandlersOutsideTheContractAreMcpScimAndTheContractItself() {
         Set<String> found = new TreeSet<>();
         mapping.getHandlerMethods().forEach((info, handler) -> info.getPatternValues().forEach(path -> {
             if (!path.startsWith("/api/") && !path.startsWith("/health/")) {

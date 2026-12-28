@@ -1,14 +1,14 @@
 {
- "cases": 54,
- "top1": 0.9259259259259259,
- "causeRecall": 0.9361702127659575,
+ "cases": 60,
+ "top1": 0.9333333333333333,
+ "causeRecall": 0.94,
  "causePrecision": 1.0,
- "evidenceRecall": 0.9361702127659575,
- "evidencePrecision": 0.884090909090909,
+ "evidenceRecall": 0.94,
+ "evidencePrecision": 0.8914893617021277,
  "healthyFalsePositiveRate": 0.0,
  "forbiddenViolations": 0,
- "runbookPrecision": 0.9772727272727273,
- "runbookRecall": 0.9772727272727273,
+ "runbookPrecision": 0.9787234042553191,
+ "runbookRecall": 0.9787234042553191,
  "knownMisses": {
   "mixed-custom-dlq-name": [
    "dlq-inflow",

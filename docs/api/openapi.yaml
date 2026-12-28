@@ -13,8 +13,9 @@ info:
     Each workspace operation declares `x-streamcore-min-role` (`viewer` < `operator` < `admin`
     < `owner`); a member below it gets 403, and a non-member gets 404 for the whole workspace
     so that workspace slugs cannot be probed (threat T-1). All Kafka access is read-only
-    (ADR-0014) except replay (ADR-0019), which writes only after a dry run and an approval,
-    and the lab (ADR-0020), which runs only against sandbox clusters.
+    (ADR-0014) except three writes: creating a topic on request (ADR-0032), replay (ADR-0019),
+    which writes only after a dry run and an approval, and the lab (ADR-0020), which runs only
+    against sandbox clusters. This description is served by the app itself at `/openapi.yaml`.
 
     Conventions:
     - Errors are RFC 9457 problem details (`application/problem+json`).
@@ -1418,7 +1419,9 @@ paths:
         - $ref: "#/components/parameters/Cursor"
         - name: action
           in: query
-          description: Exact action name, for example `cluster.created`.
+          description: >-
+            An action, or the start of one up to a dot: `replay` matches `replay.planned` and every other `replay.*`
+            action, and `cluster.created` matches only itself. A trailing `.` or `.*` is ignored.
           schema: { type: string, maxLength: 64 }
       responses:
         "200":
@@ -1553,6 +1556,13 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "204": { description: 'Deleted.' }
+        "409":
+          description: >-
+            A replay that uses the cluster is running. Planned and approved replays do not refuse the deletion: they are
+            cancelled with the error `cluster deleted`, in the same transaction, and audited.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
 
   /api/v1/workspaces/{ws}/clusters/{clusterId}/test-connection:
@@ -1684,7 +1694,8 @@ paths:
       description: |
         Read-only: an assigned consumer with no group (ADR-0014). Values are decoded as UTF-8
         when valid, otherwise returned as base64. JSON values are redacted by field name before
-        anything else happens. Below the workspace's `payloadMinRole` content is hidden and a
+        anything else happens; then email addresses, phone and card numbers are masked in any text,
+        headers and failure reasons included (ADR-0034). Below the workspace's `payloadMinRole` content is hidden and a
         `filter` is 403; `filter` matches the redacted key and value text. A request scans
         at most 10,000 records; if the scan limit is reached before `limit` matches are found,
         the page is returned with `scanLimitReached: true` and `nextOffset` set to resume.
@@ -3084,11 +3095,12 @@ components:
             url: { type: string, description: 'Console path to share, for example /invite/<token>.' }
     InvitePreview:
       type: object
-      required: [workspaceName, role, expiresAt]
+      required: [workspaceName, role, expiresAt, signedIn]
       properties:
         workspaceName: { type: string }
         role: { $ref: "#/components/schemas/Role" }
         expiresAt: { type: string, format: date-time }
+        signedIn: { type: boolean, description: 'Whether the request carried a signed-in user session.' }
     AccessToken:
       type: object
       required: [id, name, prefix, role, user, createdAt, expiresAt, lastUsedAt, revokedAt]
@@ -3202,6 +3214,12 @@ components:
         action: { type: string, examples: ["cluster.created", "api_key.revoked", "member.role_changed"] }
         target: { type: [string, "null"] }
         details: { type: object, description: 'Never contains secrets or event payloads.' }
+        targetLabel:
+          type: [string, "null"]
+          description: >-
+            The target's current name in this workspace, resolved when the log is read; `deleted` or
+            `no longer a member` when it is gone. Null when the target is already readable or absent. Not part of the
+            hash chain.
     AuditEventPage:
       type: object
       required: [items, nextCursor]
@@ -3251,6 +3269,7 @@ components:
           required: [clusterId, topic, partition, fromOffset, toOffset]
           properties:
             clusterId: { type: string, format: uuid }
+            clusterName: { type: string, readOnly: true, description: 'Present only once the cluster has been deleted: the name it had.' }
             topic: { type: string, pattern: "^[A-Za-z0-9._-]{1,249}$" }
             partition: { type: integer, minimum: 0 }
             fromOffset: { type: integer, format: int64, minimum: 0 }
@@ -3267,6 +3286,7 @@ components:
           required: [clusterId, topic]
           properties:
             clusterId: { type: string, format: uuid }
+            clusterName: { type: string, readOnly: true, description: 'Present only once the cluster has been deleted: the name it had.' }
             topic: { type: string, pattern: "^[A-Za-z0-9._-]{1,249}$" }
             partition: { type: [integer, "null"], minimum: 0, description: 'Null lets the producer partition by key.' }
     ReplayOptions:

@@ -36,7 +36,8 @@ class DemoAppTest {
             }
             assertThat(committed(admin, groups)).as("all groups committed offsets").isTrue();
 
-            var topics = admin.describeTopics(List.of("orders", "payments", "customer-events")).allTopicNames().get();
+            var topics = admin.describeTopics(List.of("orders", "payments", "customer-events",
+                    "orders.dlq")).allTopicNames().get();
             assertThat(topics.get("orders").partitions()).hasSize(6);
             assertThat(topics.get("payments").partitions()).hasSize(3);
             assertThat(topics.get("customer-events").partitions()).hasSize(3);
@@ -50,6 +51,8 @@ class DemoAppTest {
                         .map(i -> new TopicPartition("orders", i.partition())).toList();
                 long records = probe.endOffsets(tps).values().stream().mapToLong(Long::longValue).sum();
                 assertThat(records).isGreaterThan(0);
+                var dlq = new TopicPartition("orders.dlq", 0);
+                assertThat(probe.endOffsets(List.of(dlq)).get(dlq)).isGreaterThan(0);
             }
         }
     }

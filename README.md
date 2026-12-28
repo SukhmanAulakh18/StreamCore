@@ -23,7 +23,7 @@
 
 | Inspect | Recover | Prove | Measured |
 |:---:|:---:|:---:|:---:|
-| Topics, partitions and consumer lag, read-only | Dry-run, approved, audited replay of dead letter queues | **9** fault experiments against **7** seeded bugs | **6.4x** faster log scan after a profile-led fix ([method](docs/benchmarks/results/2026-12-20-read-path-optimisation.md)) |
+| Topics, partitions and consumer lag, inspected read-only | Dry-run, approved, audited replay of dead letter queues | **9** fault experiments against **7** seeded bugs | **6.4x** faster log scan after a profile-led fix ([method](docs/benchmarks/results/2026-12-20-read-path-optimisation.md)) |
 
 ## Why StreamCore
 
@@ -44,7 +44,7 @@ StreamCore addresses each one in a single self-hosted tool. It is a console and 
 | **Diagnose** | Ask why a cluster is unhealthy. Rules report each finding with the offsets and metadata behind it. An optional model, off by default, adds hypotheses labelled as unverified. |
 | **Prove** | Run 9 fault experiments against a sample consumer and get a report of invariants passed or failed, with the evidence behind each. |
 | **Self-host** | Run on one host behind HTTPS with file secrets, encrypted backups and a tested restore, metrics, traces and alerts. Script it with access tokens, the CLI or the Java client. Terraform for AWS is included, checked but never applied by the project. |
-| **Secure by default** | Read-only inspection of your Kafka clusters, tenant isolation, encrypted cluster credentials and a hash-chained audit log. |
+| **Secure by default** | Read-only inspection of your Kafka clusters (writes only to create a topic, replay or run a sandbox lab, on request), tenant isolation, encrypted cluster credentials and a hash-chained audit log. |
 | **Learn** | An experimental engine built from first principles: durable log, partitions, group commit, wire protocol. Benchmarks are published with their environment. |
 
 ## Who it is for
@@ -58,7 +58,7 @@ StreamCore addresses each one in a single self-hosted tool. It is a console and 
 
 ## How it is different
 
-1. **Safe by default.** Inspection is read-only. Replay targets sandbox clusters first. A production replay needs an admin and the exact topic name typed in.
+1. **Safe by default.** Inspection is read-only; StreamCore writes to Kafka only to create a topic, run an approved replay or run a sandbox lab experiment, when you ask. Replay targets sandbox clusters first. A production replay needs an admin and the exact topic name typed in.
 2. **Evidence over claims.** The lab judges invariants from the effects a run recorded, not from what the consumer says about itself. Every benchmark publishes its hardware, JVM flags and method.
 3. **Self-hosted and open.** Apache-2.0, started with `docker compose up`. Your data stays in your infrastructure.
 
@@ -254,7 +254,7 @@ A leader that is partitioned from the majority cannot acknowledge: removing a sl
 
 **Problem.** A diagnosis tool that guesses is worse than none: on call, a confident wrong answer costs more time than no answer.
 **Decision.** Rules come first ([ADR-0023](docs/adr/0023-diagnostics.md)). A report takes two samples of the cluster, 15 seconds apart, with no payloads, keys or credentials. Pure rules turn them into findings, each citing the offsets or metadata it relied on. An optional model, off by default, reads only that stored snapshot through three read-only tools. Its evidence is checked against the snapshot, cluster names are fenced as untrusted data, and its answer is labelled "Model-generated, unverified". A model failure never fails the report.
-**Evidence.** 54 incidents with known causes score the rules in every build, and CI fails if a score drops: 48 synthetic, and 6 captured from real lab runs on Kafka while an experiment caused a known fault. On that set the rules find the main cause in 0.926 of cases, with cause precision 1.000, raise no false alarms on healthy clusters and are fooled by none of the 11 prompt-injection cases. The lab cases found a wrong cause the synthetic set never showed: a slow consumer was also reported as stuck. It was recorded as a known miss and fixed later, when the demo stack showed the same. The set caught one real false positive, lag growth on a busy topic, which was fixed by scaling the rule with throughput. The rules miss causes they do not encode (0 of 3 out-of-scope cases) and in mixed incidents they rank causes only where the findings share an object, on a few synthetic cases mostly written with that ranking. No model results are published: the model has not been evaluated with an API key. See the [evaluation](docs/diagnostics/evaluation.md).
+**Evidence.** 60 incidents with known causes score the rules in every build, and CI fails if a score drops: 54 synthetic, and 6 captured from real lab runs on Kafka while an experiment caused a known fault. On that set the rules find the main cause in 0.926 of cases, with cause precision 1.000, raise no false alarms on healthy clusters and are fooled by none of the 11 prompt-injection cases. The lab cases found a wrong cause the synthetic set never showed: a slow consumer was also reported as stuck. It was recorded as a known miss and fixed later, when the demo stack showed the same. The set caught one real false positive, lag growth on a busy topic, which was fixed by scaling the rule with throughput. The rules miss causes they do not encode (0 of 3 out-of-scope cases) and in mixed incidents they rank causes only where the findings share an object, on a few synthetic cases mostly written with that ranking. No model results are published: the model has not been evaluated with an API key. See the [evaluation](docs/diagnostics/evaluation.md).
 
 ## Quick start
 
@@ -317,7 +317,7 @@ docker-compose.yml  local stack: Kafka, PostgreSQL, control plane, demo producer
 | Reliability lab | [Lab guide](docs/lab/README.md) |
 | Diagnostics | [Rules and API](docs/diagnostics/README.md), [evaluation](docs/diagnostics/evaluation.md) |
 | Deploy and operate | [Production stack](docs/deploy/production.md), [observability](docs/deploy/observability.md), [AWS](docs/deploy/aws.md), [runbooks](docs/runbooks/README.md) |
-| API and CLI | [API reference](docs/api/README.md), [CLI](docs/cli/README.md) |
+| API and CLI | [API reference](docs/api/README.md) (the running app serves its OpenAPI file at `/openapi.yaml`), [CLI](docs/cli/README.md) |
 | Benchmarks | [Method](docs/benchmarks/README.md), [all results](docs/benchmarks/results.md) |
 | Security | [Threat model](docs/security/threat-model.md), [review 2026-12](docs/security/review-2026-12.md), [scan results](docs/security/scan-results.md), [SECURITY.md](SECURITY.md) |
 | Plan and review | [Roadmap](docs/plan/roadmap.md), [Audit](docs/AUDIT.md) |

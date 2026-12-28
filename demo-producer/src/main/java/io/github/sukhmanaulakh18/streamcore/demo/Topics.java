@@ -16,7 +16,8 @@ final class Topics {
     private static final List<NewTopic> TOPICS = List.of(
             new NewTopic(RecordGenerator.ORDERS, 6, (short) 1),
             new NewTopic(RecordGenerator.PAYMENTS, 3, (short) 1),
-            new NewTopic(RecordGenerator.CUSTOMER_EVENTS, 3, (short) 1));
+            new NewTopic(RecordGenerator.CUSTOMER_EVENTS, 3, (short) 1),
+            new NewTopic(RecordGenerator.ORDERS_DLQ, 1, (short) 1));
 
     private Topics() {}
 

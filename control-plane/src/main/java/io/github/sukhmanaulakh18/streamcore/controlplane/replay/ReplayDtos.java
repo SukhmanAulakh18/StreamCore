@@ -2,6 +2,7 @@ package io.github.sukhmanaulakh18.streamcore.controlplane.replay;
 
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.UserView;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.Event;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -26,9 +27,33 @@ public final class ReplayDtos {
     public record CreateOptions(
             Boolean keepKeys, Boolean keepHeaders, Boolean keepTimestamps, Integer recordsPerSecond, Integer maxRecords) {}
 
-    public record Source(UUID clusterId, String topic, int partition, long fromOffset, long toOffset, String filter) {}
+    /** {@code clusterName} is set only once the cluster has been deleted. */
+    public record Source(
+            UUID clusterId, String topic, int partition, long fromOffset, long toOffset, String filter,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String clusterName) {
 
-    public record Target(UUID clusterId, String topic, Integer partition) {}
+        Source(UUID clusterId, String topic, int partition, long fromOffset, long toOffset, String filter) {
+            this(clusterId, topic, partition, fromOffset, toOffset, filter, null);
+        }
+
+        Source named(String name) {
+            return new Source(clusterId, topic, partition, fromOffset, toOffset, filter, name);
+        }
+    }
+
+    /** {@code clusterName} is set only once the cluster has been deleted. */
+    public record Target(
+            UUID clusterId, String topic, Integer partition,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String clusterName) {
+
+        Target(UUID clusterId, String topic, Integer partition) {
+            this(clusterId, topic, partition, null);
+        }
+
+        Target named(String name) {
+            return new Target(clusterId, topic, partition, name);
+        }
+    }
 
     public record Options(
             boolean keepKeys, boolean keepHeaders, boolean keepTimestamps, int recordsPerSecond, int maxRecords) {}

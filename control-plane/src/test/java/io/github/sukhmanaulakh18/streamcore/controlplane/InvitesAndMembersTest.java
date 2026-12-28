@@ -26,6 +26,8 @@ class InvitesAndMembersTest extends IntegrationTestBase {
         assertThat(preview.status()).isEqualTo(200);
         assertThat(preview.json().get("role").asString()).isEqualTo("viewer");
         assertThat(preview.json().has("note")).isFalse();
+        assertThat(preview.json().get("signedIn").asBoolean()).isFalse();
+        assertThat(t.owner().get("/api/v1/invites/" + token).json().get("signedIn").asBoolean()).isTrue();
         assertThat(t.owner().get(ws + "/invites").json().get("items")).hasSize(1);
         assertThat(t.owner().get(ws + "/invites").body()).doesNotContain(token);
 

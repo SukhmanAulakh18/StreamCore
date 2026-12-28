@@ -58,7 +58,7 @@ person who runs the installation can, with a command on the host. It is not reac
 what running the database already needs.
 
 ```sh
-docker compose run --rm --no-deps control-plane operator reset-second-factor ada@example.com --by "Your Name"
+docker compose run --rm --no-deps app operator reset-second-factor ada@example.com --by "Your Name"
 ```
 
 In the [production stack](../deploy/production.md) the service is called `app`. The command turns the factor off,
@@ -72,7 +72,7 @@ StreamCore sends no email, so there is no self-service reset. "Forgot your passw
 the operator, who creates a one-time link on the host:
 
 ```sh
-docker compose run --rm --no-deps control-plane operator reset-password-link ada@example.com --by "Your Name" \
+docker compose run --rm --no-deps app operator reset-password-link ada@example.com --by "Your Name" \
   --url https://streamcore.example
 ```
 

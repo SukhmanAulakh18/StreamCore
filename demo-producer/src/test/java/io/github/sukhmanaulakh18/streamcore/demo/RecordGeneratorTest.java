@@ -69,6 +69,21 @@ class RecordGeneratorTest {
     }
 
     @Test
+    void failedOrdersCarryDeadLetterHeadersWithFakePersonalDataAndLeaveTheSeededSequenceAlone() {
+        var gen = new RecordGenerator(1);
+        var rec = gen.failedOrder();
+
+        assertThat(rec.topic()).isEqualTo("orders.dlq");
+        assertThat(rec.headers())
+                .containsEntry("kafka_dlt-exception-fqcn", "com.example.shop.PaymentDeclinedException")
+                .containsEntry("kafka_dlt-original-topic", "orders")
+                .containsEntry("kafka_dlt-exception-message",
+                        "Card declined for customer1@example.com, phone +1 415 555 0134");
+        assertThat(gen.next(RecordGenerator.ORDERS).value())
+                .isEqualTo(new RecordGenerator(1).next(RecordGenerator.ORDERS).value());
+    }
+
+    @Test
     void xssEventCarriesTheMarkupInDisplayName() {
         var rec = new RecordGenerator(1).xssEvent();
         assertThat(rec.topic()).isEqualTo(RecordGenerator.CUSTOMER_EVENTS);

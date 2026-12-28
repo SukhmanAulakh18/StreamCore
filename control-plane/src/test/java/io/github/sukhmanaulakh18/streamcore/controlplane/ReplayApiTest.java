@@ -364,4 +364,97 @@ class ReplayApiTest extends ReplayTestBase {
         assertThat(updated).isZero();
         assertThat(job(id).get("status").asString()).isEqualTo("planned");
     }
+
+    @Test
+    void personalDataInHeadersAndFailureReasonsIsMaskedWherePeopleReadEvents() {
+        String src = "pii-" + UUID.randomUUID().toString().substring(0, 6) + ".dlq";
+        String dst = src + "-out";
+        KafkaFixture.createTopic(src, 1);
+        KafkaFixture.createTopic(dst, 1);
+        String reason = "Card declined for jane.doe@example.com phone +1 415 555 0134";
+        String masked = "Card declined for [email] phone [phone]";
+        KafkaFixture.produce(src, List.of(new KafkaFixture.Rec(0, "k".getBytes(StandardCharsets.UTF_8),
+                "{\"note\":\"ask bob@example.org\",\"mobileNumber\":\"5550100\"}".getBytes(StandardCharsets.UTF_8),
+                Map.of("kafka_dlt-exception-message", reason.getBytes(StandardCharsets.UTF_8)))));
+        String cluster = registerKafka();
+
+        Response events = get(clusterPath(cluster) + "/topics/" + src + "/events?partition=0");
+        assertThat(events.status()).as(events.body()).isEqualTo(200);
+        Response planned = plan(localOwner(), newKey(), body(cluster, src, 0, 0, null, cluster, dst, null));
+        assertThat(planned.status()).as(planned.body()).isEqualTo(201);
+
+        for (JsonNode event : List.of(events.json().get("items").get(0), planned.json().get("plan").get("samples").get(0))) {
+            assertThat(event.get("dlq").get("exceptionMessage").asString()).isEqualTo(masked);
+            assertThat(event.get("headers").get(0).get("value").get("text").asString()).isEqualTo(masked);
+            assertThat(event.get("value").get("text").asString())
+                    .isEqualTo("{\"note\":\"ask [email]\",\"mobileNumber\":\"[REDACTED]\"}");
+        }
+        assertThat(events.body() + planned.body()).doesNotContain("jane.doe", "555 0134", "bob@example", "5550100");
+        // A content filter cannot probe for what is masked.
+        assertThat(get(clusterPath(cluster) + "/topics/" + src + "/events?partition=0&filter=jane.doe").json()
+                .get("items").size()).isZero();
+    }
+
+    @Test
+    void deletingAClusterCancelsItsOpenReplaysAndIsRefusedWhileOneRuns() {
+        String src = "del-" + UUID.randomUUID().toString().substring(0, 6);
+        String dst = src + "-out";
+        KafkaFixture.createTopic(src, 1);
+        KafkaFixture.createTopic(dst, 1);
+        KafkaFixture.produceNumbered(src, 3);
+        String source = registerKafka();
+        String other = registerKafka();
+        String target = registerKafka();
+        String name = get(clusterPath(source)).json().get("name").asString();
+        List<String> ids = new ArrayList<>();
+        for (String from : List.of(source, source, source, other)) {
+            Response r = plan(localOwner(), newKey(), body(from, src, 0, 2, null, target, dst, null));
+            assertThat(r.status()).as(r.body()).isEqualTo(201);
+            ids.add(r.json().get("id").asString());
+        }
+        String planned = ids.get(0);
+        String approved = ids.get(1);
+        String running = ids.get(2);
+        // A replay of another source that holds the target, so no worker claims the approved one during the test.
+        String blocker = ids.get(3);
+        UUID ws = workspaceId("local");
+        setStatus(ws, blocker, "running");
+        setStatus(ws, running, "running");
+        setStatus(ws, approved, "approved");
+
+        // Refused as the source and as the target of a running replay, and nothing changes.
+        for (String cluster : List.of(source, target)) {
+            Response refused = localOwner().delete(clusterPath(cluster));
+            assertThat(refused.status()).as(refused.body()).isEqualTo(409);
+            assertThat(refused.json().get("detail").asString()).contains("running");
+        }
+        assertThat(get(REPLAYS + "/" + planned).json().get("status").asString()).isEqualTo("planned");
+
+        setStatus(ws, running, "succeeded");
+        assertThat(localOwner().delete(clusterPath(source)).status()).isEqualTo(204);
+
+        for (String id : List.of(planned, approved)) {
+            JsonNode job = get(REPLAYS + "/" + id).json();
+            assertThat(job.get("status").asString()).isEqualTo("cancelled");
+            assertThat(job.get("error").asString()).isEqualTo("cluster deleted");
+            assertThat(job.get("source").get("clusterName").asString()).isEqualTo(name);
+            assertThat(job.get("target").has("clusterName")).isFalse();
+        }
+        JsonNode finished = get(REPLAYS + "/" + running).json();
+        assertThat(finished.get("status").asString()).isEqualTo("succeeded");
+        assertThat(finished.get("source").get("clusterName").asString()).isEqualTo(name);
+        long audited = ownerTx(ws, j -> j.sql("select count(*) from audit_events where action = 'replay.cancelled'"
+                + " and target in (:ids)").param("ids", List.of(planned, approved)).query(Long.class).single());
+        assertThat(audited).isEqualTo(2);
+        setStatus(ws, blocker, "cancelled");
+    }
+
+    /** As the owner role, past the lifecycle; a running job gets a live lease, as a worker would give it. */
+    private static void setStatus(UUID ws, String id, String status) {
+        ownerTx(ws, j -> j.sql("update replay_jobs set status = :status,"
+                + " lease_owner = case when :status = 'running' then 'test' end,"
+                + " lease_until = case when :status = 'running' then now() + interval '1 hour' end"
+                + " where id = cast(:id as uuid)")
+                .param("status", status).param("id", id).update());
+    }
 }
