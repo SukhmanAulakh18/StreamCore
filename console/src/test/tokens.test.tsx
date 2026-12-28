@@ -46,6 +46,13 @@ describe("access tokens", () => {
     expect(screen.getByRole("button", { name: "Copy" })).toBeInTheDocument();
     const post = (fetch.mock.calls as unknown as Call[]).find((c) => c[1]?.method === "POST");
     expect(JSON.parse(post?.[1]?.body as string)).toEqual({ name: "laptop", role: "viewer", expiresInDays: 30 });
+    const config = (screen.getByLabelText("Use with an AI assistant") as HTMLTextAreaElement).value;
+    expect(JSON.parse(config)).toEqual({
+      mcpServers: {
+        streamcore: { type: "http", url: `${window.location.origin}/mcp`, headers: { Authorization: `Bearer ${SECRET}` } },
+      },
+    });
+    expect(screen.getByRole("button", { name: "Copy config" })).toBeInTheDocument();
     await u.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(screen.queryByDisplayValue(SECRET)).not.toBeInTheDocument());
     expect(document.body.textContent).not.toContain(SECRET);

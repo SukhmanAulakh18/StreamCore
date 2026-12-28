@@ -1,11 +1,24 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 
 /**
  * Read-only field for a secret that the server will never show again (invite URL, API key).
  * The value lives only in the props of the open dialog; nothing here persists or logs it.
  */
-export function ShowOnce({ label, value, warning }: { label: string; value: string; warning: string }) {
+export function ShowOnce({
+  label,
+  value,
+  warning,
+  rows = 2,
+  copyLabel = "Copy",
+}: {
+  label: string;
+  value: string;
+  warning: string;
+  rows?: number;
+  copyLabel?: string;
+}) {
+  const id = useId();
   const ref = useRef<HTMLTextAreaElement>(null);
   const [copied, setCopied] = useState<"yes" | "no" | null>(null);
   const copy = async () => {
@@ -19,15 +32,15 @@ export function ShowOnce({ label, value, warning }: { label: string; value: stri
   };
   return (
     <div>
-      <label htmlFor="show-once" className="mb-1 block text-sm font-medium">
+      <label htmlFor={id} className="mb-1 block text-sm font-medium">
         {label}
       </label>
       <div className="flex items-start gap-2">
         <textarea
-          id="show-once"
+          id={id}
           ref={ref}
           readOnly
-          rows={2}
+          rows={rows}
           value={value}
           autoComplete="off"
           spellCheck={false}
@@ -35,7 +48,7 @@ export function ShowOnce({ label, value, warning }: { label: string; value: stri
           className="num min-w-0 flex-1 resize-none rounded-md border border-border bg-surface-2 px-3 py-1.5 text-sm break-all text-fg"
         />
         <Button type="button" onClick={() => void copy()}>
-          {copied === "yes" ? "Copied" : "Copy"}
+          {copied === "yes" ? "Copied" : copyLabel}
         </Button>
       </div>
       <p role="status" className="sr-only">

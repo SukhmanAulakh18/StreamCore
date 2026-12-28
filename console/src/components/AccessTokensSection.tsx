@@ -14,6 +14,12 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { fmtTime } from "@/lib/utils";
 import { grantableRoles } from "@/lib/workspace";
 
+/** The client config for the control plane's MCP endpoint (docs/mcp). */
+function assistantConfig(token: string) {
+  const server = { type: "http", url: `${window.location.origin}/mcp`, headers: { Authorization: `Bearer ${token}` } };
+  return JSON.stringify({ mcpServers: { streamcore: server } }, null, 2);
+}
+
 function CreateTokenForm({ ws, membership, onCreated, onClose }: { ws: string; membership: Membership; onCreated: () => void; onClose: () => void }) {
   const [name, setName] = useState("");
   const [role, setRole] = useState<ApiKeyRole>("viewer");
@@ -48,6 +54,13 @@ function CreateTokenForm({ ws, membership, onCreated, onClose }: { ws: string; m
           <strong>{created.name}</strong> ({created.role}) works on this workspace until {fmtTime(created.expiresAt)}.
         </DialogDescription>
         <ShowOnce label="Access token" value={created.token} warning="Copy it now. You will not see it again. Keep it secret; if it leaks, revoke it." />
+        <ShowOnce
+          label="Use with an AI assistant"
+          value={assistantConfig(created.token)}
+          rows={11}
+          copyLabel="Copy config"
+          warning="The token's role limits what the assistant can read."
+        />
         <DialogFooter>
           <Button variant="primary" onClick={onClose}>
             Done
@@ -99,7 +112,7 @@ function CreateTokenDialog({ ws, membership, onCreated }: { ws: string; membersh
       <DialogTrigger asChild>
         <Button variant="primary">Create token</Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <CreateTokenForm ws={ws} membership={membership} onCreated={onCreated} onClose={() => setOpen(false)} />
       </DialogContent>
     </Dialog>
