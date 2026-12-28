@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { api } from "@/api/client";
 import type { TotpSecret } from "@/api/types";
+import { QrCode } from "@/components/QrCode";
 import { Field, FormError, toApiError } from "@/components/form";
 import { ShowOnce } from "@/components/ShowOnce";
 import { Button } from "@/components/ui/button";
@@ -71,6 +72,8 @@ export function TotpSection({ hasPassword }: { hasPassword: boolean }) {
       ) : null}
       {secret ? (
         <form onSubmit={run("confirm")} className="space-y-3">
+          <p>Scan this with an authenticator app, or enter the secret by hand.</p>
+          <QrCode text={secret.otpauthUri} label="QR code for your authenticator app" />
           <ShowOnce label="Secret" value={secret.secret} rows={1} copyLabel="Copy secret" warning="Add this to an authenticator app (SHA-1, 6 digits, 30 seconds), then enter the code it shows." />
           <ShowOnce label="Setup address" value={secret.otpauthUri} rows={3} copyLabel="Copy address" warning="The same secret as an otpauth address, for apps that take one. Keep it private." />
           {codeField("Code from the app")}

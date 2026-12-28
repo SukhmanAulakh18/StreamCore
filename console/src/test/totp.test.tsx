@@ -1,4 +1,5 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { QrCode } from "@/components/QrCode";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, json, me, mockApi, problem, renderApp } from "./helpers";
@@ -18,6 +19,14 @@ async function password() {
   await userEvent.type(await screen.findByLabelText("Email"), "ada@example.com");
   await userEvent.type(screen.getByLabelText("Password"), "correct-horse-battery");
   await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+}
+
+/** The path the QR component must draw for a text, so the test fails if it encodes anything else. */
+function modules(text: string): string {
+  const { container, unmount } = render(<QrCode text={text} label="expected" />);
+  const d = container.querySelector("path")!.getAttribute("d")!;
+  unmount();
+  return d;
 }
 
 describe("second step of sign-in", () => {
@@ -83,6 +92,8 @@ describe("account second factor", () => {
     await userEvent.click(await s.findByRole("button", { name: "Set up authenticator" }));
     expect(await s.findByLabelText("Secret")).toHaveValue("JBSWY3DPEHPK3PXP");
     expect(s.getByLabelText("Setup address")).toHaveValue("otpauth://totp/StreamCore:ada?secret=JBSWY3DPEHPK3PXP");
+    const drawn = s.getByRole("img", { name: "QR code for your authenticator app" });
+    expect(drawn.querySelector("path")!.getAttribute("d")).toBe(modules("otpauth://totp/StreamCore:ada?secret=JBSWY3DPEHPK3PXP"));
     await userEvent.type(s.getByLabelText("Code from the app"), "123456");
     await userEvent.click(s.getByRole("button", { name: "Turn on" }));
     expect(await s.findByLabelText("Recovery codes")).toHaveValue("AAAA-BBBB-CCCC-DDDD\nEEEE-FFFF-GGGG-HHHH");

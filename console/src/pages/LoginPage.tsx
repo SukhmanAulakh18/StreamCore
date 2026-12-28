@@ -133,6 +133,11 @@ export function LoginPage() {
           {busy ? "Signing in…" : "Sign in"}
         </Button>
       </form>
+      <p className="mt-3 text-sm">
+        <Link to="/reset-password" className="text-accent underline">
+          Forgot your password?
+        </Link>
+      </p>
       {providers.data?.items?.length ? (
         <div className="mt-4 space-y-2 border-t border-border pt-4">
           {providers.data.items.map((p) => (

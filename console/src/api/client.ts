@@ -192,6 +192,8 @@ export const api = {
   // ---- accounts ----
   register: (body: RegisterRequest) => request<Me>(`${API}/auth/register`, { method: "POST", body, noAuthRedirect: true }),
   getSetupStatus: (signal?: AbortSignal) => request<SetupStatus>(`${API}/auth/setup`, { noAuthRedirect: true, ...sig(signal) }),
+  resetPassword: (body: { token: string; newPassword: string }) =>
+    request<void>(`${API}/auth/password-reset`, { method: "POST", body, noAuthRedirect: true }),
   login: (body: LoginRequest) => request<Me | SecondFactorNeeded>(`${API}/auth/login`, { method: "POST", body, noAuthRedirect: true }),
   loginSecondFactor: (body: { code: string } | { recoveryCode: string }) =>
     request<Me>(`${API}/auth/login/totp`, { method: "POST", body, noAuthRedirect: true }),

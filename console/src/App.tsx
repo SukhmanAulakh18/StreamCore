@@ -19,6 +19,7 @@ import { LivePage } from "@/pages/LivePage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { RegisterPage } from "@/pages/RegisterPage";
+import { ResetPasswordPage } from "@/pages/ResetPasswordPage";
 import { InvitePage } from "@/pages/InvitePage";
 import { MembersPage } from "@/pages/MembersPage";
 import { InvitesPage } from "@/pages/InvitesPage";
@@ -197,6 +198,7 @@ export function App() {
       <Routes>
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />
+        <Route path="reset-password" element={<ResetPasswordPage />} />
         <Route path="invite/:token" element={<InvitePage />} />
         <Route element={<AuthGate />}>
           <Route index element={<Home />} />
