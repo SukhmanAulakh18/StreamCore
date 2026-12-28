@@ -40,7 +40,10 @@ class HandlerAccessTest extends IntegrationTestBase {
             "DELETE /api/v1/workspaces/{}/api-keys/{}",
             "GET /api/v1/workspaces/{}/tokens",
             "POST /api/v1/workspaces/{}/tokens",
-            "DELETE /api/v1/workspaces/{}/tokens/{}");
+            "DELETE /api/v1/workspaces/{}/tokens/{}",
+            "POST /api/v1/workspaces/{}/webhooks",
+            "PATCH /api/v1/workspaces/{}/webhooks/{}",
+            "DELETE /api/v1/workspaces/{}/webhooks/{}");
 
     /** Handlers without a role that access tokens may still call. */
     private static final Set<String> TOKEN_ALLOWED = Set.of("GET /api/v1/workspaces");

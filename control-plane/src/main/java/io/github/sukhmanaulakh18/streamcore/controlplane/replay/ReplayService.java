@@ -26,6 +26,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.replay.ReplayRepository
 import io.github.sukhmanaulakh18.streamcore.controlplane.web.ApiException;
 import io.github.sukhmanaulakh18.streamcore.controlplane.web.Cursors;
 import io.github.sukhmanaulakh18.streamcore.controlplane.web.Paging;
+import io.github.sukhmanaulakh18.streamcore.controlplane.webhook.WebhookEvents;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceContext;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceSettingsService;
 import java.time.Clock;
@@ -60,13 +61,15 @@ public class ReplayService {
     private final SessionRunner runner;
     private final WorkspaceTx tx;
     private final AuditLog audit;
+    private final WebhookEvents webhooks;
     private final WorkspaceSettingsService settings;
     private final StreamcoreProperties properties;
     private final Clock clock;
 
     public ReplayService(ClusterService clusters, ReplayRepository repository, ReplayPlanner planner, SessionRunner runner,
             WorkspaceTx tx, AuditLog audit, WorkspaceSettingsService settings, StreamcoreProperties properties,
-            Clock clock) {
+            Clock clock, WebhookEvents webhooks) {
+        this.webhooks = webhooks;
         this.clusters = clusters;
         this.repository = repository;
         this.planner = planner;
@@ -119,11 +122,18 @@ public class ReplayService {
         Job job = new Job(UUID.randomUUID(), Status.PLANNED, v.source(), v.target(), v.options(), plan, 0, null,
                 null, null, now, now, now.plus(properties.replay().approvalWindow()), null);
         UUID requestedBy = requester(ws, ctx.caller());
+        // As in approve: a production replay in a workspace that wants a second admin (ADR-0026).
+        boolean needsSecondApprover =
+                (plan.production() || !targetCluster.isSandbox()) && settings.requiresSecondApprover(ws);
         try {
             Job created = tx.inWorkspace(ws, () -> {
                 repository.insert(ws, idempotencyKey, job, requestedBy);
                 Job stored = repository.find(ws, job.id()).orElseThrow().job();
                 audit.append(ws, "replay.planned", job.id().toString(), details(stored));
+                if (needsSecondApprover) {
+                    webhooks.replayApprovalNeeded(ws, job.id(), v.target().clusterId(), v.source().topic(),
+                            v.target().topic(), plan.records());
+                }
                 return stored;
             });
             log.info("Planned replay {} ({} records)", created.id(), plan.records());

@@ -21,7 +21,7 @@ register, login and the invite preview needs a caller: a session, an API key or 
   expire, and are shown once; only a SHA-256 hash of the secret is stored. A key never falls back to the cookie and needs
   no CSRF token. Session-only operations answer 403 to a key: the account operations (logout, password, creating a
   workspace, accepting an invite), changing or removing a member, listing, creating or revoking invites, listing, creating
-  or revoking API keys, and everything about personal access tokens (`getMe` answers 401, as the contract says). A key may list members. Removing a member revokes the keys they created.
+  or revoking API keys, creating, changing or deleting webhooks, and everything about personal access tokens (`getMe` answers 401, as the contract says). A key may list members. Removing a member revokes the keys they created.
 - **Roles.** `viewer` < `operator` < `admin` < `owner`. In this milestone: viewer reads clusters, topics, events, groups
   and streams; admin creates, changes, deletes and tests clusters, manages invites, keys and members; owner may also
   promote to or remove owners. The per-operation minimum is in `docs/api/openapi.yaml`. A non-member (or a key of another
@@ -165,6 +165,7 @@ Spring Boot's usual relaxed binding applies: `streamcore.events.preview-bytes` c
 | `streamcore.auth.session.idle-timeout` / `.absolute-timeout` | `12h` / `7d` | Session lifetimes. |
 | `streamcore.auth.rate-limit.max-failures` / `.window` / `.max-backoff` / `.max-keys` | `5` / `15m` / `15m` / `10000` | Login rate limiter. |
 | `streamcore.clusters.allowed-hosts` / `STREAMCORE_ALLOWED_HOSTS` | `localhost,127.0.0.1,kafka` | Hosts a cluster may use. Exact, case-insensitive match; `*.example.com` allows any subdomain (not `example.com` itself). |
+| `streamcore.webhooks.allowed-hosts` / `STREAMCORE_WEBHOOK_ALLOWED_HOSTS` | empty | Hosts a [webhook](../webhooks.md) may use, matched like the cluster list. The two lists are independent. |
 | `streamcore.seed-clusters[n].name` and `.bootstrap-servers` / `STREAMCORE_SEEDCLUSTERS_0_NAME`, `STREAMCORE_SEEDCLUSTERS_0_BOOTSTRAPSERVERS` | empty | Clusters registered in workspace `local` at startup if no cluster with that name exists. Each is validated and checked against the allowlist like an API request; an invalid or disallowed one is logged and skipped. Docker Compose seeds `local-compose` → `kafka:9092`. |
 | `streamcore.seed-clusters[n].sandbox` / `STREAMCORE_SEEDCLUSTERS_0_SANDBOX` | `false` | Registers the seed as a sandbox cluster (replay and lab target). Compose needs `STREAMCORE_SEEDCLUSTERS_0_SANDBOX: "true"` for `local-compose`. An existing cluster is never changed by seeding. |
 | `streamcore.replay.worker-enabled` / `.workers` / `.poll-interval` | `true` / `2` / `1s` | The replay worker: pool size and how often it looks for approved jobs. |
@@ -324,6 +325,10 @@ A change is audited as `workspace.settings_changed` with old and new values. The
 - Limitation: redaction applies to text that parses as a JSON object or array. A secret inside plain text, malformed
   JSON, or an encoding the control plane does not parse (Avro, Protobuf, base64) is shown as is. Event payloads are
   never logged and never stored.
+
+## Webhooks (ADR-0029)
+
+Admins manage endpoints at `/api/v1/workspaces/{ws}/webhooks`: `GET`, `POST`, `GET`, `PATCH` and `DELETE` on `/{id}`, `POST /{id}/test` and `GET /{id}/deliveries`. Creating, changing and deleting need a console session. Events, signatures, retries, target rules and settings: [webhooks](../webhooks.md).
 
 ## Diagnostics (ADR-0023)
 

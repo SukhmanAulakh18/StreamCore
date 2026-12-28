@@ -54,6 +54,17 @@ public class WorkspaceTx {
         });
     }
 
+    /**
+     * Runs {@code work} in a transaction in which {@code webhook_deliveries} can be read across workspaces (select only;
+     * see V13). Only the webhook worker uses this, to find which workspaces have deliveries due.
+     */
+    public <T> T asWebhookWorker(Supplier<T> work) {
+        return template.execute(status -> {
+            jdbc.sql("select set_config('streamcore.webhook_worker', 'on', true)").query((rs, i) -> 1).single();
+            return work.get();
+        });
+    }
+
     /** Sets the transaction-local workspace setting. Must run inside a transaction. */
     /** The lab's startup recovery: lets it select the runs a previous process left running, in every workspace. */
     public <T> T asLabRecovery(Supplier<T> work) {

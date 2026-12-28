@@ -36,6 +36,7 @@ Rules: `deploy/observability/alerts.yml`. No Alertmanager is configured: alerts 
 | `ReplayJobFailures` | [replay-failures.md](replay-failures.md#replay-job-failures) |
 | `DiagnosisModelFailing` | [diagnostics-model.md](diagnostics-model.md#diagnosis-model-failing) |
 | `DiagnosisModelSpendHigh` | [diagnostics-model.md](diagnostics-model.md#diagnosis-model-spend-high) |
+| `WebhookDeliveriesFailing` | [webhooks.md](webhooks.md#webhook-deliveries-failing) |
 | `BackupStale` | [backup-stale.md](backup-stale.md#backup-stale) |
 
 There is no alert for a full disk or an expiring certificate.

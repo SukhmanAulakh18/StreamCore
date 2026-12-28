@@ -90,3 +90,6 @@ streamcore:
     setup-token: ${STREAMCORE_SETUP_TOKEN:}
   clusters:
     allowed-hosts: ${STREAMCORE_ALLOWED_HOSTS:localhost,127.0.0.1,kafka}
+  webhooks:
+    # Hosts a webhook may use (docs/webhooks.md). Empty by default, and separate from the cluster list above.
+    allowed-hosts: ${STREAMCORE_WEBHOOK_ALLOWED_HOSTS:}

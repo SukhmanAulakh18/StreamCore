@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import io.github.sukhmanaulakh18.streamcore.controlplane.audit.AuditLog;
 import io.github.sukhmanaulakh18.streamcore.controlplane.config.StreamcoreProperties;
 import io.github.sukhmanaulakh18.streamcore.controlplane.db.WorkspaceTx;
+import io.github.sukhmanaulakh18.streamcore.controlplane.webhook.WebhookEvents;
 import java.time.Clock;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -33,7 +34,7 @@ class LabServiceFinishTest {
         LabService service = new LabService(mock(LabGateway.class), repository, tx, mock(AuditLog.class),
                 JsonMapper.builder().build(), new StreamcoreProperties(null, null, null, null, null, null, null, null, null,
                         null, new StreamcoreProperties.Lab(1, null, 8666, "127.0.0.1", 0, "h", null, null, null), null),
-                Clock.systemUTC());
+                Clock.systemUTC(), mock(WebhookEvents.class));
         service.finishBackoffMillis = 1;
         UUID ws = UUID.randomUUID();
         UUID id = UUID.randomUUID();

@@ -81,6 +81,8 @@ services:
       SERVER_FORWARDHEADERSSTRATEGY: native
       SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES: '172\.30\.250\.10'
       STREAMCORE_ALLOWED_HOSTS: ${STREAMCORE_ALLOWED_HOSTS:-kafka.invalid}
+      # Webhook receivers (docs/webhooks.md). Empty: no webhook can be added. Not used for Kafka clusters.
+      STREAMCORE_WEBHOOK_ALLOWED_HOSTS: ${STREAMCORE_WEBHOOK_ALLOWED_HOSTS:-}
       STREAMCORE_AUTH_REGISTRATION: ${STREAMCORE_AUTH_REGISTRATION:-first-user-only}
       STREAMCORE_LOG_FORMAT: json
       # Set to http://otel-collector:4318/v1/traces with the observability profile.

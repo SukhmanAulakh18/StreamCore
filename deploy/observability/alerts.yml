@@ -55,6 +55,14 @@ groups:
         annotations:
           summary: "A replay job failed."
           runbook: docs/runbooks/replay-failures.md#replay-job-failures
+      # A delivery given up after every retry. Retries alone do not alert.
+      - alert: WebhookDeliveriesFailing
+        expr: increase(streamcore_webhook_deliveries_total{outcome="failed"}[15m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "A webhook delivery failed after all its retries."
+          runbook: docs/runbooks/webhooks.md#webhook-deliveries-failing
       # Runs skipped for the token budget are neither failures nor runs here. increase() extrapolates, hence 4.5 for 5.
       - alert: DiagnosisModelFailing
         expr: >-

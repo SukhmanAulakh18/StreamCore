@@ -4,7 +4,9 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.cluster.ClusterReposito
 import io.github.sukhmanaulakh18.streamcore.controlplane.cluster.ClusterRepository.EnvelopeRow;
 import io.github.sukhmanaulakh18.streamcore.controlplane.cluster.ClusterRepository.StoredCredentials;
 import io.github.sukhmanaulakh18.streamcore.controlplane.db.WorkspaceTx;
+import io.github.sukhmanaulakh18.streamcore.controlplane.webhook.WebhookRepository;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceRepository;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -24,9 +26,11 @@ public class CredentialMaintenance {
     private final ClusterRepository clusters;
     private final WorkspaceRepository workspaces;
     private final WorkspaceTx tx;
+    private final WebhookRepository webhooks;
 
     public CredentialMaintenance(Keyring keyring, CredentialCipher cipher, ClusterRepository clusters,
-            WorkspaceRepository workspaces, WorkspaceTx tx) {
+            WorkspaceRepository workspaces, WorkspaceTx tx, WebhookRepository webhooks) {
+        this.webhooks = webhooks;
         this.keyring = keyring;
         this.cipher = cipher;
         this.clusters = clusters;
@@ -39,7 +43,9 @@ public class CredentialMaintenance {
         Set<String> used = new LinkedHashSet<>();
         long count = 0;
         for (UUID ws : workspaces.allIds()) {
-            for (EnvelopeRow row : tx.inWorkspace(ws, () -> clusters.envelopes(ws))) {
+            List<EnvelopeRow> rows = new ArrayList<>(tx.inWorkspace(ws, () -> clusters.envelopes(ws)));
+            rows.addAll(tx.inWorkspace(ws, () -> webhooks.envelopes(ws)));
+            for (EnvelopeRow row : rows) {
                 used.add(row.keyId());
                 count++;
             }
@@ -80,6 +86,18 @@ public class CredentialMaintenance {
                     changed++;
                 } else {
                     log.warn("Cluster {} changed while re-wrapping; run the re-wrap again", row.id());
+                }
+            }
+            for (EnvelopeRow row : tx.inWorkspace(ws, () -> webhooks.envelopes(ws))) {
+                if (row.keyId().equals(keyring.primaryId())) {
+                    continue;
+                }
+                byte[] next = cipher.rewrap(row.ciphertext());
+                StoredCredentials replacement = new StoredCredentials(next, cipher.keyId(next));
+                if (tx.inWorkspace(ws, () -> webhooks.replaceEnvelope(ws, row.id(), row.ciphertext(), replacement))) {
+                    changed++;
+                } else {
+                    log.warn("Webhook {} changed while re-wrapping; run the re-wrap again", row.id());
                 }
             }
         }

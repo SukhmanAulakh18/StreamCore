@@ -247,7 +247,7 @@ class ObservabilityTest extends ReplayTestBase {
         Path root = Path.of(System.getProperty("project.root"), "deploy/observability");
         List<String> used = new ArrayList<>();
         for (String file : List.of("alerts.yml", "grafana/dashboards/streamcore-overview.json")) {
-            Matcher m = Pattern.compile("(?:gen_ai_client_|streamcore_diagnostics_model_)[a-z_]+")
+            Matcher m = Pattern.compile("(?:gen_ai_client_|streamcore_diagnostics_model_|streamcore_webhook_)[a-z_]+")
                     .matcher(Files.readString(root.resolve(file)));
             while (m.find()) {
                 used.add(m.group());
@@ -255,7 +255,7 @@ class ObservabilityTest extends ReplayTestBase {
         }
         assertThat(used).contains("streamcore_diagnostics_model_runs_total",
                 "streamcore_diagnostics_model_cost_usd_total", "gen_ai_client_token_usage_sum",
-                "gen_ai_client_operation_duration_seconds_bucket");
+                "gen_ai_client_operation_duration_seconds_bucket", "streamcore_webhook_deliveries_total");
         assertThat(used).allSatisfy(name -> assertThat(scrape).contains("\n" + name));
     }
 

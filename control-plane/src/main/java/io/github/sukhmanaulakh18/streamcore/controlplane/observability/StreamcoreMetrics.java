@@ -10,6 +10,7 @@ import io.micrometer.core.instrument.Timer;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -31,6 +32,8 @@ public class StreamcoreMetrics {
     public static final String KAFKA_ADMIN = "streamcore.kafka.admin";
     public static final String AUDIT_VERIFY = "streamcore.audit.verify";
     public static final String MCP_TOOL_CALLS = "streamcore.mcp.tool.calls";
+    public static final String WEBHOOK_DELIVERIES = "streamcore.webhook.deliveries";
+    public static final String WEBHOOK_PENDING = "streamcore.webhook.pending";
 
     private static final List<String> LAB_RESULTS = List.of("passed", "failed", "error");
     private static final List<String> REPORT_STATUSES = List.of(DiagnosticReport.DONE, DiagnosticReport.FAILED);
@@ -66,6 +69,17 @@ public class StreamcoreMetrics {
             }
             mcpCounter(null, o);
         }
+        List.of("delivered", "retry", "failed").forEach(v -> counter(WEBHOOK_DELIVERIES, "outcome", v));
+    }
+
+    /** One delivery attempt ended: {@code delivered}, {@code retry} or {@code failed} (given up). */
+    public void webhookDelivery(String outcome) {
+        counter(WEBHOOK_DELIVERIES, "outcome", outcome).increment();
+    }
+
+    /** Deliveries waiting in the outbox, as the worker last counted them. */
+    public void webhookPending(AtomicLong pending) {
+        registry.gauge(WEBHOOK_PENDING, pending);
     }
 
     /** A replay job entered {@code state}. Counted when the surrounding transaction commits. */

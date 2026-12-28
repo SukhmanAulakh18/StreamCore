@@ -81,6 +81,8 @@ public abstract class IntegrationTestBase {
         registry.add("spring.flyway.user", () -> "streamcore_owner");
         registry.add("spring.flyway.password", () -> OWNER_PASSWORD);
         registry.add("streamcore.keyring", () -> TEST_KEYRING);
+        // Webhook rounds are run by the tests that want them (WebhookScheduleTest covers the schedule).
+        registry.add("streamcore.webhooks.worker-enabled", () -> "${streamcore.test.webhook-worker:false}");
         // Short replay timings so the lease, resume and cancel tests run in seconds (production defaults are in
         // StreamcoreProperties.Replay and docs/control-plane/README.md).
         registry.add("streamcore.replay.workers", () -> "4");

@@ -80,6 +80,15 @@ With the Spring profile `production` (set by the Compose file; `streamcore.profi
 
 All problems are listed in one message; values are never printed. The proxy-pattern check tries a few sample addresses: it catches broad patterns, not every wrong one. The session cookie is `Secure`, `HttpOnly`, `SameSite=Lax`.
 
+## Allowed hosts
+
+The control plane only connects out to hosts that the operator lists in `.env`. There are two separate lists, and neither allows what the other does:
+
+- `STREAMCORE_ALLOWED_HOSTS`: Kafka bootstrap hosts.
+- `STREAMCORE_WEBHOOK_ALLOWED_HOSTS`: [webhook](../webhooks.md) receivers, for example `hooks.slack.com,events.pagerduty.com`. Empty by default, so no webhook can be added until it is set. Receivers on private networks also need `streamcore.webhooks.allow-private-addresses=true`, which the Compose file does not pass by default.
+
+After a change, run `docker compose up -d`.
+
 ## Reaching Grafana and Prometheus
 
 They are never public. From your machine, with the Session Manager plugin:

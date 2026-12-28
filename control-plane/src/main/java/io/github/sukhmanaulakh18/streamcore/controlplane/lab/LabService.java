@@ -13,6 +13,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.lab.LabRepository.Store
 import io.github.sukhmanaulakh18.streamcore.controlplane.web.ApiException;
 import io.github.sukhmanaulakh18.streamcore.controlplane.web.Cursors;
 import io.github.sukhmanaulakh18.streamcore.controlplane.web.Paging;
+import io.github.sukhmanaulakh18.streamcore.controlplane.webhook.WebhookEvents;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceContext;
 import io.github.sukhmanaulakh18.streamcore.lab.CancellationToken;
 import io.github.sukhmanaulakh18.streamcore.lab.ExperimentCatalog;
@@ -77,6 +78,7 @@ public class LabService {
     private final LabRepository repository;
     private final WorkspaceTx tx;
     private final AuditLog audit;
+    private final WebhookEvents webhooks;
     private final JsonMapper json;
     private final Clock clock;
     private final Semaphore permits;
@@ -88,7 +90,8 @@ public class LabService {
     private final ScheduledExecutorService scheduler;
 
     public LabService(LabGateway gateway, LabRepository repository, WorkspaceTx tx, AuditLog audit, JsonMapper json,
-            StreamcoreProperties properties, Clock clock) {
+            StreamcoreProperties properties, Clock clock, WebhookEvents webhooks) {
+        this.webhooks = webhooks;
         this.gateway = gateway;
         this.repository = repository;
         this.tx = tx;
@@ -361,6 +364,7 @@ public class LabService {
                             details.put("error", error);
                         }
                         audit.append(ws, RUNNER, "lab.run_finished", id.toString(), details);
+                        webhooks.labRunFinished(ws, id, status);
                     }
                 });
                 return;

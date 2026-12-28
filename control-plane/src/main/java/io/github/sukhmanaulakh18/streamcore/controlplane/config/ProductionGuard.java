@@ -68,6 +68,9 @@ public class ProductionGuard implements EnvironmentPostProcessor, Ordered {
         if (!binder.bind("streamcore.auth.secure-cookie", Boolean.class).orElse(true)) {
             problems.add("streamcore.auth.secure-cookie=false: the session cookie must be Secure.");
         }
+        if (binder.bind("streamcore.webhooks.allow-http", Boolean.class).orElse(false)) {
+            problems.add("streamcore.webhooks.allow-http=true is for local development only.");
+        }
         forwardedHeaders(binder, problems);
         setupToken(binder, problems);
         return problems;

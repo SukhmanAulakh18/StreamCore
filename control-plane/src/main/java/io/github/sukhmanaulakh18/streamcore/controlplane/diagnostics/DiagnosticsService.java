@@ -15,6 +15,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.TopicSettingsRe
 import io.github.sukhmanaulakh18.streamcore.controlplane.web.ApiException;
 import io.github.sukhmanaulakh18.streamcore.controlplane.web.Cursors;
 import io.github.sukhmanaulakh18.streamcore.controlplane.web.Paging;
+import io.github.sukhmanaulakh18.streamcore.controlplane.webhook.WebhookEvents;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceContext;
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
@@ -61,6 +62,7 @@ public class DiagnosticsService {
     private final SnapshotCollector collector;
     private final DiagnosisModel model;
     private final StreamcoreMetrics metrics;
+    private final WebhookEvents webhooks;
     private final long dailyTokenBudget;
     private final Semaphore permits = new Semaphore(MAX_RUNNING_PER_PROCESS);
     private final ExecutorService executor = Executors.newFixedThreadPool(MAX_RUNNING_PER_PROCESS, r -> {
@@ -72,7 +74,8 @@ public class DiagnosticsService {
     public DiagnosticsService(SessionRunner runner, ClusterService clusters, TopicSettingsRepository settings,
             DiagnosticsRepository repository, WorkspaceTx tx, AuditLog audit, StreamcoreProperties properties,
             Clock clock, DiagnosisModel model,
-            StreamcoreMetrics metrics) {
+            StreamcoreMetrics metrics, WebhookEvents webhooks) {
+        this.webhooks = webhooks;
         this.metrics = metrics;
         this.model = model;
         this.runner = runner;
@@ -168,19 +171,19 @@ public class DiagnosticsService {
             if (snapshot == null) {
                 // Shutting down: clear the flag so the outcome can still be written.
                 Thread.interrupted();
-                finish(ws, id, DiagnosticReport.FAILED, null, List.of(), UNFINISHED_ERROR, null);
+                finish(ws, id, cluster, DiagnosticReport.FAILED, null, List.of(), UNFINISHED_ERROR, null);
             } else {
                 List<Finding> findings = Rules.evaluate(snapshot, thresholds);
                 DiagnosticReport.ModelSection section = runModel(ws, snapshot, findings);
                 // The model call may have been interrupted by a shutdown: the findings are still written.
                 Thread.interrupted();
-                finish(ws, id, DiagnosticReport.DONE, snapshot, findings, null, section);
+                finish(ws, id, cluster, DiagnosticReport.DONE, snapshot, findings, null, section);
             }
         } catch (RuntimeException e) {
             // Exception messages can name hosts and internals (T-3): store and log no more than a fixed text and type.
             log.warn("Diagnostic report {} failed: {}", id, e.getClass().getName());
             String error = e instanceof KafkaException ? ConnectionService.publicMessage(e) : FAILED_ERROR;
-            finish(ws, id, DiagnosticReport.FAILED, null, List.of(), error, null);
+            finish(ws, id, cluster, DiagnosticReport.FAILED, null, List.of(), error, null);
         } finally {
             permits.release();
         }
@@ -218,7 +221,7 @@ public class DiagnosticsService {
         return tx.inWorkspace(ws, () -> repository.modelTokensSince(ws, today)) >= dailyTokenBudget;
     }
 
-    private void finish(UUID ws, UUID id, String status, DiagnosticSnapshot snapshot, List<Finding> findings,
+    private void finish(UUID ws, UUID id, UUID cluster, String status, DiagnosticSnapshot snapshot, List<Finding> findings,
             String error, DiagnosticReport.ModelSection section) {
         try {
             Instant now = now();
@@ -234,6 +237,7 @@ public class DiagnosticsService {
                     details.put("model_status",
                             (section == null ? ModelResult.Status.SKIPPED : section.status()).name());
                     audit.append(ws, RUNNER, "diagnostics.finished", id.toString(), details);
+                    webhooks.diagnosticsFinding(ws, cluster, id, findings);
                 }
             });
         } catch (RuntimeException e) {

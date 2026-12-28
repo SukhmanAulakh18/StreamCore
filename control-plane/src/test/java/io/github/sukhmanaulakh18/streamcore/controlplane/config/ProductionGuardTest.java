@@ -61,6 +61,11 @@ class ProductionGuardTest {
     }
 
     @Test
+    void plainHttpWebhooks() {
+        refused("streamcore.webhooks.allow-http", "true", "webhooks.allow-http=true is for local development only");
+    }
+
+    @Test
     void noKeyring() {
         refused("streamcore.keyring", null, "No keyring");
     }
