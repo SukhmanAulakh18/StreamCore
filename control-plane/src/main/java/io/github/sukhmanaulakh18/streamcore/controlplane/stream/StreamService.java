@@ -17,6 +17,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -60,6 +61,11 @@ public class StreamService {
     }
 
     public SseEmitter open(UUID ws, String clusterId, Integer intervalParam) {
+        return open(ws, clusterId, intervalParam, () -> true);
+    }
+
+    /** {@code stillAllowed} is asked before every sample; once it says no, the stream ends. */
+    public SseEmitter open(UUID ws, String clusterId, Integer intervalParam, BooleanSupplier stillAllowed) {
         int interval = intervalParam == null ? 2 : intervalParam;
         if (interval < 1 || interval > 60) {
             throw ApiException.validation("intervalSeconds", "Must be between 1 and 60.");
@@ -76,7 +82,7 @@ public class StreamService {
         }
         Stream stream;
         try {
-            stream = new Stream(gateway.open(connection), interval, mine);
+            stream = new Stream(gateway.open(connection), interval, mine, stillAllowed);
         } catch (RuntimeException e) {
             permits.release();
             mine.release();
@@ -98,7 +104,10 @@ public class StreamService {
         private volatile ScheduledFuture<?> sampler;
         private volatile ScheduledFuture<?> keepAlive;
 
-        Stream(KafkaSession session, int interval, Semaphore workspacePermit) {
+        private final BooleanSupplier stillAllowed;
+
+        Stream(KafkaSession session, int interval, Semaphore workspacePermit, BooleanSupplier stillAllowed) {
+            this.stillAllowed = stillAllowed;
             this.session = session;
             this.interval = interval;
             this.workspacePermit = workspacePermit;
@@ -121,6 +130,11 @@ public class StreamService {
                 return;
             }
             try {
+                if (!stillAllowed.getAsBoolean()) {
+                    cleanup();
+                    emitter.complete();
+                    return;
+                }
                 Map<String, Object> body = collect();
                 send("sample", json.writeValueAsString(body));
             } catch (KafkaException e) {

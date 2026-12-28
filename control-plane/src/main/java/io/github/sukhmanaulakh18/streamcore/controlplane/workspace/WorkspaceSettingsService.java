@@ -3,6 +3,7 @@ package io.github.sukhmanaulakh18.streamcore.controlplane.workspace;
 import io.github.sukhmanaulakh18.streamcore.controlplane.audit.AuditLog;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Role;
 import io.github.sukhmanaulakh18.streamcore.controlplane.db.WorkspaceTx;
+import io.github.sukhmanaulakh18.streamcore.controlplane.sso.OidcProviders;
 import io.github.sukhmanaulakh18.streamcore.controlplane.web.ApiException;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -20,7 +21,11 @@ public class WorkspaceSettingsService {
     private final WorkspaceTx tx;
     private final AuditLog audit;
 
-    public WorkspaceSettingsService(WorkspaceRepository repository, WorkspaceTx tx, AuditLog audit) {
+    private final OidcProviders providers;
+
+    public WorkspaceSettingsService(WorkspaceRepository repository, WorkspaceTx tx, AuditLog audit,
+            OidcProviders providers) {
+        this.providers = providers;
         this.repository = repository;
         this.tx = tx;
         this.audit = audit;
@@ -29,13 +34,19 @@ public class WorkspaceSettingsService {
     public WorkspaceSettings get(UUID workspaceId) {
         WorkspaceRepository.Guardrails g = guardrails(workspaceId);
         boolean warn = g.requireSecondApprover() && repository.adminCount(workspaceId) < 2;
-        return new WorkspaceSettings(g.requireSecondApprover(), g.payloadMinRole(), warn ? ONE_ADMIN : null);
+        return new WorkspaceSettings(g.requireSecondApprover(), g.payloadMinRole(), g.requireSso(),
+                warn ? ONE_ADMIN : null);
     }
 
     /** A null argument leaves that setting as it is. */
-    public WorkspaceSettings update(WorkspaceContext ctx, Boolean requireSecondApprover, String payloadMinRole) {
-        if (requireSecondApprover == null && payloadMinRole == null) {
-            throw ApiException.validation("requireSecondApprover", "Give requireSecondApprover or payloadMinRole.");
+    public WorkspaceSettings update(WorkspaceContext ctx, Boolean requireSecondApprover, String payloadMinRole,
+            Boolean requireSso) {
+        if (requireSecondApprover == null && payloadMinRole == null && requireSso == null) {
+            throw ApiException.validation("requireSecondApprover",
+                    "Give requireSecondApprover, payloadMinRole or requireSso.");
+        }
+        if (Boolean.TRUE.equals(requireSso) && !providers.enabled()) {
+            throw ApiException.validation("requireSso", "No single sign-on provider is configured.");
         }
         if (payloadMinRole != null && Role.parse(payloadMinRole) == null) {
             throw ApiException.validation("payloadMinRole", "Must be one of viewer, operator, admin, owner.");
@@ -51,8 +62,12 @@ public class WorkspaceSettingsService {
             if (!minRole.equals(old.payloadMinRole())) {
                 changes.put("payloadMinRole", Map.of("from", old.payloadMinRole(), "to", minRole));
             }
+            boolean sso = requireSso == null ? old.requireSso() : requireSso;
+            if (sso != old.requireSso()) {
+                changes.put("requireSso", Map.of("from", old.requireSso(), "to", sso));
+            }
             if (!changes.isEmpty()) {
-                repository.setGuardrails(ctx.id(), second, minRole);
+                repository.setGuardrails(ctx.id(), second, minRole, sso);
                 audit.append(ctx.id(), "workspace.settings_changed", ctx.slug(), changes);
             }
             return null;

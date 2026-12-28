@@ -109,6 +109,39 @@ public class LoginRateLimiter {
         releaseKeys(keys(email, address));
     }
 
+    /** Single sign-on starts per address in one window, as a multiple of the failures allowed. */
+    static final int STARTS_PER_FAILURE = 6;
+
+    /**
+     * Counts a single sign-on start, which creates a session before anyone is authenticated: {@code max-failures} times
+     * {@value #STARTS_PER_FAILURE} per address in a fixed window. Returns how long to wait when refused.
+     */
+    public Optional<Duration> countSsoStart(String address) {
+        Key key = Key.of("sso-start-ip", address);
+        return tx.inTransaction(() -> {
+            Instant now = now();
+            Entry old = lock(key, now);
+            // last_failure_at holds the start of the window.
+            boolean live = isLive(old, now);
+            if (live && old.failures() >= limits.maxFailures() * STARTS_PER_FAILURE) {
+                return Optional.of(Duration.between(now, old.lastFailure().plus(limits.window())));
+            }
+            jdbc.sql("update login_attempts set failures = :f, last_failure_at = :since" + WHERE_KEY)
+                    .param("f", live ? old.failures() + 1 : 1).param("since", Timestamp.from(live ? old.lastFailure() : now))
+                    .param("kind", key.kind()).param("hash", key.hash()).update();
+            return Optional.empty();
+        });
+    }
+
+    /** For failed single sign-on callbacks: the same per-address counter as failed password logins. */
+    public Optional<Duration> addressBlockedFor(String address) {
+        return blocked(Key.of("ip", address), now());
+    }
+
+    public void recordAddressFailure(String address) {
+        recordFailureKeys(Key.of("ip", address));
+    }
+
     /** As {@link #reserve}, for registrations, counted per client address under their own key. */
     public Optional<Duration> reserveRegistration(String address) {
         return reserveKeys(Key.of("register-ip", address));

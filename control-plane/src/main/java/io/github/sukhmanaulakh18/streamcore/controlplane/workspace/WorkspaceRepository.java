@@ -15,7 +15,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class WorkspaceRepository {
 
-    public record Resolved(Workspace workspace, String role) {}
+    public record Resolved(Workspace workspace, String role, boolean requireSso) {}
 
     private final JdbcClient jdbc;
 
@@ -47,10 +47,11 @@ public class WorkspaceRepository {
 
     /** The workspace for a slug and, if given, the user's role in it (null when not a member). One query per request. */
     public Optional<Resolved> resolveForUser(String slug, UUID userId) {
-        return jdbc.sql("select " + WS_COLS + ", m.role from workspaces w"
+        return jdbc.sql("select " + WS_COLS + ", m.role, w.require_sso from workspaces w"
                         + " left join memberships m on m.workspace_id = w.id and m.user_id = :u where w.slug = :s")
                 .param("u", userId).param("s", slug)
-                .query((rs, i) -> new Resolved(mapWs(rs, i), rs.getString("role"))).optional();
+                .query((rs, i) -> new Resolved(mapWs(rs, i), rs.getString("role"),
+                        rs.getBoolean("require_sso"))).optional();
     }
 
     public Optional<Workspace> insert(String slug, String name) {
@@ -70,11 +71,12 @@ public class WorkspaceRepository {
 
     /** The user's memberships ordered by workspace slug; {@code afterSlug} is the keyset. */
     public List<Resolved> membershipsOf(UUID userId, String afterSlug, int limit) {
-        return jdbc.sql("select " + WS_COLS + ", m.role from memberships m join workspaces w on w.id = m.workspace_id"
+        return jdbc.sql("select " + WS_COLS + ", m.role, w.require_sso from memberships m join workspaces w on w.id = m.workspace_id"
                         + " where m.user_id = :u and (cast(:after as text) is null or w.slug > :after)"
                         + " order by w.slug limit :limit")
                 .param("u", userId).param("after", afterSlug).param("limit", limit)
-                .query((rs, i) -> new Resolved(mapWs(rs, i), rs.getString("role"))).list();
+                .query((rs, i) -> new Resolved(mapWs(rs, i), rs.getString("role"), rs.getBoolean("require_sso")))
+                .list();
     }
 
     public Optional<String> roleOf(UUID workspaceId, UUID userId) {
@@ -133,24 +135,26 @@ public class WorkspaceRepository {
                 rs.getString("role"), rs.getObject("created_at", OffsetDateTime.class).toInstant());
     }
 
-    public record Guardrails(boolean requireSecondApprover, String payloadMinRole) {}
+    public record Guardrails(boolean requireSecondApprover, String payloadMinRole, boolean requireSso) {}
 
-    private static final String GUARDRAILS = "select require_second_approver, payload_min_role from workspaces where id = :id";
+    private static final String GUARDRAILS = "select require_second_approver, payload_min_role, require_sso from workspaces where id = :id";
 
     public Optional<Guardrails> guardrails(UUID id) {
         return jdbc.sql(GUARDRAILS).param("id", id)
-                .query((rs, i) -> new Guardrails(rs.getBoolean(1), rs.getString(2))).optional();
+                .query((rs, i) -> new Guardrails(rs.getBoolean(1), rs.getString(2), rs.getBoolean(3))).optional();
     }
 
     /** The settings, with the row locked until the transaction ends. */
     public Guardrails lockGuardrails(UUID id) {
         return jdbc.sql(GUARDRAILS + " for no key update").param("id", id)
-                .query((rs, i) -> new Guardrails(rs.getBoolean(1), rs.getString(2))).single();
+                .query((rs, i) -> new Guardrails(rs.getBoolean(1), rs.getString(2), rs.getBoolean(3))).single();
     }
 
-    public void setGuardrails(UUID id, boolean requireSecondApprover, String payloadMinRole) {
-        jdbc.sql("update workspaces set require_second_approver = :second, payload_min_role = :role where id = :id")
-                .param("second", requireSecondApprover).param("role", payloadMinRole).param("id", id).update();
+    public void setGuardrails(UUID id, boolean requireSecondApprover, String payloadMinRole, boolean requireSso) {
+        jdbc.sql("update workspaces set require_second_approver = :second, payload_min_role = :role,"
+                        + " require_sso = :sso where id = :id")
+                .param("second", requireSecondApprover).param("role", payloadMinRole).param("sso", requireSso)
+                .param("id", id).update();
     }
 
     public int adminCount(UUID id) {

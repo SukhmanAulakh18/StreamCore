@@ -187,7 +187,8 @@ public class AuthService {
         boolean ok;
         try {
             account = users.findByEmail(email).orElse(null);
-            if (account == null) {
+            // An account made by single sign-on has no password, and answers like an unknown one.
+            if (account == null || account.passwordHash() == null) {
                 passwords.matchAgainstDummy(password);
                 ok = false;
             } else {
@@ -229,6 +230,9 @@ public class AuthService {
     public void changePassword(Caller.User user, String current, String next, String address) {
         if (current == null || current.length() > 128) {
             throw ApiException.validation("currentPassword", "Is required.");
+        }
+        if (users.findById(user.id()).orElseThrow(ApiException::unauthorized).passwordHash() == null) {
+            throw ApiException.validation("currentPassword", "This account signs in with single sign-on and has no password.");
         }
         reserveOrThrow(limiter.reserve(user.email(), address));
         boolean matches;

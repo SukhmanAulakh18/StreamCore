@@ -43,7 +43,7 @@ class ApiContractTest extends IntegrationTestBase {
     void everyContractOperationIsMappedAndNothingElseUnderApiOrHealth() throws IOException {
         Set<String> contract = new TreeSet<>();
         ContractOps.load().forEach(op -> contract.add(op.key()));
-        assertThat(contract).hasSize(65);
+        assertThat(contract).hasSize(69);
         assertThat(new TreeSet<>(mapped().keySet())).isEqualTo(contract);
     }
 
@@ -81,7 +81,8 @@ class ApiContractTest extends IntegrationTestBase {
             if (op.operationId().equals("browseEvents")) {
                 p += "?partition=0";
             }
-            for (String name : List.of("ws", "clusterId", "topic", "groupId", "userId", "inviteId", "keyId", "tokenId", "token", "replayId", "runId", "reportId", "webhookId")) {
+            for (String name : List.of("ws", "clusterId", "topic", "groupId", "userId", "inviteId", "keyId", "tokenId", "token", "replayId", "runId", "reportId", "webhookId",
+                    "providerId", "identityId")) {
                 String v = values.getOrDefault(name, switch (name) {
                     case "ws" -> "no-such-ws";
                     case "token" -> "x".repeat(30);

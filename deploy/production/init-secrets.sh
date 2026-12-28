@@ -27,6 +27,7 @@ files=(
   "keyring 10001 10001 0600"
   "grafana_admin_password 472 0 0600"
   "setup_token 10001 10001 0600"
+  "oidc_client_secret 10001 10001 0600"
 )
 
 if ((!missing_only)); then
@@ -52,7 +53,9 @@ for entry in "${files[@]}"; do
   if [[ $name == keyring ]]; then
     # ADR-0017: one "id:base64key" per line, 32 random bytes, first line is the primary.
     printf 'prod-1:%s\n' "$(openssl rand -base64 32)" >"$tmp"
-  else
+  elif [[ $name != oidc_client_secret ]]; then
+    # oidc_client_secret stays empty: the identity provider issues it, and Compose uses the file only when
+    # STREAMCORE_OIDC_CLIENT_SECRET_FILE names it (docs/auth/sso.md).
     printf '%s' "$(openssl rand -hex 32)" >"$tmp"
   fi
   chown "$uid:$gid" "$tmp"

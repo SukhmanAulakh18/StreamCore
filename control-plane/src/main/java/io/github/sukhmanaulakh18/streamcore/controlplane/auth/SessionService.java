@@ -18,6 +18,11 @@ import org.springframework.stereotype.Component;
 public class SessionService {
 
     static final String USER_ID = "sc.userId";
+    private static final String METHOD = "sc.authMethod";
+
+    /** How a session was established: {@value #PASSWORD}, or this prefix and a single sign-on provider id. */
+    public static final String PASSWORD = "password";
+    public static final String OIDC_PREFIX = "oidc:";
 
     private final FindByIndexNameSessionRepository<? extends Session> repository;
     private final StreamcoreProperties.Auth.Session settings;
@@ -31,7 +36,7 @@ public class SessionService {
     }
 
     /** Starts a session for the user, always with a new id (an old session of this browser is dropped). */
-    public void start(HttpServletRequest request, UUID userId) {
+    public void start(HttpServletRequest request, UUID userId, String method) {
         HttpSession old = request.getSession(false);
         if (old != null) {
             old.invalidate();
@@ -40,6 +45,12 @@ public class SessionService {
         session.setMaxInactiveInterval((int) settings.idleTimeout().toSeconds());
         session.setAttribute(FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME, userId.toString());
         session.setAttribute(USER_ID, userId.toString());
+        session.setAttribute(METHOD, method);
+    }
+
+    /** A session from before methods were recorded was a password login. */
+    public String methodOf(HttpSession session) {
+        return session != null && session.getAttribute(METHOD) instanceof String s ? s : PASSWORD;
     }
 
     /** The user of a session, unless it is absent or past its absolute lifetime (then it is deleted). */

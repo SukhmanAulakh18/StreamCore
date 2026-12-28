@@ -84,6 +84,14 @@ services:
       # Webhook receivers (docs/webhooks.md). Empty: no webhook can be added. Not used for Kafka clusters.
       STREAMCORE_WEBHOOK_ALLOWED_HOSTS: ${STREAMCORE_WEBHOOK_ALLOWED_HOSTS:-}
       STREAMCORE_AUTH_REGISTRATION: ${STREAMCORE_AUTH_REGISTRATION:-first-user-only}
+      # One OpenID Connect provider (docs/auth/sso.md). All empty: single sign-on is off. To turn it on, also point
+      # STREAMCORE_OIDC_CLIENT_SECRET_FILE at the client secret file.
+      STREAMCORE_AUTH_OIDC_PROVIDERS_0_ID: ${STREAMCORE_OIDC_ID:-}
+      STREAMCORE_AUTH_OIDC_PROVIDERS_0_DISPLAYNAME: ${STREAMCORE_OIDC_DISPLAY_NAME:-}
+      STREAMCORE_AUTH_OIDC_PROVIDERS_0_ISSUERURI: ${STREAMCORE_OIDC_ISSUER_URI:-}
+      STREAMCORE_AUTH_OIDC_PROVIDERS_0_CLIENTID: ${STREAMCORE_OIDC_CLIENT_ID:-}
+      STREAMCORE_AUTH_OIDC_PROVIDERS_0_CLIENTSECRETFILE: /run/secrets/oidc_client_secret
+      STREAMCORE_AUTH_OIDC_PROVIDERS_0_ALLOWEDEMAILDOMAINS: ${STREAMCORE_OIDC_ALLOWED_EMAIL_DOMAINS:-}
       STREAMCORE_LOG_FORMAT: json
       # Set to http://otel-collector:4318/v1/traces with the observability profile.
       STREAMCORE_OTLP_ENDPOINT: ${STREAMCORE_OTLP_ENDPOINT:-}
@@ -93,6 +101,7 @@ services:
       - db_owner_password
       - keyring
       - setup_token
+      - oidc_client_secret
     networks:
       - edge
       - db
@@ -246,6 +255,9 @@ secrets:
     file: ${STREAMCORE_SECRETS_DIR:-/opt/streamcore/secrets}/grafana_admin_password
   setup_token:
     file: ${STREAMCORE_SECRETS_DIR:-/opt/streamcore/secrets}/setup_token
+  oidc_client_secret:
+    # /dev/null (an empty secret) until single sign-on is set up, so a host without it needs no new file.
+    file: ${STREAMCORE_OIDC_CLIENT_SECRET_FILE:-/dev/null}
 
 networks:
   edge:

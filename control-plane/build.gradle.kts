@@ -32,6 +32,7 @@ dependencies {
     implementation(libs.spring.boot.starter.jdbc)
     implementation(libs.spring.boot.starter.flyway)
     implementation(libs.spring.boot.starter.security)
+    implementation(libs.spring.boot.starter.security.oauth2.client)
     implementation(libs.spring.boot.starter.session.jdbc)
     implementation(libs.bouncycastle.bcprov)
     implementation(libs.flyway.core)

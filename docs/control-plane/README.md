@@ -17,6 +17,9 @@ register, login and the invite preview needs a caller: a session, an API key or 
 - **Sessions.** `POST /api/v1/auth/login` sets the `SC_SESSION` cookie (HttpOnly, SameSite=Lax, `Secure` by default, no
   max-age). Sessions are stored in PostgreSQL (Spring Session JDBC): idle timeout 12 h, absolute timeout 7 days. Cookie
   mutations need the `X-XSRF-TOKEN` header, copied from the readable `XSRF-TOKEN` cookie.
+- **Single sign-on.** OpenID Connect providers from `streamcore.auth.oidc.*` start the same session as a password login;
+  identities are matched by issuer and subject. A workspace can require it (`requireSso`), with an audited password
+  fallback for owners; tokens and API keys are unaffected. Setup and rules: [single sign-on](../auth/sso.md).
 - **API keys.** `Authorization: Bearer sc_<id>_<secret>`. Keys belong to one workspace, carry a role up to admin, may
   expire, and are shown once; only a SHA-256 hash of the secret is stored. A key never falls back to the cookie and needs
   no CSRF token. Session-only operations answer 403 to a key: the account operations (logout, password, creating a
@@ -159,6 +162,8 @@ Spring Boot's usual relaxed binding applies: `streamcore.events.preview-bytes` c
 | `spring.flyway.url` / `STREAMCORE_DB_OWNER_URL` | the datasource URL | JDBC URL for migrations. |
 | `spring.flyway.user` / `STREAMCORE_DB_OWNER_USER` | `streamcore_owner` | Migration role (owns the schema). |
 | `spring.flyway.password` / `STREAMCORE_DB_OWNER_PASSWORD` | `streamcore_owner` | Migration role password. |
+| `streamcore.auth.oidc.providers` | empty | Single sign-on providers ([single sign-on](../auth/sso.md)). |
+| `streamcore.auth.oidc.allow-insecure-issuer` | `false` | Allows an `http` issuer, for development only. |
 | `streamcore.auth.registration` / `STREAMCORE_AUTH_REGISTRATION` | `first-user-only` | `first-user-only` or `open`. |
 | `streamcore.auth.secure-cookie` / `STREAMCORE_AUTH_SECURE_COOKIE` | `true` | `Secure` flag of the session and CSRF cookies. Browsers send it over plain `http://` only for localhost (not Safari); set `false` only for plain-HTTP development. The committed `docker-compose.yml` sets it to `false` for the loopback-only local stack; every other deployment keeps `true`. |
 | `streamcore.auth.setup-token` / `STREAMCORE_SETUP_TOKEN` (or `STREAMCORE_SETUP_TOKEN_FILE`) | unset | While no account exists, registering needs this value as `setupToken`; afterwards it is ignored. `GET /api/v1/auth/setup` says whether it is needed. Required (32+ characters) in production with `first-user-only`. |

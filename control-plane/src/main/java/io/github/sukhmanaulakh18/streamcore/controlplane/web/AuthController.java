@@ -105,7 +105,7 @@ public class AuthController {
     }
 
     private Me signIn(UserRepository.Account account, HttpServletRequest request, HttpServletResponse response) {
-        sessions.start(request, account.id());
+        sessions.start(request, account.id(), SessionService.PASSWORD);
         boolean hadToken = request.getCookies() != null && java.util.Arrays.stream(request.getCookies())
                 .anyMatch(c -> "XSRF-TOKEN".equals(c.getName()));
         if (hadToken) {

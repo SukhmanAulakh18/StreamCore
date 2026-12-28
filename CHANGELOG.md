@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 ### Added
 
 - [Kafka incident runbooks](docs/runbooks/kafka-incidents.md): each diagnostic finding links its section, the optional model can read them and cite one (checked to exist), and the evaluation scores runbook precision and recall.
+- Single sign-on with OpenID Connect: provider sign-in, linked identities, and a per-workspace "require single sign-on" with an audited owner fallback ([setup](docs/auth/sso.md)). In the production stack it is off unless the `STREAMCORE_OIDC_*` variables are set; upgrading needs no new secret file.
 - A read-only MCP endpoint (`POST /mcp`) for AI assistants, behind personal access tokens, with audit, metrics and a per-token rate limit ([guide](docs/mcp/README.md)).
 - Signed webhooks per workspace for diagnostic findings, finished lab runs and replays awaiting approval, in JSON, Slack or PagerDuty format, with retries and a delivery log ([setup](docs/webhooks.md)).
 - Diagnostics evaluation set v2: 45 cases, 6 of them captured from real lab runs, 11 prompt-injection cases with their own metric, and a fixed held-out split.

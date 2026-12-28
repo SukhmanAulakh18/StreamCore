@@ -27,6 +27,9 @@ class HandlerAccessTest extends IntegrationTestBase {
     private static final Set<String> SESSION_ONLY = Set.of(
             "POST /api/v1/auth/logout",
             "POST /api/v1/auth/password",
+            "GET /api/v1/auth/identities",
+            "POST /api/v1/auth/identities/{}/link",
+            "DELETE /api/v1/auth/identities/{}",
             "POST /api/v1/workspaces",
             "POST /api/v1/invites/{}",
             "PATCH /api/v1/workspaces/{}/members/{}",

@@ -7,6 +7,7 @@ import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import io.github.sukhmanaulakh18.streamcore.controlplane.sso.OidcLogin;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfToken;
@@ -28,7 +29,7 @@ import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.session.web.http.DefaultCookieSerializer;
 
 /**
- * Spring Security 7 configuration (ADR-0016). Public: health, register, login, setup status, invite lookup and every non-API GET
+ * Spring Security 7 configuration (ADR-0016). Public: health, register, login, setup status, single sign-on (ADR-0029), invite lookup and every non-API GET
  * (console files). All other /api requests need a session or an API key; failures are RFC 9457 problems, never
  * redirects. Cookie-authenticated mutations need the CSRF header; bearer requests and login/register do not.
  */
@@ -66,7 +67,7 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(
             HttpSecurity http, CookieCsrfTokenRepository csrfTokenRepository, ApiKeyService apiKeys,
             SessionService sessions, UserRepository users, ProblemWriter problems,
-            AccessTokenService accessTokens, LoginRateLimiter limiter) {
+            AccessTokenService accessTokens, LoginRateLimiter limiter, OidcLogin oidcLogin) {
         http
                 .csrf(csrf -> csrf.spa().csrfTokenRepository(notForBearer(csrfTokenRepository))
                         .requireCsrfProtectionMatcher(SecurityConfig::needsCsrfCheck))
@@ -81,7 +82,7 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/health/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/invites/*", "/api/v1/auth/setup").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/invites/*", "/api/v1/auth/setup", "/api/v1/auth/providers").permitAll()
                         .requestMatchers("/api/**").authenticated()
                         // MCP (ADR-0028): personal access tokens only, so neither a browser session nor a CI key.
                         .requestMatchers("/mcp").access((authentication, context) -> new AuthorizationDecision(
@@ -103,6 +104,7 @@ public class SecurityConfig {
                                         : "Access is denied.")))
                 .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
                 .addFilterBefore(new AuthFilter(apiKeys, accessTokens, sessions, users, limiter, problems), AuthorizationFilter.class);
+        oidcLogin.configure(http);
         return http.build();
     }
 

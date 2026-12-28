@@ -1,14 +1,23 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.workspace;
 
+import io.github.sukhmanaulakh18.streamcore.controlplane.audit.AuditLog;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Caller;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.CallerAuthentication;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Role;
+import io.github.sukhmanaulakh18.streamcore.controlplane.auth.SessionService;
+import io.github.sukhmanaulakh18.streamcore.controlplane.db.WorkspaceTx;
+import io.github.sukhmanaulakh18.streamcore.controlplane.sso.OidcProviders;
 import io.github.sukhmanaulakh18.streamcore.controlplane.web.ApiException;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -27,8 +36,18 @@ public class WorkspaceAccessInterceptor implements HandlerInterceptor {
 
     private final WorkspaceRepository workspaces;
 
-    public WorkspaceAccessInterceptor(WorkspaceRepository workspaces) {
+    private final SessionService sessions;
+    private final OidcProviders providers;
+    private final AuditLog audit;
+    private final WorkspaceTx tx;
+
+    public WorkspaceAccessInterceptor(WorkspaceRepository workspaces, SessionService sessions, OidcProviders providers,
+            AuditLog audit, WorkspaceTx tx) {
         this.workspaces = workspaces;
+        this.sessions = sessions;
+        this.providers = providers;
+        this.audit = audit;
+        this.tx = tx;
     }
 
     @Override
@@ -55,13 +74,56 @@ public class WorkspaceAccessInterceptor implements HandlerInterceptor {
         if (slug == null) {
             throw new IllegalStateException("@MinRole handler without a {ws} path variable: " + method);
         }
-        WorkspaceContext context = resolve(slug, caller);
+        WorkspaceContext context = resolve(slug, caller, request);
         if (!context.role().atLeast(minRole.value())) {
             throw ApiException.forbidden("Your role (" + context.role().value() + ") is below the required "
                     + minRole.value().value() + ".");
         }
         request.setAttribute(ATTRIBUTE, context);
         return true;
+    }
+
+    private boolean throughProvider(HttpSession session) {
+        String method = sessions.methodOf(session);
+        return method.startsWith(SessionService.OIDC_PREFIX)
+                && providers.find(method.substring(SessionService.OIDC_PREFIX.length())).isPresent();
+    }
+
+    /**
+     * For a response that outlives its request: whether this caller may still receive data from the workspace. Only a
+     * member's password session can lose that, when single sign-on becomes required.
+     */
+    public BooleanSupplier continuingAccess(HttpServletRequest request, WorkspaceContext context) {
+        if (!(context.caller() instanceof Caller.User) || context.role() == Role.OWNER
+                || throughProvider(request.getSession(false))) {
+            return () -> true;
+        }
+        UUID id = context.id();
+        return () -> workspaces.guardrails(id).map(g -> !g.requireSso()).orElse(false);
+    }
+
+    /**
+     * In a workspace that requires single sign-on (ADR-0029), a session needs a configured provider behind it. Owners
+     * keep password access so a provider outage cannot lock a workspace; each such session is audited once.
+     */
+    private void requireSso(HttpServletRequest request, WorkspaceContext context) {
+        HttpSession session = request.getSession(false);
+        if (throughProvider(session)) {
+            return;
+        }
+        String method = sessions.methodOf(session);
+        if (context.role() != Role.OWNER) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "sso-required", "Single sign-on required",
+                    "This workspace requires single sign-on. Sign out and sign in with your identity provider.", List.of());
+        }
+        String audited = "sc.breakGlass." + context.id();
+        if (session != null && session.getAttribute(audited) == null) {
+            tx.inTransaction(() -> {
+                audit.append(context.id(), "workspace.sso_break_glass", context.slug(), Map.of("method", method));
+                return null;
+            });
+            session.setAttribute(audited, Boolean.TRUE);
+        }
     }
 
     /**
@@ -79,14 +141,18 @@ public class WorkspaceAccessInterceptor implements HandlerInterceptor {
         }
     }
 
-    private WorkspaceContext resolve(String slug, Caller caller) {
+    private WorkspaceContext resolve(String slug, Caller caller, HttpServletRequest request) {
         switch (caller) {
             case Caller.User user -> {
                 Optional<WorkspaceRepository.Resolved> found = workspaces.resolveForUser(slug, user.id());
                 if (found.isEmpty() || found.get().role() == null) {
                     throw ApiException.notFound("Workspace");
                 }
-                return new WorkspaceContext(found.get().workspace().id(), slug, Role.parse(found.get().role()), caller);
+                var context = new WorkspaceContext(found.get().workspace().id(), slug, Role.parse(found.get().role()), caller);
+                if (found.get().requireSso()) {
+                    requireSso(request, context);
+                }
+                return context;
             }
             case Caller.Token token -> {
                 // 403 whether or not the slug exists, so a token cannot probe for workspaces.

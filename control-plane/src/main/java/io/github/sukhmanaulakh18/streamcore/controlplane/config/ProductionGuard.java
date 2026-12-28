@@ -71,6 +71,9 @@ public class ProductionGuard implements EnvironmentPostProcessor, Ordered {
         if (binder.bind("streamcore.webhooks.allow-http", Boolean.class).orElse(false)) {
             problems.add("streamcore.webhooks.allow-http=true is for local development only.");
         }
+        if (binder.bind("streamcore.auth.oidc.allow-insecure-issuer", Boolean.class).orElse(false)) {
+            problems.add("streamcore.auth.oidc.allow-insecure-issuer=true is for local development only.");
+        }
         forwardedHeaders(binder, problems);
         setupToken(binder, problems);
         return problems;

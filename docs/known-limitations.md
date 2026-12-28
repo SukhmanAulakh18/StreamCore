@@ -129,6 +129,6 @@ Contents: [Experimental engine](#experimental-engine) · [Control plane and cons
 - A hosted multi-tenant connection to private clusters. Affects testers: no. Source: [PRD](product/PRD.md#v01-scope-phases-05-plus-rule-based-diagnostics).
 - An SDK beyond a CLI. (A later phase added a Java client, built from source.) Affects testers: no. Source: [PRD](product/PRD.md#v01-scope-phases-05-plus-rule-based-diagnostics), [Java client](cli/README.md#java-client).
 - Kubernetes and multi-region. Affects testers: no. Source: [PRD](product/PRD.md#v01-scope-phases-05-plus-rule-based-diagnostics).
-- Enterprise SSO. Affects testers: no. Source: [PRD](product/PRD.md#v01-scope-phases-05-plus-rule-based-diagnostics).
+- Enterprise SSO: OpenID Connect is supported ([single sign-on](auth/sso.md)); SAML and SCIM are not. Affects testers: no. Source: [PRD](product/PRD.md#v01-scope-phases-05-plus-rule-based-diagnostics).
 - Replacing Kafka, or claiming production readiness or Kafka compatibility for the experimental engine, is a non-goal. Affects testers: no. Source: [non-goals](product/PRD.md#non-goals).
 - StreamCore is not a general observability platform; it exports to Prometheus, Grafana and OpenTelemetry. Affects testers: no. Source: [non-goals](product/PRD.md#non-goals).

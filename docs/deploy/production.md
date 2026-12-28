@@ -62,10 +62,13 @@ Caddy replaces any `X-Forwarded-*` header a client sends. The application (`serv
 | `keyring` | 10001:10001, 0600 | app |
 | `grafana_admin_password` | 472:0, 0600 | grafana (user `admin`) |
 | `setup_token` | 10001:10001, 0600 | app (only until the first account exists) |
+| `oidc_client_secret` | 10001:10001, 0600 | app (only with single sign-on; created empty, and used only when `STREAMCORE_OIDC_CLIENT_SECRET_FILE` points at it) |
 
 The application reads `STREAMCORE_KEYRING_FILE` (ADR-0017) and, for database passwords, `STREAMCORE_DB_PASSWORD_FILE` / `STREAMCORE_DB_OWNER_PASSWORD_FILE` (also `SPRING_DATASOURCE_PASSWORD_FILE` / `SPRING_FLYWAY_PASSWORD_FILE`), and `STREAMCORE_SETUP_TOKEN_FILE`: only these names, trimmed contents, and setting the variable and its `_FILE` form together is an error. File permissions are not checked by the application. Values are not logged. Nothing secret is in `.env`, the Compose file, an image or Terraform state. Anyone with root on the host can read all of them.
 
 The diagnostics model is not configured in this stack (there is no file setting for its API key yet).
+
+Single sign-on is optional: one OpenID Connect provider is configured with the `STREAMCORE_OIDC_*` variables in `.env`, including `STREAMCORE_OIDC_CLIENT_SECRET_FILE` ([single sign-on](../auth/sso.md)). Without them Compose mounts an empty secret, so upgrading a host that does not use it needs no new file.
 
 ## The production guard
 

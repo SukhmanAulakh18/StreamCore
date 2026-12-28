@@ -66,6 +66,11 @@ class ProductionGuardTest {
     }
 
     @Test
+    void plainHttpSingleSignOnIssuers() {
+        refused("streamcore.auth.oidc.allow-insecure-issuer", "true", "allow-insecure-issuer=true is for local development only");
+    }
+
+    @Test
     void noKeyring() {
         refused("streamcore.keyring", null, "No keyring");
     }

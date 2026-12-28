@@ -223,6 +223,114 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
+  /api/v1/auth/providers:
+    get:
+      tags: [auth]
+      operationId: listSsoProviders
+      summary: The configured single sign-on providers, for the login page. Empty when single sign-on is off.
+      description: >-
+        To sign in, the browser navigates to `/oauth2/authorization/{id}` (authorization code flow with PKCE, state and
+        nonce). The provider returns it to `/login/oauth2/code/{id}`, which starts the session and redirects to `/`, or
+        to `/login?sso=<code>` (`failed`, `email_unverified`, `domain_not_allowed`, `account_exists`, `not_ready`,
+        `unavailable`, `rate_limited`). A link round trip ends on `/account?sso=<code>` (`linked`, `identity_in_use`,
+        `email_unverified`, `domain_not_allowed`, `failed`). Starting is rate limited per client address (429).
+      security: []
+      responses:
+        "200":
+          description: Id and display name only.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, displayName]
+                      properties:
+                        id: { type: string }
+                        displayName: { type: string }
+
+  /api/v1/auth/identities:
+    get:
+      tags: [auth]
+      operationId: listIdentities
+      summary: The caller's linked single sign-on identities.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The identities, and whether the account also has a password.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, hasPassword]
+                properties:
+                  hasPassword: { type: boolean }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, providerId, providerName, email, createdAt, lastLoginAt]
+                      properties:
+                        id: { type: string, format: uuid }
+                        providerId: { type: string }
+                        providerName: { type: string }
+                        email: { type: [string, "null"] }
+                        createdAt: { type: string, format: date-time }
+                        lastLoginAt: { type: [string, "null"], format: date-time }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/auth/identities/{providerId}/link:
+    parameters:
+      - { name: providerId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [auth]
+      operationId: linkIdentity
+      summary: Start linking a provider to the signed-in user.
+      description: >-
+        Returns where to send the browser. The next authorization request of this session, within 5 minutes, attaches
+        the identity it brings back to this user, unless the identity is linked to someone else.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The path to navigate to.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [redirectUrl]
+                properties:
+                  redirectUrl: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/auth/identities/{identityId}:
+    parameters:
+      - { name: identityId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      tags: [auth]
+      operationId: unlinkIdentity
+      summary: Unlink an identity. Ends the user's other sessions.
+      security:
+        - session: []
+      responses:
+        "204": { description: Unlinked. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409":
+          description: It is the user's only way to sign in.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
   /api/v1/me:
     get:
       tags: [auth]
@@ -371,7 +479,7 @@ paths:
     get:
       tags: [workspaces]
       operationId: getWorkspaceSettings
-      summary: The workspace's guardrails (ADR-0026).
+      summary: The workspace's guardrails (ADR-0026) and single sign-on requirement (ADR-0029).
       x-streamcore-min-role: viewer
       responses:
         "200":
@@ -400,6 +508,9 @@ paths:
               properties:
                 requireSecondApprover: { type: boolean }
                 payloadMinRole: { type: string, enum: [viewer, operator, admin, owner] }
+                requireSso:
+                  type: boolean
+                  description: Turning it on needs a configured provider.
       responses:
         "200":
           description: The settings after the change.
@@ -2296,7 +2407,7 @@ components:
         workspaces: { type: array, items: { $ref: "#/components/schemas/Membership" } }
     WorkspaceSettings:
       type: object
-      required: [requireSecondApprover, payloadMinRole, warning]
+      required: [requireSecondApprover, payloadMinRole, requireSso, warning]
       properties:
         requireSecondApprover:
           type: boolean
@@ -2305,6 +2416,12 @@ components:
           type: string
           enum: [viewer, operator, admin, owner]
           description: The lowest role that sees record keys, values and header values. Default viewer.
+        requireSso:
+          type: boolean
+          description: >-
+            When true, a session that was not established through single sign-on gets 403 `sso-required` on this
+            workspace's paths. Owners keep password access, and that is audited. Access tokens and API keys are not
+            affected. Default false.
         warning:
           type: [string, "null"]
           description: Set when a second approver is required and there is only one admin or owner.

@@ -34,7 +34,7 @@ For machine access:
 ## Trade-offs
 - A database read per request for the session; acceptable at this scale, and cacheable later.
 - `first-user-only` adds an invite flow, but an open signup on a shared server would let anyone create an account.
-- No SSO or OIDC yet; it can be added as another way to establish the same session.
+- No SSO or OIDC at first; added later as another way to establish the same session ([ADR-0029](0029-enterprise-identity-and-integrations.md)).
 
 ## Validation
 Integration tests: authentication required on every `/api/**` path (generated from the OpenAPI contract), role matrix per endpoint, CSRF rejection without the header, session fixation, logout invalidation, login rate limit, key hashing, scope, expiry and revocation, and no user enumeration in login responses.
