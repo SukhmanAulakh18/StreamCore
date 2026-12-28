@@ -135,6 +135,26 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
 
+  /api/v1/auth/password-reset:
+    post:
+      tags: [auth]
+      operationId: resetPassword
+      summary: Set a new password with a one-time reset link.
+      description: |
+        The installation's operator prints the link on the host (`operator reset-password-link`); it works once, within
+        30 minutes. All of the user's sessions end and their personal access tokens are revoked. Workspace API keys and the
+        second factor are not changed, and nobody is signed in.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordResetRequest" }
+      responses:
+        "204": { description: The password was changed. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+
   /api/v1/auth/setup:
     get:
       tags: [auth]
@@ -2813,6 +2833,13 @@ components:
     Role:
       type: string
       enum: [viewer, operator, admin, owner]
+    PasswordResetRequest:
+      type: object
+      additionalProperties: false
+      required: [token, newPassword]
+      properties:
+        token: { type: string, maxLength: 100 }
+        newPassword: { type: string, minLength: 12, maxLength: 128, format: password }
     RegisterRequest:
       type: object
       additionalProperties: false

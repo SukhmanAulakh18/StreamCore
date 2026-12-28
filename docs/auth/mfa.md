@@ -9,8 +9,9 @@ check and are re-wrapped by `streamcore.crypto.rewrap`.
 
 ## Setting it up
 
-On the console's Account page choose "Set up authenticator", add the secret (or the `otpauth://` address) to the app and
-enter the code it shows. There is no QR code. The factor is on only after that code is accepted. You then get ten
+On the console's Account page choose "Set up authenticator", scan the QR code with the app (or type in the
+secret, or paste the `otpauth://` address) and
+enter the code it shows. The factor is on only after that code is accepted. You then get ten
 recovery codes, **shown once**: keep them somewhere the authenticator is not.
 
 - Codes are SHA-1, 6 digits, 30 seconds. One step either side is accepted for clock differences, and a code is accepted
@@ -19,8 +20,8 @@ recovery codes, **shown once**: keep them somewhere the authenticator is not.
   codes replace the old ones.
 - Turning it off needs the password and a code, and ends your other sessions.
 - A lost authenticator: sign in with a recovery code, then replace or turn off the factor. Both accept a recovery code
-  in place of an app code. There is no administrator reset: without the authenticator and the recovery codes the
-  account cannot sign in with its password.
+  in place of an app code. Without the authenticator and the recovery codes, the
+  installation's operator can [turn the factor off](#operator-reset).
 
 ## Signing in
 
@@ -50,10 +51,43 @@ authentication methods the provider used; enforce a second factor there).
 - **Personal access tokens and API keys are not affected**, including ones created before the setting was turned on.
 - Members set the factor up on the Account page, which stays reachable.
 
+## Operator reset
+
+A workspace owner or admin cannot reset anyone's factor: an account is shared by every workspace it belongs to. The
+person who runs the installation can, with a command on the host. It is not reachable over the network, and it needs
+what running the database already needs.
+
+```sh
+docker compose run --rm --no-deps control-plane operator reset-second-factor ada@example.com --by "Your Name"
+```
+
+In the [production stack](../deploy/production.md) the service is called `app`. The command turns the factor off,
+deletes the recovery codes, ends every session of that user and writes `auth.second_factor_reset` (with `--by`, which
+is what the operator says, not something verified) to the audit log. Access tokens and API keys keep working. Check
+who is asking by some other channel first. Steps: [lost authenticator](../runbooks/lost-second-factor.md).
+
+## Password reset
+
+StreamCore sends no email, so there is no self-service reset. "Forgot your password?" on the sign-in page says to ask
+the operator, who creates a one-time link on the host:
+
+```sh
+docker compose run --rm --no-deps control-plane operator reset-password-link ada@example.com --by "Your Name" \
+  --url https://streamcore.example
+```
+
+`--url` is the address people open the console at (default `http://localhost:8080`). The link works once, for 30
+minutes, and a newer one replaces it; only the token's SHA-256 is stored. Choosing the new password ends every session
+of the user and revokes all of their personal access tokens, as a password change does. **Workspace API keys keep
+working**, because they belong to the workspace (revoke any the person could read if the account was compromised,
+[leaked token](../runbooks/leaked-token.md)), and a second factor is still asked for at sign-in. An
+account that signs in only with single sign-on has no password and gets no link.
+
 ## Audit
 
 `auth.totp_enrolment_started`, `auth.totp_enabled`, `auth.totp_disabled`, `auth.recovery_codes_regenerated`,
-`auth.recovery_code_used`, `auth.second_factor_failed` and `auth.login` (with `mfa`). No secret or code is recorded.
+`auth.recovery_code_used`, `auth.second_factor_failed`, `auth.second_factor_reset`, `auth.password_reset_link_created`,
+`auth.password_reset` and `auth.login` (with `mfa`). No secret, code or reset token is recorded.
 
 ## Storage
 

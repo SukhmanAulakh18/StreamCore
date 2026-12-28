@@ -92,6 +92,10 @@ The control plane only connects out to hosts that the operator lists in `.env`. 
 
 After a change, run `docker compose up -d`.
 
+## Retention and account recovery
+
+`STREAMCORE_DIAGNOSTICS_RETENTION` in `.env` sets how long diagnostic reports are kept (default `30d`). A forgotten password or a lost authenticator is reset on the host with the [operator command](../auth/mfa.md#operator-reset).
+
 ## Reaching Grafana and Prometheus
 
 They are never public. From your machine, with the Session Manager plugin:

@@ -136,3 +136,9 @@ Single sign-on, a second factor, provisioning and outbound notifications, so a c
 - **M12.4, signed webhooks:** HMAC-signed events from a Postgres outbox with retries, Slack and PagerDuty formats, and the cluster address checks on every target.
   - Status: done on 2026-12-28. Signed JSON, Slack and PagerDuty formats from a Postgres outbox; no audit anchor event, because the check runs outside the application ([webhooks](../webhooks.md)).
 - **Done when:** each flow has integration tests against a local identity provider or receiver, the threat model covers T-25 to T-27, and the docs explain the setup.
+
+## Usability ✅
+Gaps found by using the product as a new user.
+
+- CLI replay commands, a QR code for second-factor setup, operator reset of a lost second factor or password, diagnostic report retention, a stricter common-password check and working CLI examples.
+  - Status: done on 2026-12-28. The QR code was not scanned with a real authenticator app, and the operator command was not run through `docker compose` on either stack.

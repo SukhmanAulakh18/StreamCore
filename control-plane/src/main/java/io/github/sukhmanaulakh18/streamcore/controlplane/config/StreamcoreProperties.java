@@ -135,14 +135,17 @@ public record StreamcoreProperties(
 
     /**
      * Diagnostics (ADR-0023). A report takes two samples {@code window} apart (above 0, at most 30 s) and reads at most
-     * {@code maxTopics} topics and {@code maxGroups} consumer groups.
+     * {@code maxTopics} topics and {@code maxGroups} consumer groups. A finished report is deleted once it is older
+     * than {@code retention} or beyond the {@code reportsPerCluster} newest of its cluster, unless a replay links to it.
      */
     public record Diagnostics(
             @DefaultValue("15s") Duration window,
             @DefaultValue("500") int maxTopics,
             @DefaultValue("200") int maxGroups,
             @DefaultValue Thresholds thresholds,
-            @DefaultValue Model model) {
+            @DefaultValue Model model,
+            @DefaultValue("30d") Duration retention,
+            @DefaultValue("100") int reportsPerCluster) {
 
         /**
          * The optional model (ADR-0023). The API key is not a property: it is read from {@code ANTHROPIC_API_KEY}.
@@ -226,6 +229,12 @@ public record StreamcoreProperties(
         public Diagnostics {
             if (window.isNegative() || window.isZero() || window.compareTo(Duration.ofSeconds(30)) > 0) {
                 throw new IllegalArgumentException("streamcore.diagnostics.window must be above 0 and at most 30s.");
+            }
+            if (retention.isNegative() || retention.isZero()) {
+                throw new IllegalArgumentException("streamcore.diagnostics.retention must be above 0.");
+            }
+            if (reportsPerCluster < 1) {
+                throw new IllegalArgumentException("streamcore.diagnostics.reports-per-cluster must be 1 or more.");
             }
             if (maxTopics < 1 || maxGroups < 1) {
                 throw new IllegalArgumentException("streamcore.diagnostics.max-topics and max-groups must be at least 1.");

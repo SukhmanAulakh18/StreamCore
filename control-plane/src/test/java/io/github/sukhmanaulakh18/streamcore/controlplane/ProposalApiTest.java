@@ -10,6 +10,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.FakeM
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.AfterEach;
@@ -24,6 +25,9 @@ import tools.jackson.databind.JsonNode;
 /** A model's proposed replay, from the report to the approved job (ADR-0028), against a fake Messages API. */
 @DirtiesContext
 class ProposalApiTest extends ReplayTestBase {
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticsRetention retention;
 
     private static final FakeMessagesApi API = new FakeMessagesApi();
     private static final String SETTINGS = "/api/v1/workspaces/local/settings";
@@ -153,6 +157,21 @@ class ProposalApiTest extends ReplayTestBase {
         assertThat(planProposal(operator, id).status()).isEqualTo(409);
         assertThat(operator.post(REPORTS + id + "/proposal/dismiss", null).status()).isEqualTo(409);
         assertThat(jobsFrom(id)).isEqualTo(1);
+    }
+
+    @Test
+    void retentionKeepsAReportAReplayWasPlannedFrom() {
+        String cluster = registerSandboxKafka();
+        String linked = report(cluster).get("id").asString();
+        String unused = report(cluster).get("id").asString();
+        assertThat(planProposal(userIn("local", "operator"), linked).status()).isEqualTo(201);
+        ownerTx(workspaceId("local"), j -> j.sql("update diagnostic_reports set started_at = started_at - interval '90 days'"
+                + " where id in (:a, :b)").param("a", UUID.fromString(linked)).param("b", UUID.fromString(unused)).update());
+
+        retention.purge();
+
+        assertThat(reread(cluster, linked).get("proposal").get("status").asString()).isEqualTo("planned");
+        assertThat(get(clusterPath(cluster) + "/diagnostics/" + unused).status()).isEqualTo(404);
     }
 
     @Test

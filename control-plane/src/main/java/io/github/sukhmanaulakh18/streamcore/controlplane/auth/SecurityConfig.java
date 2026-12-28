@@ -82,7 +82,7 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/health/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login",
-                                "/api/v1/auth/login/totp").permitAll()
+                                "/api/v1/auth/login/totp", "/api/v1/auth/password-reset").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/invites/*", "/api/v1/auth/setup", "/api/v1/auth/providers").permitAll()
                         .requestMatchers("/api/**").authenticated()
                         // MCP (ADR-0028): personal access tokens only, so neither a browser session nor a CI key.

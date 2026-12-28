@@ -261,7 +261,9 @@ timed out, could not connect, or unexpected failure), never the client's own mes
   collects at most 8 at once.
 - A report still running 10 minutes after it started is treated as abandoned (for example after a restart): the next
   `POST` in that workspace marks it `FAILED` and it stops counting.
-- Reports are stored in `diagnostic_reports` under row-level security and are deleted with their cluster. There is no
-  other retention limit yet.
+- Reports are stored in `diagnostic_reports` under row-level security and are deleted with their cluster. Every hour,
+  finished reports older than `streamcore.diagnostics.retention` (default 30 days) or beyond the newest
+  `streamcore.diagnostics.reports-per-cluster` (default 100) of their cluster are deleted too, except one a replay was
+  planned from. Deletions are counted in `streamcore_diagnostics_reports_deleted_total`.
 - Starting and finishing a report are audit events (`diagnostics.started`, `diagnostics.finished`); they hold no snapshot
   content.

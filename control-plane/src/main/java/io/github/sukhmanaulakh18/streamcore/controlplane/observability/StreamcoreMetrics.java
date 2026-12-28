@@ -26,6 +26,7 @@ public class StreamcoreMetrics {
     public static final String REPLAY_JOBS = "streamcore.replay.jobs";
     public static final String LAB_RUNS = "streamcore.lab.runs";
     public static final String DIAGNOSTICS_REPORTS = "streamcore.diagnostics.reports";
+    public static final String REPORTS_DELETED = "streamcore.diagnostics.reports.deleted";
     public static final String MODEL_CALLS = "streamcore.diagnostics.model.calls";
     public static final String MODEL_RUNS = "streamcore.diagnostics.model.runs";
     public static final String MODEL_COST = "streamcore.diagnostics.model.cost.usd";
@@ -94,6 +95,11 @@ public class StreamcoreMetrics {
 
     public void diagnosticReports(String status, int amount) {
         count(REPORT_STATUSES, DIAGNOSTICS_REPORTS, "status", status, amount);
+    }
+
+    /** Reports removed by retention. */
+    public void diagnosticReportsDeleted(int amount) {
+        registry.counter(REPORTS_DELETED).increment(amount);
     }
 
     public void modelCall(ModelResult.Status status) {

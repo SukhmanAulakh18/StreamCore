@@ -12,6 +12,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Added
 
+- The CLI lists, reads and cancels replays and approves sandbox replays; a production replay is still approved in the console ([CLI](docs/cli/README.md#approving-replays)). Its config file now follows `$XDG_CONFIG_HOME` and `$HOME`, and the documented examples use names the demo stack has.
+- Second-factor setup shows a QR code.
+- The installation's operator can turn off a lost second factor and create a one-time password reset link, with a command on the host ([how](docs/auth/mfa.md#operator-reset)).
+- Diagnostic reports are deleted after 30 days or beyond 100 per cluster; a report a replay was planned from is kept.
+- Passwords built from something guessable, such as `password1234`, are now rejected as common.
 - Diagnosis reports put the likely main cause first and say which finding likely caused another ([how](docs/diagnostics/README.md#cause-ranking)).
 - The diagnosis model can propose a replay, which a person plans and approves like any other; off unless a workspace enables it ([guide](docs/diagnostics/README.md#proposed-replays)).
 - [Kafka incident runbooks](docs/runbooks/kafka-incidents.md): each diagnostic finding links its section, the optional model can read them and cite one (checked to exist), and the evaluation scores runbook precision and recall.

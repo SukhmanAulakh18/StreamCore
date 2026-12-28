@@ -1,5 +1,6 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.web;
 
+import io.github.sukhmanaulakh18.streamcore.controlplane.auth.PasswordResetService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.AuthService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Caller;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.CallerAuthentication;
@@ -41,6 +42,8 @@ public class AuthController {
 
     public record PasswordRequest(String currentPassword, String newPassword) {}
 
+    public record PasswordResetRequest(String token, String newPassword) {}
+
     /** What a signed-out client needs to know to show the registration form. */
     public record SetupStatus(boolean setupTokenRequired) {}
 
@@ -52,9 +55,11 @@ public class AuthController {
     private final CookieCsrfTokenRepository csrf;
     private final UserRepository users;
     private final SecondFactorService secondFactor;
+    private final PasswordResetService passwordReset;
 
     public AuthController(AuthService auth, SessionService sessions, WorkspaceService workspaces,
-            CookieCsrfTokenRepository csrf, UserRepository users, SecondFactorService secondFactor) {
+            CookieCsrfTokenRepository csrf, UserRepository users, SecondFactorService secondFactor, PasswordResetService passwordReset) {
+        this.passwordReset = passwordReset;
         this.secondFactor = secondFactor;
         this.auth = auth;
         this.sessions = sessions;
@@ -75,6 +80,13 @@ public class AuthController {
                 body.setupToken(), request.getRemoteAddr());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(signIn(account, SessionService.NONE, request, response));
+    }
+
+    /** Public: the one-time token is the credential. Signs nobody in. */
+    @PostMapping("/auth/password-reset")
+    public ResponseEntity<Void> resetPassword(@RequestBody PasswordResetRequest body, HttpServletRequest request) {
+        passwordReset.reset(body.token(), body.newPassword(), request.getRemoteAddr());
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/auth/login")

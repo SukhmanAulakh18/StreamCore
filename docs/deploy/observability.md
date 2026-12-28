@@ -23,6 +23,7 @@ Besides the standard Spring Boot metrics (`http_server_requests_seconds`, `jvm_*
 
 | Metric | Type | Tags |
 |---|---|---|
+| `streamcore_diagnostics_reports_deleted_total` | counter | Diagnostic reports removed by retention. |
 | `streamcore_replay_jobs_total` | counter | `state`: planned, approved, running, succeeded, failed, cancelled, rejected, expired. Counts transitions; a resumed job does not count `running` again. |
 | `streamcore_lab_runs_total` | counter | `result`: passed, failed, error. Cancelled runs are not counted. |
 | `streamcore_diagnostics_reports_total` | counter | `status`: DONE, FAILED |

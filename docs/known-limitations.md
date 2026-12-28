@@ -45,7 +45,8 @@ Contents: [Experimental engine](#experimental-engine) · [Control plane and cons
 - Someone can lock a known email out for up to 15 minutes. Affects testers: no. Source: [authentication](control-plane/README.md#authentication-roles-and-tenancy-milestone-41).
 - `messageCount` of a topic over-counts compacted and transactional topics. Affects testers: yes. Source: [limits](control-plane/README.md#limits).
 - Reads are bounded: event pages hold at most 200 records, one scan reads at most 10,000 records or 5 seconds, and at most 16 live streams run per process (4 per workspace). Affects testers: yes. Source: [limits](control-plane/README.md#limits).
-- The CLI can plan a replay but has no command to approve or run one. Affects testers: yes. Source: [CLI](cli/README.md#replays-are-planned-only).
+- The CLI approves only sandbox replays; a production replay is approved in the console by design. It cannot reject a plan. Affects testers: yes. Source: [CLI](cli/README.md#approving-replays).
+- There is no email: a forgotten password or a lost authenticator is reset by the installation's operator with a command on the host, not by a workspace admin and not by the user. A password reset revokes the user's personal access tokens but leaves workspace API keys working. Affects testers: yes. Source: [second factor](auth/mfa.md#password-reset).
 - The Java client is built from source and is not published to a package registry; no clients for other languages are maintained. Affects testers: no. Source: [Java client](cli/README.md#java-client).
 
 ## Diagnostics
@@ -56,7 +57,7 @@ Contents: [Experimental engine](#experimental-engine) · [Control plane and cons
 - Cause ranking links only findings that share an object, and can blame the wrong one (a stuck thread can cause the rebalance that is blamed; a dead letter queue not named after its topic is not linked). The main cause is right in 12 of 13 mixed cases, which are synthetic and mostly written with the ranking, so this says little about real clusters. Affects testers: yes. Source: [results](diagnostics/evaluation.md#cause-ranking).
 - The rules found none of the 3 out-of-scope causes (flat but high lag, producers that all stopped, a partition retention never cleans). A quiet period and a producer outage look the same in one snapshot. Affects testers: yes. Source: [results](diagnostics/evaluation.md#rules).
 - The `lag-without-members` rule cites every lagging partition besides the group, so it cites more evidence than needed. Affects testers: yes. Source: [results](diagnostics/evaluation.md#rules).
-- One report runs per cluster and two per workspace. Reports have no retention limit other than being deleted with their cluster. Affects testers: yes. Source: [limits](diagnostics/README.md#limits).
+- One report runs per cluster and two per workspace. A finished report is deleted after 30 days or beyond the 100 newest of its cluster (both configurable); one a replay was planned from is kept. Affects testers: yes. Source: [limits](diagnostics/README.md#limits).
 
 ## Lab
 

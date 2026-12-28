@@ -171,6 +171,11 @@ public class AccessTokenService {
      * audit event per workspace that had tokens, naming the display prefixes. Call inside a transaction.
      */
     public void revokeForPasswordChange(UUID userId, List<UUID> workspaceIds) {
+        revokeForPasswordChange(userId, workspaceIds, AuditActor.current());
+    }
+
+    /** As above, for a change made by someone who is not signed in: a password reset link. */
+    public void revokeForPasswordChange(UUID userId, List<UUID> workspaceIds, AuditActor actor) {
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         // Sorted, so that transactions take the audit chain locks in one order.
         for (UUID workspaceId : workspaceIds.stream().sorted().toList()) {
@@ -178,7 +183,7 @@ public class AccessTokenService {
             List<String> prefixes = repository.revokeOfUser(workspaceId, userId, now).stream()
                     .map(p -> AccessTokens.PREFIX + p).toList();
             if (!prefixes.isEmpty()) {
-                audit.append(workspaceId, "access_token.revoked", userId.toString(),
+                audit.append(workspaceId, actor, "access_token.revoked", userId.toString(),
                         Map.of("reason", "password_changed", "tokens", prefixes));
             }
         }

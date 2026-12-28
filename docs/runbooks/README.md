@@ -18,6 +18,7 @@ Each runbook for the StreamCore host ends with what has not been exercised. None
 | [rotate-keyring.md](rotate-keyring.md) | Scheduled key rotation |
 | [rotate-db-password.md](rotate-db-password.md) | A database password must change |
 | [keyring-lost-or-compromised.md](keyring-lost-or-compromised.md) | The app refuses to start over the keyring, or the keyring leaked |
+| [lost-second-factor.md](lost-second-factor.md) | A user lost their authenticator and recovery codes |
 | [leaked-token.md](leaked-token.md) | A personal access token or API key was exposed, or is being used by someone else |
 | [audit-chain.md](audit-chain.md#nightly-check) | Setting up the nightly audit check, a restore that no longer matches its anchors |
 | [certificates.md](certificates.md) | Browser certificate warnings, HTTPS does not answer |

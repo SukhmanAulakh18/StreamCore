@@ -33,7 +33,7 @@ register, login and the invite preview needs a caller: a session, an API key or 
   and streams; admin creates, changes, deletes and tests clusters, manages invites, keys and members; owner may also
   promote to or remove owners. The per-operation minimum is in `docs/api/openapi.yaml`. A non-member (or a key of another
   workspace) gets 404, so a workspace slug does not reveal that it exists; a member below the minimum gets 403.
-- **Passwords.** Argon2id; 12 to 128 characters; rejected if on the bundled list of the 10,000 most common passwords
+- **Passwords.** Argon2id; 12 to 128 characters; rejected if on the bundled list of the 10,000 most common passwords, a listed word with digits or symbols around it, a repeated unit or a plain run
   (compared case-insensitively). An unknown email costs the same time as a wrong password. Changing the password with a
   wrong current password is a 400 on field `currentPassword` (not 401) and counts toward the rate limit.
 - **Rate limit.** Per lower-cased email and per client IP. A password check first reserves an attempt slot, so failures plus checks still running never exceed 5 (parallel guesses get 429 instead of all being verified). Registration shares the limiter under its own per-IP key: refused registrations (closed, bad invite, taken email) count as failures, and closed registration is refused before the password is hashed. 5 failures, then a backoff of 2^(n-5) seconds up to 15 minutes
@@ -204,6 +204,8 @@ Spring Boot's usual relaxed binding applies: `streamcore.events.preview-bytes` c
 | `streamcore.stream.max-streams-per-workspace` | `4` | Maximum concurrent SSE streams per workspace; more get 503. |
 | `streamcore.stream.timeout-seconds` | `300` | A stream ends after this long; the client reconnects. |
 | `streamcore.stream.keep-alive-seconds` | `15` | Interval of SSE keep-alive comments. |
+| `streamcore.diagnostics.retention` | `30d` | A finished diagnostic report older than this is deleted (hourly), unless a replay was planned from it. Env `STREAMCORE_DIAGNOSTICS_RETENTION`. |
+| `streamcore.diagnostics.reports-per-cluster` | `100` | Newest reports kept per cluster; older ones are deleted the same way. |
 | `streamcore.diagnostics.window` | `15s` | Time between the two samples of a diagnostic report; above 0, at most 30s ([diagnostics](../diagnostics/README.md)). |
 | `streamcore.diagnostics.max-topics` / `.max-groups` | `500` / `200` | Most topics and consumer groups read into a snapshot. |
 | `streamcore.diagnostics.thresholds.skew-min-messages` / `.skew-ratio` / `.lag-growth-min` / `.lag-min` / `.skew-min-growth` / `.lag-growth-share-min` | `1000` / `3.0` / `100` / `1000` / `100` / `0.05` | Rule thresholds. |

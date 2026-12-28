@@ -73,6 +73,7 @@ services:
       STREAMCORE_DB_OWNER_USER: streamcore_owner
       STREAMCORE_DB_OWNER_PASSWORD_FILE: /run/secrets/db_owner_password
       STREAMCORE_KEYRING_FILE: /run/secrets/keyring
+      STREAMCORE_DIAGNOSTICS_RETENTION: ${STREAMCORE_DIAGNOSTICS_RETENTION:-30d}
       # The first account must present this one-time token (docs/runbooks/install.md).
       STREAMCORE_SETUP_TOKEN_FILE: /run/secrets/setup_token
       # Inside the container network only; nothing but Caddy publishes a port.
