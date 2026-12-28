@@ -129,6 +129,7 @@ Single sign-on, a second factor, provisioning and outbound notifications, so a c
 - **M12.2, second factor:** TOTP with hashed recovery codes and a per-workspace requirement; passkeys after.
   - Status: TOTP done on 2026-12-28 ([second factor](../auth/mfa.md)); passkeys not yet. Tested against the RFC 6238 vectors, not against an authenticator app by hand.
 - **M12.3, SCIM 2.0:** users and groups per workspace; deprovisioning revokes sessions, tokens and keys in one transaction.
+  - Status: done on 2026-12-28. Tested with Entra ID and Okta request shapes written from memory, not against either provider ([SCIM](../auth/scim.md)).
 - **M12.4, signed webhooks:** HMAC-signed events from a Postgres outbox with retries, Slack and PagerDuty formats, and the cluster address checks on every target.
   - Status: done on 2026-12-28. Signed JSON, Slack and PagerDuty formats from a Postgres outbox; no audit anchor event, because the check runs outside the application ([webhooks](../webhooks.md)).
 - **Done when:** each flow has integration tests against a local identity provider or receiver, the threat model covers T-25 to T-27, and the docs explain the setup.

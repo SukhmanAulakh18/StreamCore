@@ -81,7 +81,9 @@ A user is recognised by the provider's `issuer` and `sub` only, never by email.
   `allowed-email-domains` (exact match; subdomains are not implied), no account has that email, and at least one account
   already exists. The new account has no password and belongs to no workspace until it is invited: open the invite link
   after signing in.
-- If an account with that email exists, the sign-in is refused. Sign in with the password and link the provider on the
+- One exception: an account that has no password and no identity yet, which only [SCIM provisioning](scim.md) creates,
+  is claimed by the first identity with that email, under the same conditions (verified, allowed domain).
+- If any other account with that email exists, the sign-in is refused. Sign in with the password and link the provider on the
   Account page. Accounts are never linked by email.
 
 ## Linking
@@ -120,8 +122,8 @@ address in one `rate-limit.window`; past it the answer is `429` with `Retry-Afte
 
 ## Limits
 
-- No SAML, and no SCIM yet: removing a user at the provider does not end a session that already exists (12 hour idle,
-  7 day absolute limit) or remove the account.
+- No SAML. Without [SCIM provisioning](scim.md), removing a user at the provider does not end a session that already
+  exists (12 hour idle, 7 day absolute limit) or their memberships.
 - No single logout and no back-channel logout. Signing out of StreamCore does not sign out of the provider.
 - ID tokens must be signed with RS256.
 - A single sign-on account cannot set a password.

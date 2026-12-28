@@ -75,10 +75,11 @@ public class SsoService {
                 account = users.findById(identity.userId()).orElseThrow(() -> new SsoRefusal(SsoRefusal.Reason.FAILED));
             } else {
                 account = create(provider, claims, email);
-                identity = identities.insert(account.id(), provider.id(), claims.issuer(), claims.subject(), email)
+                identity = identities.insert(account.id(), provider.id(), claims.issuer(), claims.subject(), email,
+                                claims.emailVerified())
                         .orElseThrow(() -> new SsoRefusal(SsoRefusal.Reason.FAILED));
             }
-            identities.recordLogin(identity.id(), provider.id(), email, clock.instant());
+            identities.recordLogin(identity.id(), provider.id(), email, claims.emailVerified(), clock.instant());
             audit.append(null, actor(account), "auth.sso_login", identity.id().toString(),
                     Map.of("provider", provider.id(), "ip", address));
             return account;
@@ -94,8 +95,17 @@ public class SsoService {
         }
     }
 
+    /**
+     * The account of a new identity: a new one, or the one SCIM provisioned for this email and nobody has signed in to
+     * yet (no password and no identity; ADR-0029). The same verified, allowed email is needed for both.
+     */
     private UserRepository.Account create(OidcProviders.Provider provider, Claims claims, String email) {
         requireAllowedEmail(provider, claims, email);
+        var provisioned = users.findByEmail(email)
+                .filter(a -> a.passwordHash() == null && identities.ofUser(a.id()).isEmpty());
+        if (provisioned.isPresent()) {
+            return provisioned.get();
+        }
         // The first account owns the installation, and only registration (with the setup token) may create it.
         if (!users.anyExist()) {
             throw new SsoRefusal(SsoRefusal.Reason.NOT_READY);
@@ -119,7 +129,8 @@ public class SsoService {
             identities.lockUser(userId);
             UserRepository.Account account = users.findById(userId)
                     .orElseThrow(() -> new SsoRefusal(SsoRefusal.Reason.FAILED));
-            var created = identities.insert(userId, provider.id(), claims.issuer(), claims.subject(), email(claims.email()));
+            var created = identities.insert(userId, provider.id(), claims.issuer(), claims.subject(), email(claims.email()),
+                    claims.emailVerified());
             if (created.isEmpty()) {
                 if (identities.find(claims.issuer(), claims.subject()).filter(i -> i.userId().equals(userId)).isEmpty()) {
                     throw new SsoRefusal(SsoRefusal.Reason.IDENTITY_IN_USE);

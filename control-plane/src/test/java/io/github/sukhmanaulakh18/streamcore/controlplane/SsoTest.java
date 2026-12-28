@@ -518,4 +518,60 @@ class SsoTest extends IntegrationTestBase {
         // The database is shared: later contexts must not find the secret.
         OWNER.sql("delete from user_totp where user_id = :u").param("u", userId(owner.email)).update();
     }
+
+    @Test
+    void anAccountProvisionedByScimIsClaimedByTheFirstVerifiedSignInAndOnlyByIt() {
+        Tenant tenant = newTenant();
+        String token = tenant.owner().post("/api/v1/workspaces/" + tenant.slug() + "/scim/tokens", "{}").json()
+                .get("token").asString();
+        Person who = person();
+        Response created = newClient().bearer(token).post("/scim/v2/Users",
+                JSON.writeValueAsString(java.util.Map.of("userName", who.email())));
+        assertThat(created.status()).as(created.body()).isEqualTo(201);
+        String id = created.json().get("id").asString();
+
+        Client unverified = newClient();
+        signIn(unverified, new Person(who.sub(), who.email(), false, who.name()));
+        assertThat(unverified.get("/api/v1/me").status()).isEqualTo(401);
+
+        Client browser = newClient();
+        assertThat(signIn(browser, who)).isEqualTo(SUCCESS);
+        assertThat(browser.get("/api/v1/me").status()).isEqualTo(200);
+        assertThat(userId(who.email()).toString()).isEqualTo(id);
+        assertThat(browser.get("/api/v1/workspaces/" + tenant.slug()).status()).isEqualTo(200);
+
+        // Now it has an identity: another subject with the same email is refused as before.
+        Client second = newClient();
+        signIn(second, new Person(who.sub() + "-other", who.email(), true, who.name()));
+        assertThat(second.get("/api/v1/me").status()).isEqualTo(401);
+    }
+
+    @Test
+    void scimAddsAnAccountOnceASignInHasVerifiedItsEmail() {
+        Tenant tenant = newTenant();
+        String token = tenant.owner().post("/api/v1/workspaces/" + tenant.slug() + "/scim/tokens", "{}").json()
+                .get("token").asString();
+        Client idp = newClient().bearer(token);
+
+        // Linked through the provider with no domain rule, with an email it does not call verified: not proof.
+        Person loose = person();
+        Client unproven = signedUp(loose.email());
+        IDP.person = new Person(loose.sub(), loose.email(), false, loose.name());
+        link(unproven, IDP.person, "open");
+        assertThat(provisionStatus(idp, loose.email())).isEqualTo(409);
+
+        // Linking with a verified email is proof.
+        Person who = person();
+        Client linking = signedUp(who.email());
+        link(linking, who, "test");
+        assertThat(provisionStatus(idp, who.email())).isEqualTo(201);
+
+        // A later sign-in that verifies the email proves the first account too.
+        assertThat(signIn(newClient(), loose, "open")).isEqualTo(SUCCESS);
+        assertThat(provisionStatus(idp, loose.email())).isEqualTo(201);
+    }
+
+    private static int provisionStatus(Client idp, String email) {
+        return idp.post("/scim/v2/Users", JSON.writeValueAsString(java.util.Map.of("userName", email))).status();
+    }
 }

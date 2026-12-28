@@ -41,16 +41,19 @@ public class IdentityRepository {
     }
 
     /** Empty when (issuer, subject) is already taken. */
-    public Optional<Identity> insert(UUID userId, String providerId, String issuer, String subject, String email) {
-        return jdbc.sql("insert into user_identities (user_id, provider_id, issuer, subject, email)"
-                        + " values (:u, :p, :i, :s, :e) on conflict (issuer, subject) do nothing returning " + COLS)
+    public Optional<Identity> insert(UUID userId, String providerId, String issuer, String subject, String email,
+            boolean emailVerified) {
+        return jdbc.sql("insert into user_identities (user_id, provider_id, issuer, subject, email, email_verified)"
+                        + " values (:u, :p, :i, :s, :e, :v) on conflict (issuer, subject) do nothing returning " + COLS)
                 .param("u", userId).param("p", providerId).param("i", issuer).param("s", subject).param("e", email)
+                .param("v", emailVerified)
                 .query(IdentityRepository::map).optional();
     }
 
-    public void recordLogin(UUID id, String providerId, String email, Instant at) {
-        jdbc.sql("update user_identities set provider_id = :p, email = :e, last_login_at = :at where id = :id")
-                .param("p", providerId).param("e", email).param("at", Timestamp.from(at)).param("id", id).update();
+    public void recordLogin(UUID id, String providerId, String email, boolean emailVerified, Instant at) {
+        jdbc.sql("update user_identities set provider_id = :p, email = :e, email_verified = :v, last_login_at = :at"
+                        + " where id = :id")
+                .param("p", providerId).param("e", email).param("v", emailVerified).param("at", Timestamp.from(at)).param("id", id).update();
     }
 
     public void delete(UUID id) {

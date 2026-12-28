@@ -157,11 +157,13 @@ public class AccessTokenService {
     }
 
     /** Revokes a removed member's tokens, so they do not come back if the user rejoins. Call inside a transaction. */
-    public void revokeForMember(UUID workspaceId, UUID userId, String reason) {
+    public int revokeForMember(UUID workspaceId, UUID userId, String reason) {
         WorkspaceTx.setWorkspace(jdbc, workspaceId);
-        for (String prefix : repository.revokeOfUser(workspaceId, userId, clock.instant().truncatedTo(ChronoUnit.MICROS))) {
+        List<String> prefixes = repository.revokeOfUser(workspaceId, userId, clock.instant().truncatedTo(ChronoUnit.MICROS));
+        for (String prefix : prefixes) {
             audit.append(workspaceId, "access_token.revoked", AccessTokens.PREFIX + prefix, Map.of("reason", reason));
         }
+        return prefixes.size();
     }
 
     /**

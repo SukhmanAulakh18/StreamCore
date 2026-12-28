@@ -126,10 +126,12 @@ public class ApiKeyService {
     }
 
     /** Revokes the keys a removed member created; one audit event per key. Call inside the caller's transaction. */
-    public void revokeCreatedBy(UUID workspaceId, UUID userId, String reason) {
-        for (String keyId : repository.revokeCreatedBy(workspaceId, userId, clock.instant().truncatedTo(ChronoUnit.MICROS))) {
+    public int revokeCreatedBy(UUID workspaceId, UUID userId, String reason) {
+        List<String> keyIds = repository.revokeCreatedBy(workspaceId, userId, clock.instant().truncatedTo(ChronoUnit.MICROS));
+        for (String keyId : keyIds) {
             audit.append(workspaceId, "api_key.revoked", "sc_" + keyId, Map.of("reason", reason));
         }
+        return keyIds.size();
     }
 
     private static ApiKey view(ApiKeyRepository.Row r) {

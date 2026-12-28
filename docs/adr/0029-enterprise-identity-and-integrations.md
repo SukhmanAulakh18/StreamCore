@@ -24,7 +24,8 @@ factor they can enforce, exportable audit logs and alerts into the tools they al
 - A successful login creates the same server-side session as a password login (ADR-0016). Session fixation, CSRF and the
   rate limiter work as they do today.
 - Users are matched by the provider's issuer and subject, never by email alone. A new user is created only if the email is
-  verified and its domain is allowed; they join no workspace until invited or provisioned.
+  verified and its domain is allowed; they join no workspace until invited or provisioned. An account that SCIM
+  created (no password, no identity) is claimed by the first sign-in that meets the same two conditions.
 - A workspace can require single sign-on: its members must have signed in through a provider in the current session, and
   password-only sessions get 403 on its paths. Owners keep a password fallback, so a broken provider cannot lock everyone
   out.

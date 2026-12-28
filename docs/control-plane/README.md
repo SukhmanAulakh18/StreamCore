@@ -22,6 +22,8 @@ register, login and the invite preview needs a caller: a session, an API key or 
   fallback for owners; tokens and API keys are unaffected. Setup and rules: [single sign-on](../auth/sso.md).
 - **Second factor.** A user with TOTP on finishes a password login with a code or a recovery code; a workspace can
   require a second factor (`requireMfa`), with the same owner fallback. Rules: [second factor](../auth/mfa.md).
+- **SCIM.** `/scim/v2` lets an identity provider manage a workspace's members with a per-workspace `scim_` token, which
+  is valid nowhere else. Setup and rules: [SCIM](../auth/scim.md).
 - **API keys.** `Authorization: Bearer sc_<id>_<secret>`. Keys belong to one workspace, carry a role up to admin, may
   expire, and are shown once; only a SHA-256 hash of the secret is stored. A key never falls back to the cookie and needs
   no CSRF token. Session-only operations answer 403 to a key: the account operations (logout, password, creating a
@@ -166,6 +168,7 @@ Spring Boot's usual relaxed binding applies: `streamcore.events.preview-bytes` c
 | `spring.flyway.password` / `STREAMCORE_DB_OWNER_PASSWORD` | `streamcore_owner` | Migration role password. |
 | `streamcore.auth.oidc.providers` | empty | Single sign-on providers ([single sign-on](../auth/sso.md)). |
 | `streamcore.auth.oidc.allow-insecure-issuer` | `false` | Allows an `http` issuer, for development only. |
+| `streamcore.scim.requests-per-minute` | `600` | SCIM requests per token per minute, per instance ([SCIM](../auth/scim.md)). |
 | `streamcore.auth.registration` / `STREAMCORE_AUTH_REGISTRATION` | `first-user-only` | `first-user-only` or `open`. |
 | `streamcore.auth.secure-cookie` / `STREAMCORE_AUTH_SECURE_COOKIE` | `true` | `Secure` flag of the session and CSRF cookies. Browsers send it over plain `http://` only for localhost (not Safari); set `false` only for plain-HTTP development. The committed `docker-compose.yml` sets it to `false` for the loopback-only local stack; every other deployment keeps `true`. |
 | `streamcore.auth.setup-token` / `STREAMCORE_SETUP_TOKEN` (or `STREAMCORE_SETUP_TOKEN_FILE`) | unset | While no account exists, registering needs this value as `setupToken`; afterwards it is ignored. `GET /api/v1/auth/setup` says whether it is needed. Required (32+ characters) in production with `first-user-only`. |

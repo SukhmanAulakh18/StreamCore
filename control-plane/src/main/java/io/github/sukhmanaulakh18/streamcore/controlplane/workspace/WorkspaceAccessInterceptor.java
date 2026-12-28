@@ -96,21 +96,27 @@ public class WorkspaceAccessInterceptor implements HandlerInterceptor {
     }
 
     /**
-     * For a response that outlives its request: whether this caller may still receive data from the workspace. Only a
-     * member's session can lose that, when single sign-on or a second factor becomes required.
+     * For a response that outlives its request: whether this caller may still receive data from the workspace. A user
+     * (by session or access token) loses that with the membership; a member's session also when single sign-on or a
+     * second factor becomes required and the session does not meet it. An API key belongs to the workspace, not to a
+     * membership.
      */
     public BooleanSupplier continuingAccess(HttpServletRequest request, WorkspaceContext context) {
-        if (!(context.caller() instanceof Caller.User) || context.role() == Role.OWNER) {
-            return () -> true;
-        }
-        boolean sso = throughProvider(request.getSession(false));
-        boolean mfa = secondFactor(request.getSession(false));
-        if (sso && mfa) {
+        UUID userId = switch (context.caller()) {
+            case Caller.User user -> user.id();
+            case Caller.Token token -> token.userId();
+            case Caller.Key key -> null;
+        };
+        if (userId == null) {
             return () -> true;
         }
         UUID id = context.id();
-        return () -> workspaces.guardrails(id)
-                .map(g -> (sso || !g.requireSso()) && (mfa || !g.requireMfa())).orElse(false);
+        boolean session = context.caller() instanceof Caller.User && context.role() != Role.OWNER;
+        boolean sso = !session || throughProvider(request.getSession(false));
+        boolean mfa = !session || secondFactor(request.getSession(false));
+        return () -> workspaces.roleOf(id, userId).isPresent()
+                && (sso && mfa || workspaces.guardrails(id)
+                        .map(g -> (sso || !g.requireSso()) && (mfa || !g.requireMfa())).orElse(false));
     }
 
     /**

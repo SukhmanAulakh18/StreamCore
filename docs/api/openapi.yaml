@@ -57,6 +57,8 @@ tags:
     description: Workspace API keys for machine access.
   - name: webhooks
     description: Signed webhooks for events (docs/webhooks.md).
+  - name: scim
+    description: Administration of SCIM 2.0 provisioning (docs/auth/scim.md).
   - name: audit
     description: The hash-chained audit log (ADR-0018).
   - name: health
@@ -1051,6 +1053,121 @@ paths:
         - session: []
       responses:
         "204": { description: Revoked (also when it was already revoked). }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/workspaces/{ws}/scim/tokens:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      tags: [scim]
+      operationId: listScimTokens
+      summary: The workspace's SCIM tokens, the active one and revoked ones. Never includes secrets.
+      x-streamcore-min-role: admin
+      security:
+        - session: []
+      responses:
+        "200":
+          description: Tokens, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/ScimToken" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [scim]
+      operationId: createScimToken
+      summary: Create the workspace's SCIM token. The token is in this response only.
+      description: >-
+        One active token per workspace; revoke it before creating the next. The token is valid on /scim/v2 only
+        (docs/auth/scim.md). The SCIM endpoints themselves follow RFC 7644 and are not part of this contract.
+      x-streamcore-min-role: owner
+      security:
+        - session: []
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScimTokenCreated" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/workspaces/{ws}/scim/tokens/{tokenId}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - name: tokenId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [scim]
+      operationId: revokeScimToken
+      summary: Revoke a SCIM token. Takes effect on the next request.
+      x-streamcore-min-role: owner
+      security:
+        - session: []
+      responses:
+        "204": { description: Revoked (also when it was already revoked). }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/workspaces/{ws}/scim/group-roles:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      tags: [scim]
+      operationId: listScimGroupRoles
+      summary: The groups the identity provider created, and the role each is mapped to.
+      x-streamcore-min-role: admin
+      security:
+        - session: []
+      responses:
+        "200":
+          description: Up to 1000 groups, ordered by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/ScimGroupRole" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+    put:
+      tags: [scim]
+      operationId: setScimGroupRole
+      summary: Map one group to a role, or remove its mapping. The members' roles are recomputed at once.
+      x-streamcore-min-role: admin
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [groupId]
+              properties:
+                groupId: { type: string, format: uuid }
+                role: { type: [string, "null"], enum: [viewer, operator, admin, null] }
+      responses:
+        "200":
+          description: The group with its mapping.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScimGroupRole" }
+        "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Problem" }
@@ -2766,6 +2883,37 @@ components:
           required: [token]
           properties:
             token: { type: string, description: 'The full token. Shown only here.' }
+    ScimToken:
+      type: object
+      required: [id, prefix, createdBy, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        prefix: { type: string, description: "The stored part of the token, to tell tokens apart." }
+        createdBy:
+          type: object
+          required: [id, email, displayName]
+          properties:
+            id: { type: string, format: uuid }
+            email: { type: string }
+            displayName: { type: string }
+        createdAt: { type: string, format: date-time }
+        lastUsedAt: { type: [string, "null"], format: date-time }
+        revokedAt: { type: [string, "null"], format: date-time }
+    ScimTokenCreated:
+      allOf:
+        - $ref: "#/components/schemas/ScimToken"
+        - type: object
+          required: [token]
+          properties:
+            token: { type: string, description: "Shown once." }
+    ScimGroupRole:
+      type: object
+      required: [groupId, displayName, members]
+      properties:
+        groupId: { type: string, format: uuid }
+        displayName: { type: string }
+        role: { type: [string, "null"], enum: [viewer, operator, admin, null] }
+        members: { type: integer }
     AccessTokenPage:
       type: object
       required: [items, nextCursor]

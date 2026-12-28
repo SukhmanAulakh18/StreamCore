@@ -51,7 +51,12 @@ class HandlerAccessTest extends IntegrationTestBase {
             "DELETE /api/v1/workspaces/{}/tokens/{}",
             "POST /api/v1/workspaces/{}/webhooks",
             "PATCH /api/v1/workspaces/{}/webhooks/{}",
-            "DELETE /api/v1/workspaces/{}/webhooks/{}");
+            "DELETE /api/v1/workspaces/{}/webhooks/{}",
+            "GET /api/v1/workspaces/{}/scim/tokens",
+            "POST /api/v1/workspaces/{}/scim/tokens",
+            "DELETE /api/v1/workspaces/{}/scim/tokens/{}",
+            "GET /api/v1/workspaces/{}/scim/group-roles",
+            "PUT /api/v1/workspaces/{}/scim/group-roles");
 
     /** Handlers without a role that access tokens may still call. */
     private static final Set<String> TOKEN_ALLOWED = Set.of("GET /api/v1/workspaces");
@@ -78,19 +83,26 @@ class HandlerAccessTest extends IntegrationTestBase {
 
     /**
      * Handlers outside the REST contract (/api and /health). They have no {@link MinRole}, so each needs its own access
-     * rule and tests: {@code POST /mcp} takes access tokens only and checks roles per tool ({@code McpTest}).
+     * rule and tests: {@code POST /mcp} takes access tokens only and checks roles per tool ({@code McpTest});
+     * {@code /scim/v2} takes SCIM tokens only ({@code ScimTest}).
      */
-    private static final Set<String> OUTSIDE_THE_CONTRACT = Set.of("POST /mcp");
+    private static final Set<String> OUTSIDE_THE_CONTRACT = Set.of("POST /mcp",
+            "GET /scim/v2/ServiceProviderConfig", "GET /scim/v2/ResourceTypes", "GET /scim/v2/ResourceTypes/{name}",
+            "GET /scim/v2/Schemas", "GET /scim/v2/Schemas/{id}",
+            "GET /scim/v2/Users", "POST /scim/v2/Users", "GET /scim/v2/Users/{id}", "PUT /scim/v2/Users/{id}",
+            "PATCH /scim/v2/Users/{id}", "DELETE /scim/v2/Users/{id}",
+            "GET /scim/v2/Groups", "POST /scim/v2/Groups", "GET /scim/v2/Groups/{id}", "PUT /scim/v2/Groups/{id}",
+            "PATCH /scim/v2/Groups/{id}", "DELETE /scim/v2/Groups/{id}");
 
     @Test
-    void theOnlyHandlerOutsideTheContractIsMcp() {
+    void theOnlyHandlersOutsideTheContractAreMcpAndScim() {
         Set<String> found = new TreeSet<>();
         mapping.getHandlerMethods().forEach((info, handler) -> info.getPatternValues().forEach(path -> {
             if (!path.startsWith("/api/") && !path.startsWith("/health/")) {
                 info.getMethodsCondition().getMethods().forEach(m -> found.add(m.name() + " " + path));
             }
         }));
-        assertThat(found).containsExactlyElementsOf(OUTSIDE_THE_CONTRACT);
+        assertThat(found).containsExactlyInAnyOrderElementsOf(OUTSIDE_THE_CONTRACT);
     }
 
     @Test
