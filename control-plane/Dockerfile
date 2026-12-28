@@ -15,6 +15,8 @@ FROM --platform=$BUILDPLATFORM gradle:9.9.4-jdk21@sha256:19299915aea1616dbc8d366
 WORKDIR /src
 COPY settings.gradle.kts gradle.properties ./
 COPY gradle/libs.versions.toml gradle/verification-metadata.xml gradle/
+# Gradle 9 refuses to configure an included module without its folder; these modules are not needed here.
+RUN mkdir bench loadgen client cli
 COPY engine/build.gradle.kts engine/
 COPY control-plane/build.gradle.kts control-plane/
 COPY demo-producer/build.gradle.kts demo-producer/
