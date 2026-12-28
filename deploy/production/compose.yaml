@@ -28,9 +28,10 @@ services:
       STREAMCORE_DOMAIN: ${STREAMCORE_DOMAIN:?set STREAMCORE_DOMAIN in .env}
       # acme (default): certificates from a public CA. internal: a self-signed local CA, for testing only.
       STREAMCORE_TLS_MODE: ${STREAMCORE_TLS_MODE:-acme}
+    # STREAMCORE_BIND_ADDRESS (default all addresses) limits the public ports to one address, e.g. 127.0.0.1 for a local test.
     ports:
-      - "80:80"
-      - "443:443"
+      - "${STREAMCORE_BIND_ADDRESS:-0.0.0.0}:80:80"
+      - "${STREAMCORE_BIND_ADDRESS:-0.0.0.0}:443:443"
     networks:
       edge:
         # The application trusts forwarded headers from this address only (SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES).

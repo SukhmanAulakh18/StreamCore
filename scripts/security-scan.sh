@@ -23,6 +23,8 @@ sudo=()
 
 tmp=$(mktemp -d)
 export STREAMCORE_DOMAIN=$domain STREAMCORE_TLS_MODE=internal STREAMCORE_SECRETS_DIR=$tmp/secrets
+# Bind Caddy to loopback only: CI runners can run their own proxy on another 127.0.0.x address at port 443.
+export STREAMCORE_BIND_ADDRESS=127.0.0.1
 export STREAMCORE_ALLOWED_HOSTS=kafka.invalid STREAMCORE_AUTH_REGISTRATION=first-user-only STREAMCORE_OTLP_ENDPOINT=
 compose=(docker compose -p streamcore-scan --env-file /dev/null -f "$root/deploy/production/compose.yaml")
 
@@ -43,10 +45,10 @@ request() {
     --max-time 30 "$@"
 }
 
-# Caddy binds host ports 80 and 443. If another process holds one (seen once on a CI runner), say which and wait for
-# it, instead of failing later with "address already in use".
+# Caddy binds 127.0.0.1:80 and 127.0.0.1:443. If something holds those or the wildcard address on these ports, say
+# what and wait for it, instead of failing later with "address already in use". Other addresses do not conflict.
 ports_free() {
-  [[ -z $(ss -Htln '( sport = :80 or sport = :443 )') ]]
+  [[ -z $(ss -Htln '( sport = :80 or sport = :443 )' | awk '$4 ~ /^(127\.0\.0\.1|0\.0\.0\.0|\*|\[::\]):/') ]]
 }
 for _ in $(seq 60); do
   ports_free && break

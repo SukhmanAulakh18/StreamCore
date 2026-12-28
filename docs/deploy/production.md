@@ -44,7 +44,7 @@ and run `docker compose pull app`, then `docker compose up -d --no-build --wait`
 
 Caddy (`deploy/production/caddy/Caddyfile`) serves `STREAMCORE_DOMAIN` with certificates it obtains and renews itself, sends `Strict-Transport-Security: max-age=31536000; includeSubDomains`, redirects HTTP to HTTPS, removes `Server` and `Via`, and limits request bodies to 1 MB. `includeSubDomains` applies to every subdomain of the name you serve. Access logs are JSON on standard output without request or response headers (so no cookies or API keys), query strings or invitation tokens.
 
-`STREAMCORE_TLS_MODE=internal` switches to a self-signed local CA. **Testing only.**
+`STREAMCORE_TLS_MODE=internal` switches to a self-signed local CA. **Testing only.** `STREAMCORE_BIND_ADDRESS` limits ports 80 and 443 to one address (default: all addresses).
 
 ## Client addresses
 
@@ -112,7 +112,7 @@ Without AWS (`STREAMCORE_ANCHOR_UPLOAD=none`) anchors stay in `/opt/streamcore/a
 
 ## Security scan
 
-[`scripts/security-scan.sh`](../../scripts/security-scan.sh) runs this stack with `STREAMCORE_TLS_MODE=internal` under the name `streamcore.test`, throwaway secrets in a temporary directory and its own Compose project (`streamcore-scan`), checks the response headers through Caddy, runs the OWASP ZAP baseline and API scans, and removes everything. It needs Docker, curl, openssl, python3, free ports 80 and 443, the subnet 172.30.250.0/24, and root or passwordless sudo. Do not run it on a host that runs the stack.
+[`scripts/security-scan.sh`](../../scripts/security-scan.sh) runs this stack with `STREAMCORE_TLS_MODE=internal` under the name `streamcore.test`, throwaway secrets in a temporary directory and its own Compose project (`streamcore-scan`), checks the response headers through Caddy, runs the OWASP ZAP baseline and API scans, and removes everything. It needs Docker, curl, openssl, python3, free ports 80 and 443 on 127.0.0.1 (it binds Caddy there), the subnet 172.30.250.0/24, and root or passwordless sudo. Do not run it on a host that runs the stack.
 
 ```bash
 scripts/security-scan.sh                                                    # builds the image
