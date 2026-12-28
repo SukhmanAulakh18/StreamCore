@@ -21,6 +21,7 @@
   "single-unassigned-partitions",
   "single-dlq-inflow",
   "single-dlq-backlog",
+  "single-lag-slow-progressing",
   "mixed-broker-down",
   "mixed-poison-message",
   "mixed-crashed-consumers",

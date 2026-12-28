@@ -62,6 +62,7 @@ Conventions:
 | `GET/POST /workspaces/{ws}/clusters`, `GET/PATCH/DELETE …/clusters/{id}` | register clusters; credentials write-only | admin |
 | `POST …/clusters/{id}/test-connection` | validate reachability and auth | admin |
 | `GET …/clusters/{id}/topics`, `GET …/topics/{topic}` | metadata, partitions, configuration | viewer |
+| `POST …/clusters/{id}/topics` | create a topic (ADR-0032) | operator on a sandbox, else admin |
 | `GET …/topics/{topic}/events?partition=&fromOffset=&limit=&filter=` | browse events (redacted, truncated) | viewer |
 | `GET …/clusters/{id}/consumer-groups`, `…/{group}` | groups, per-partition lag | viewer |
 | `GET …/clusters/{id}/stream` (SSE) | live lag and throughput samples | viewer |

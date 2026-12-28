@@ -5,6 +5,8 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceRepo
 import io.github.sukhmanaulakh18.streamcore.controlplane.config.StreamcoreProperties.SeedCluster;
 import io.github.sukhmanaulakh18.streamcore.controlplane.web.ApiException;
 import java.util.List;
+import java.util.Optional;
+import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.Workspace;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,9 +44,16 @@ public class ClusterSeeder implements ApplicationRunner {
         if (seeds == null || seeds.isEmpty()) {
             return;
         }
-        // V2 keeps the 'local' workspace; a database that somehow lacks it gets it back.
-        UUID local = workspaces.findBySlug("local")
-                .or(() -> workspaces.insert("local", "Local")).orElseThrow().id();
+        // V2 keeps the 'local' workspace. A database with no workspace at all gets it back; one where it was deleted
+        // (ADR-0033) is left alone, or a restart would recreate it with no member.
+        UUID local = workspaces.findBySlug("local").map(Workspace::id)
+                .or(() -> workspaces.allIds().isEmpty()
+                        ? workspaces.insert("local", "Local").map(Workspace::id) : Optional.empty())
+                .orElse(null);
+        if (local == null) {
+            log.info("Workspace 'local' was deleted; not registering seed clusters");
+            return;
+        }
         for (SeedCluster seed : seeds) {
             try {
                 clusters.create(local,

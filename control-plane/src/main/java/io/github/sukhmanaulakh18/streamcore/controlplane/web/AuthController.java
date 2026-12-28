@@ -20,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -43,6 +44,9 @@ public class AuthController {
     public record PasswordRequest(String currentPassword, String newPassword) {}
 
     public record PasswordResetRequest(String token, String newPassword) {}
+
+    /** {@code null} leaves a field as it is; {@code currentPassword} is needed only for a new email. */
+    public record AccountRequest(String displayName, String email, String currentPassword) {}
 
     /** What a signed-out client needs to know to show the registration form. */
     public record SetupStatus(boolean setupTokenRequired, boolean registrationOpen) {}
@@ -139,6 +143,17 @@ public class AuthController {
         }
         UserRepository.Account account = users.findById(user.id()).orElseThrow(ApiException::unauthorized);
         return new Me(account.view(), workspaces.allOf(user.id()));
+    }
+
+    @PatchMapping("/me")
+    @SessionOnly
+    public UserView updateMe(@RequestBody AccountRequest body, HttpServletRequest request) {
+        Caller.User user = (Caller.User) CallerAuthentication.current().orElseThrow();
+        if (auth.updateAccount(user, body.displayName(), body.email(), body.currentPassword(), request.getRemoteAddr())) {
+            HttpSession session = request.getSession(false);
+            sessions.deleteOthers(user.id(), session == null ? null : session.getId());
+        }
+        return users.findById(user.id()).orElseThrow(ApiException::unauthorized).view();
     }
 
     private Me signIn(UserRepository.Account account, String mfa, HttpServletRequest request,

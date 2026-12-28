@@ -19,6 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -249,25 +250,7 @@ public class AuthService {
         if (users.findById(user.id()).orElseThrow(ApiException::unauthorized).passwordHash() == null) {
             throw ApiException.validation("currentPassword", "This account signs in with single sign-on and has no password.");
         }
-        reserveOrThrow(limiter.reserve(user.email(), address));
-        boolean matches;
-        UserRepository.Account account;
-        try {
-            account = users.findById(user.id()).orElseThrow(ApiException::unauthorized);
-            matches = passwords.matches(current, account.passwordHash());
-            if (!matches) {
-                limiter.recordFailure(user.email(), address);
-            }
-        } finally {
-            limiter.release(user.email(), address);
-        }
-        if (!matches) {
-            tx.inTransaction(() -> {
-                audit.append(null, "auth.password_change_failed", null, Map.of("ip", address));
-                return null;
-            });
-            throw ApiException.validation("currentPassword", "Is not correct.");
-        }
+        requirePassword(user, current, address, "auth.password_change_failed");
         passwords.requireAcceptable("newPassword", next);
         String hash = passwords.hash(next);
         tx.inTransaction(() -> {
@@ -278,6 +261,98 @@ public class AuthService {
             return null;
         });
         limiter.clearEmail(user.email());
+    }
+
+    /** A wrong password is a 400 on {@code currentPassword}, rate limited and audited like a failed login. */
+    private void requirePassword(Caller.User user, String current, String address, String failureAction) {
+        reserveOrThrow(limiter.reserve(user.email(), address));
+        boolean matches;
+        try {
+            UserRepository.Account account = users.findById(user.id()).orElseThrow(ApiException::unauthorized);
+            matches = passwords.matches(current, account.passwordHash());
+            if (!matches) {
+                limiter.recordFailure(user.email(), address);
+            }
+        } finally {
+            limiter.release(user.email(), address);
+        }
+        if (!matches) {
+            tx.inTransaction(() -> {
+                audit.append(null, failureAction, null, Map.of("ip", address));
+                return null;
+            });
+            throw ApiException.validation("currentPassword", "Is not correct.");
+        }
+    }
+
+    /**
+     * Changes the display name, the email address or both; {@code null} leaves a field alone. A new address needs the
+     * current password, so accounts without one (single sign-on) cannot change it, and neither can a user an identity
+     * provider manages through SCIM (ADR-0029). Returns whether the address changed, in which case the caller ends the
+     * user's other sessions.
+     */
+    public boolean updateAccount(Caller.User user, String displayName, String emailInput, String current,
+            String address) {
+        UserRepository.Account account = users.findById(user.id()).orElseThrow(ApiException::unauthorized);
+        List<ApiException.FieldError> errors = new ArrayList<>();
+        String name = displayName == null ? null : displayName.strip();
+        if (name != null && (name.isEmpty() || name.length() > 100)) {
+            errors.add(new ApiException.FieldError("displayName", "Must be 1 to 100 characters."));
+        }
+        String email = normalizeEmail(emailInput);
+        boolean changesEmail = email != null && !email.equals(account.email());
+        if (changesEmail && (email.length() > 254 || !EMAIL.matcher(email).matches())) {
+            errors.add(new ApiException.FieldError("email", "Must be an email address of at most 254 characters."));
+        }
+        if (displayName == null && emailInput == null) {
+            errors.add(new ApiException.FieldError("displayName", "Give a display name, an email or both."));
+        }
+        if (!errors.isEmpty()) {
+            throw ApiException.validation(errors);
+        }
+        if (changesEmail) {
+            if (account.passwordHash() == null) {
+                throw ApiException.validation("email",
+                        "This account signs in with single sign-on and has no password, so its email cannot be changed.");
+            }
+            if (current == null || current.isEmpty() || current.length() > 128) {
+                throw ApiException.validation("currentPassword", "Is required to change the email.");
+            }
+            requirePassword(user, current, address, "auth.email_change_failed");
+            if (provisionedByScim(user.id())) {
+                throw ApiException.forbidden("Your identity provider manages this account (SCIM); change the email there.");
+            }
+        }
+        tx.inTransaction(() -> {
+            if (name != null) {
+                users.updateDisplayName(user.id(), name);
+            }
+            if (changesEmail) {
+                try {
+                    users.updateEmail(user.id(), email);
+                } catch (DuplicateKeyException e) {
+                    throw ApiException.conflict("An account with this email already exists.");
+                }
+                // A reset link was made for the account as it was.
+                jdbc.sql("delete from password_reset_tokens where user_id = :u").param("u", user.id()).update();
+                audit.append(null, "auth.email_changed", user.id().toString(),
+                        Map.of("from", account.email(), "to", email));
+            }
+            return null;
+        });
+        if (changesEmail) {
+            limiter.clearEmail(account.email());
+        }
+        return changesEmail;
+    }
+
+    /** In any workspace, whether or not the user is still a member of it. */
+    private boolean provisionedByScim(UUID userId) {
+        return tx.inTransaction(() -> workspaces.allIds().stream().anyMatch(ws -> {
+            WorkspaceTx.setWorkspace(jdbc, ws);
+            return jdbc.sql("select exists (select 1 from scim_users where workspace_id = :ws and user_id = :u)")
+                    .param("ws", ws).param("u", userId).query(Boolean.class).single();
+        }));
     }
 
     private static void reserveOrThrow(java.util.Optional<java.time.Duration> refused) {

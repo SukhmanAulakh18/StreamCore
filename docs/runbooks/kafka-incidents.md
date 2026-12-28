@@ -154,6 +154,9 @@ Committed offsets advance faster than the end offsets and the lag falls, includi
 
 A group has members, but commits stop advancing on partitions that receive messages.
 
+A consumer that is slow but working can leave some partitions untouched for a while. If the owner of the partition read
+more on its other partitions than was produced there, StreamCore reports the lag, not a stall.
+
 ### Likely causes
 
 - A message that always fails to process is retried forever (a poison message).

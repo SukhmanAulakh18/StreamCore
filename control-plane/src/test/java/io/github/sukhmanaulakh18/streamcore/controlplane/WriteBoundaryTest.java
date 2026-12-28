@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * ADR-0014 and ADR-0019 as a source scan: the only code that can write records to a user's Kafka cluster is in the
- * replay package, and nothing in main sources calls an Admin method that changes a cluster. Like the SQL rule this is a
+ * replay package, and the only Admin method in main sources that changes a cluster is the topic creation of ADR-0032. Like the SQL rule this is a
  * scan, not a proof: it cannot see reflection or code loaded from elsewhere.
  */
 class WriteBoundaryTest {
@@ -25,7 +25,7 @@ class WriteBoundaryTest {
                     + "alterReplicaLogDirs|electLeaders|alterPartitionReassignments|removeMembersFromConsumerGroup)\\(");
 
     @Test
-    void onlyTheReplayPackageUsesAProducerAndNoMainCodeChangesAClusterThroughAdmin() throws IOException {
+    void onlyTheReplayPackageUsesAProducerAndOnlyTopicCreationWritesThroughAdmin() throws IOException {
         Path root = Path.of(System.getProperty("user.dir"), "src/main/java");
         List<String> producerOutsideReplay = new ArrayList<>();
         List<String> adminWrites = new ArrayList<>();
@@ -51,7 +51,10 @@ class WriteBoundaryTest {
         assertThat(scanned).isGreaterThan(50);
         assertThat(producerFiles).as("the replay package does use the producer").isGreaterThanOrEqualTo(1);
         assertThat(producerOutsideReplay).isEmpty();
-        assertThat(adminWrites).isEmpty();
+        assertThat(adminWrites).as("topic creation (ADR-0032) is the only Admin write").containsExactly("AdminTopicCreator.java");
+        String creator = Files.readString(root.resolve(
+                "io/github/sukhmanaulakh18/streamcore/controlplane/kafka/AdminTopicCreator.java"));
+        assertThat(ADMIN_WRITES.matcher(creator).results().map(m -> m.group(1))).containsExactly("createTopics");
     }
 
     /**

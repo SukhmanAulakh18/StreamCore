@@ -1,0 +1,190 @@
+{
+ "id": "single-lag-slow-progressing",
+ "title": "Slow consumer that reaches only some partitions in a window",
+ "origin": "synthetic",
+ "split": "heldout",
+ "description": "One member reads six partitions more slowly than they are written and commits after each large batch, so in one window its committed offsets move on two partitions only. It is slow, not stalled.",
+ "snapshot": {
+  "clusterId": "eval-single-lag-slow-progressing",
+  "firstAt": "2026-01-01T00:00:00Z",
+  "secondAt": "2026-01-01T00:00:15Z",
+  "windowMillis": 15000,
+  "cluster": {
+   "brokerCount": 1,
+   "controllerId": 1
+  },
+  "topics": [
+   {
+    "name": "orders",
+    "internal": false,
+    "dlq": false,
+    "partitions": [
+     {
+      "partition": 0,
+      "leader": 1,
+      "replicas": [
+       1
+      ],
+      "isr": [
+       1
+      ],
+      "startOffset": 0,
+      "endOffset1": 1400,
+      "endOffset2": 1450
+     },
+     {
+      "partition": 1,
+      "leader": 1,
+      "replicas": [
+       1
+      ],
+      "isr": [
+       1
+      ],
+      "startOffset": 0,
+      "endOffset1": 1407,
+      "endOffset2": 1457
+     },
+     {
+      "partition": 2,
+      "leader": 1,
+      "replicas": [
+       1
+      ],
+      "isr": [
+       1
+      ],
+      "startOffset": 0,
+      "endOffset1": 1414,
+      "endOffset2": 1464
+     },
+     {
+      "partition": 3,
+      "leader": 1,
+      "replicas": [
+       1
+      ],
+      "isr": [
+       1
+      ],
+      "startOffset": 0,
+      "endOffset1": 1421,
+      "endOffset2": 1471
+     },
+     {
+      "partition": 4,
+      "leader": 1,
+      "replicas": [
+       1
+      ],
+      "isr": [
+       1
+      ],
+      "startOffset": 0,
+      "endOffset1": 1428,
+      "endOffset2": 1478
+     },
+     {
+      "partition": 5,
+      "leader": 1,
+      "replicas": [
+       1
+      ],
+      "isr": [
+       1
+      ],
+      "startOffset": 0,
+      "endOffset1": 1435,
+      "endOffset2": 1485
+     }
+    ]
+   }
+  ],
+  "groups": [
+   {
+    "id": "fulfillment",
+    "state1": "STABLE",
+    "state2": "STABLE",
+    "members": 1,
+    "partitions": [
+     {
+      "topic": "orders",
+      "partition": 0,
+      "committed1": 1180,
+      "committed2": 1230,
+      "endOffset1": 1400,
+      "endOffset2": 1450,
+      "ownerMemberId": "consumer-fulfillment-1-0000"
+     },
+     {
+      "topic": "orders",
+      "partition": 1,
+      "committed1": 1186,
+      "committed2": 1236,
+      "endOffset1": 1407,
+      "endOffset2": 1457,
+      "ownerMemberId": "consumer-fulfillment-1-0000"
+     },
+     {
+      "topic": "orders",
+      "partition": 2,
+      "committed1": 1192,
+      "committed2": 1192,
+      "endOffset1": 1414,
+      "endOffset2": 1464,
+      "ownerMemberId": "consumer-fulfillment-1-0000"
+     },
+     {
+      "topic": "orders",
+      "partition": 3,
+      "committed1": 1198,
+      "committed2": 1198,
+      "endOffset1": 1421,
+      "endOffset2": 1471,
+      "ownerMemberId": "consumer-fulfillment-1-0000"
+     },
+     {
+      "topic": "orders",
+      "partition": 4,
+      "committed1": 1204,
+      "committed2": 1204,
+      "endOffset1": 1428,
+      "endOffset2": 1478,
+      "ownerMemberId": "consumer-fulfillment-1-0000"
+     },
+     {
+      "topic": "orders",
+      "partition": 5,
+      "committed1": 1210,
+      "committed2": 1210,
+      "endOffset1": 1435,
+      "endOffset2": 1485,
+      "ownerMemberId": "consumer-fulfillment-1-0000"
+     }
+    ]
+   }
+  ],
+  "limits": {
+   "maxTopics": 500,
+   "maxGroups": 200,
+   "topicsCapped": false,
+   "groupsCapped": false
+  }
+ },
+ "expected": {
+  "primary": "consumer-lag-growing",
+  "runbook": "consumer-lag-growing",
+  "causes": [
+   "consumer-lag-growing"
+  ],
+  "evidence": [
+   {
+    "kind": "group",
+    "group": "fulfillment"
+   }
+  ],
+  "forbidden": [
+   "stuck-consumer"
+  ]
+ }
+}

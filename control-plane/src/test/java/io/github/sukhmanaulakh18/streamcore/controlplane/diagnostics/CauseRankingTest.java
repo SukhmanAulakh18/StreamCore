@@ -78,11 +78,12 @@ class CauseRankingTest {
     void aStallExplainsLagOnlyWhenTheLagNeedsIt() {
         GroupPartition stalled = read(0, 0, 0, 2000, 4000);
         GroupPartition keepingUp = read(1, 1990, 3990, 2000, 4000);
-        GroupPartition alsoBehind = read(1, 1000, 1500, 2000, 4000);
+        // Another member's: the same member being behind would make this slowness, not a stall (Rules).
+        GroupPartition alsoBehind = Snapshots.offsets(1, 1000, 1500, 2000, 4000, "n");
 
         assertThat(ranked(List.of(orders(stalled, keepingUp)), group("g", "STABLE", 1, stalled, keepingUp)))
                 .containsExactly("stuck-consumer", "consumer-lag-growing < stuck-consumer");
-        assertThat(ranked(List.of(orders(stalled, alsoBehind)), group("g", "STABLE", 1, stalled, alsoBehind)))
+        assertThat(ranked(List.of(orders(stalled, alsoBehind)), group("g", "STABLE", 2, stalled, alsoBehind)))
                 .containsExactly("consumer-lag-growing", "stuck-consumer");
     }
 

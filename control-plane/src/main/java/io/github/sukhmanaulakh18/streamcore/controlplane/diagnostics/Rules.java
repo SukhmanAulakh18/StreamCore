@@ -10,6 +10,9 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.Cause
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.BiFunction;
@@ -225,10 +228,12 @@ public final class Rules {
             if (g.members() <= 0) {
                 continue;
             }
+            Set<String> saturated = saturatedMembers(g);
             List<Evidence> evidence = new ArrayList<>();
             for (GroupPartition p : g.partitions()) {
                 if (hasLag2(p) && p.committed2().equals(p.committed1()) && p.endOffset1() != null
-                        && p.endOffset2() > p.endOffset1() && lag(p.endOffset2(), p.committed2()) > 0) {
+                        && p.endOffset2() > p.endOffset1() && lag(p.endOffset2(), p.committed2()) > 0
+                        && (p.ownerMemberId() == null || !saturated.contains(p.ownerMemberId()))) {
                     evidence.add(groupPartition(g.id(), p, "lag", lag(p.endOffset2(), p.committed2())
                             + " (committed " + p.committed2() + " unchanged, end " + p.endOffset1() + " -> "
                             + p.endOffset2() + ")", "> 0 with no commit progress"));
@@ -253,6 +258,25 @@ public final class Rules {
             }
         }
         return out;
+    }
+
+    /**
+     * Members that are slow rather than stalled: on the partitions where their commits moved, more is still waiting than
+     * one window brought in. Such a member works through a backlog in batches and may not reach every partition between
+     * two samples, so a partition of theirs that did not move is not evidence of a stall.
+     */
+    private static Set<String> saturatedMembers(GroupPart g) {
+        Map<String, long[]> byMember = new HashMap<>();
+        for (GroupPartition p : g.partitions()) {
+            if (p.ownerMemberId() != null && hasLag2(p) && p.committed1() != null && p.committed2() > p.committed1()
+                    && p.endOffset1() != null) {
+                long[] sums = byMember.computeIfAbsent(p.ownerMemberId(), m -> new long[2]);
+                sums[0] += lag(p.endOffset2(), p.committed2());
+                sums[1] += Math.max(0, p.endOffset2() - p.endOffset1());
+            }
+        }
+        return byMember.entrySet().stream().filter(e -> e.getValue()[0] > e.getValue()[1]).map(Map.Entry::getKey)
+                .collect(Collectors.toSet());
     }
 
     private static List<Finding> lagWithoutMembers(DiagnosticSnapshot s) {

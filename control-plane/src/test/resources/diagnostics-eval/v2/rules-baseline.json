@@ -1,14 +1,14 @@
 {
- "cases": 53,
- "top1": 0.9245283018867925,
- "causeRecall": 0.9347826086956522,
- "causePrecision": 0.9767441860465116,
- "evidenceRecall": 0.9347826086956522,
- "evidencePrecision": 0.8503875968992248,
+ "cases": 54,
+ "top1": 0.9259259259259259,
+ "causeRecall": 0.9361702127659575,
+ "causePrecision": 1.0,
+ "evidenceRecall": 0.9361702127659575,
+ "evidencePrecision": 0.884090909090909,
  "healthyFalsePositiveRate": 0.0,
  "forbiddenViolations": 0,
- "runbookPrecision": 0.9767441860465116,
- "runbookRecall": 0.9767441860465116,
+ "runbookPrecision": 0.9772727272727273,
+ "runbookRecall": 0.9772727272727273,
  "knownMisses": {
   "mixed-custom-dlq-name": [
    "dlq-inflow",
@@ -17,14 +17,6 @@
   ],
   "outofscope-slow-processing": [],
   "outofscope-producer-outage": [],
-  "outofscope-retention-start": [],
-  "lab-slow-consumer": [
-   "consumer-lag-growing",
-   "stuck-consumer"
-  ],
-  "lab-saturation": [
-   "consumer-lag-growing",
-   "stuck-consumer"
-  ]
+  "outofscope-retention-start": []
  }
 }

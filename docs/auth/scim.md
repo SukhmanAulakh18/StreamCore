@@ -56,7 +56,7 @@ already a member of the workspace. Otherwise the answer is `409` with `scimType`
 audited as `scim.user_refused`. Ask the user to link single sign-on on their Account page and sign in with it once,
 then provision them again. This also applies to an account SCIM created in open mode that the user has not signed in
 to yet, and to identities linked before this version until their next sign-in. A provider that sends no
-`email_verified` cannot meet the rule. Accounts registered while registration was open stay after you close it, so
+`email_verified` cannot meet the rule. An account whose email was changed on the Account page is held to the same rule. Accounts registered while registration was open stay after you close it, so
 review them when you change the mode.
 
 ## Groups and roles

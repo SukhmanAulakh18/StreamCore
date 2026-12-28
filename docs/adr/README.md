@@ -35,3 +35,5 @@ One file per decision, never edited after it is accepted (supersede it with a ne
 | [0029](0029-enterprise-identity-and-integrations.md) | Enterprise identity and integrations: OIDC single sign-on, a second factor, SCIM and signed webhooks | Accepted |
 | [0030](0030-cause-ranking.md) | Rank causes: a finding is explained by an upstream one only where they share an object | Accepted |
 | [0031](0031-account-recovery-on-the-host.md) | Account recovery is a command on the host | Accepted |
+| [0032](0032-topic-creation.md) | StreamCore may create topics | Accepted |
+| [0033](0033-workspace-deletion.md) | Deleting a workspace keeps its audit chain | Accepted |

@@ -45,6 +45,12 @@ Rules judge the second sample and use the first only to see what changed. Proper
 | `dlq-inflow` | warning | A dead letter queue's end offsets grew during the window. | growth above 0 |
 | `dlq-inflow` | info | It did not grow but holds messages. | size above 0 |
 
+`stuck-consumer` leaves out a partition whose owning member is slow rather than stalled: on the partitions where that
+member's commits moved, more records are still waiting (summed) than arrived there during the window. A consumer that
+works through a backlog in large batches does not reach every partition between two samples. The cost: a partition that
+really is stuck on a member that is also behind is not named by this rule; `consumer-lag-growing` still reports the group
+if its lag rises enough.
+
 Each finding has an explanation, evidence (exact topic, partition, group, value and threshold), read-only next
 checks and `runbook`: the anchor of its rule's section in the [Kafka incident runbooks](../runbooks/kafka-incidents.md),
 which the console links. It is fixed by the rule, and null in reports stored before the field existed.

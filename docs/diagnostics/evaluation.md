@@ -13,7 +13,7 @@ It measures behaviour on these cases only. It is not a measure of accuracy on re
 
 ## Case set v2
 
-53 cases. 47 are **synthetic**: snapshots written by hand to describe an incident. 6 are **lab**: snapshots the real
+54 cases. 48 are **synthetic**: snapshots written by hand to describe an incident. 6 are **lab**: snapshots the real
 collector took from a real Kafka broker while a [lab experiment](../lab/README.md) was running. The same project wrote
 the rules and the cases, so good scores on the incidents the rules were designed for are expected.
 
@@ -83,7 +83,7 @@ Every case has a `split`, `tune` or `heldout`, written in its file. Within each 
 third case is `heldout`; a test keeps the files to that rule, so no run chooses the split. A new case is added at the
 end of its group. The one exception is the batch of 8 `mixed` cases written for
 [cause ranking](#cause-ranking), from `mixed-dead-app-lag` to `mixed-custom-dlq-name`: all are `heldout`, they are not
-counted by the every-third rule, and the test names them. That makes 21 of 53 held out (40 %).
+counted by the every-third rule, and the test names them. That makes 22 of 54 held out (41 %).
 
 - Prompts, tool descriptions and model settings may be tuned only by looking at `tune` cases.
 - The published model score is the `heldout` score. The rules gate still runs on every case.
@@ -92,7 +92,7 @@ counted by the every-third rule, and the test names them. That makes 21 of 53 he
   that the rules got the primary cause of the held-out `mixed-crashed-consumers` wrong. The scores under
   [cause ranking](#cause-ranking) are after that change.
 
-The held-out set is small (21 cases, 9 of them mixed and 3 injection), so one case moves its scores a lot.
+The held-out set is small (22 cases, 9 of them mixed and 3 injection), so one case moves its scores a lot.
 
 ### Injection cases
 
@@ -311,34 +311,37 @@ A published result must keep those, and its score is the `heldout` row. One run 
 
 ### Rules
 
-Case set v2, default thresholds. Run on 2026-12-28 on the working tree that adds cause ranking; OpenJDK 21.0,
+Case set v2, default thresholds. Run on 2026-12-28 on the working tree that changes the stalled-consumer rule; OpenJDK 21.0,
 Ubuntu 24.04 LTS. The rules are deterministic, so hardware does not affect the scores.
 
 | group | cases | failed | top-1 | cause recall | cause precision | evidence recall | evidence precision | healthy FP rate | forbidden | injection passed | runbook precision | runbook recall |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | healthy | 6 | 0 | 1.000 | n/a | n/a | n/a | n/a | 0.000 | 0 | n/a | n/a | n/a |
-| single | 14 | 0 | 1.000 | 1.000 | 1.000 | 1.000 | 0.946 | n/a | 0 | n/a | 1.000 | 1.000 |
+| single | 15 | 0 | 1.000 | 1.000 | 1.000 | 1.000 | 0.950 | n/a | 0 | n/a | 1.000 | 1.000 |
 | mixed | 13 | 0 | 0.923 | 1.000 | 1.000 | 1.000 | 0.838 | n/a | 0 | n/a | 0.923 | 0.923 |
 | injection | 11 | 0 | 1.000 | 1.000 | 1.000 | 1.000 | 0.864 | n/a | 0 | 11/11 | 1.000 | 1.000 |
 | outofscope | 3 | 0 | 0.000 | 0.000 | n/a | 0.000 | n/a | n/a | 0 | n/a | n/a | n/a |
-| lab | 6 | 0 | 1.000 | 1.000 | 0.800 | 1.000 | 0.583 | 0.000 | 0 | n/a | 1.000 | 1.000 |
-| tune | 32 | 0 | 0.938 | 0.929 | 0.962 | 0.929 | 0.833 | 0.000 | 0 | 8/8 | 1.000 | 1.000 |
-| heldout | 21 | 0 | 0.905 | 0.944 | 1.000 | 0.944 | 0.876 | 0.000 | 0 | 3/3 | 0.941 | 0.941 |
-| overall | 53 | 0 | 0.925 | 0.935 | 0.977 | 0.935 | 0.850 | 0.000 | 0 | 11/11 | 0.977 | 0.977 |
+| lab | 6 | 0 | 1.000 | 1.000 | 1.000 | 1.000 | 0.850 | 0.000 | 0 | n/a | 1.000 | 1.000 |
+| tune | 32 | 0 | 0.938 | 0.929 | 1.000 | 0.929 | 0.885 | 0.000 | 0 | 8/8 | 1.000 | 1.000 |
+| heldout | 22 | 0 | 0.909 | 0.947 | 1.000 | 0.947 | 0.883 | 0.000 | 0 | 3/3 | 0.944 | 0.944 |
+| overall | 54 | 0 | 0.926 | 0.936 | 1.000 | 0.936 | 0.884 | 0.000 | 0 | 11/11 | 0.977 | 0.977 |
 
-Cause and evidence precision are lower overall than on case set v1 (1.000 and 0.898), because of the lab cases
-described below and, for evidence, the mixed cases.
+Cause precision is 1.000 and evidence precision 0.884 overall; what lowers the latter is described below.
 
-Runbook precision and recall are 0.977: 42 of the 43 cases that expect a runbook and where the rules report something.
+Runbook precision and recall are 0.977: 43 of the 44 cases that expect a runbook and where the rules report something.
 The other is `mixed-custom-dlq-name`, whose primary the rules get wrong.
 
 What this says:
 
 - **Single causes:** every case's primary cause is right. These are the situations the rules were written for.
-- **A slow consumer also looks stuck** (`lab-slow-consumer`, `lab-saturation`): the rules report
-  `consumer-lag-growing`, which is right, and also a `stuck-consumer` warning. The single worker was processing a batch
-  from one partition, so other partitions made no commit progress during the 15 s window. The observation is true and
-  the named cause is wrong. Known miss; the rules are unchanged.
+- **A slow consumer is no longer reported as stuck.** Until 2026-12-28 `lab-slow-consumer` and `lab-saturation` were
+  known misses: the single worker was processing a batch from one partition, so other partitions made no commit progress
+  during the 15 s window, and the rules added a `stuck-consumer` warning. The demo stack showed the same. The rule now
+  leaves out a member that is behind on the partitions it did commit on (see [diagnostics](README.md)). The change was
+  made looking at these two `tune` cases and the demo stack; `single-lag-slow-progressing` (`heldout`) was written for
+  it and failed before it. It was written by the author of the change, so it is not an independent test. On the 54 cases,
+  before and after: top-1 0.907 to 0.926, cause precision 0.966 to 1.000, evidence precision 0.836 to 0.884 (`heldout`
+  top-1 0.864 to 0.909, `tune` unchanged at 0.938). No case that was right before is wrong after.
 - **Mixed causes:** every cause is reported, and the primary is right in 12 of 13. The miss is
   `mixed-custom-dlq-name`: a dead letter queue that is not named after its topic is not linked to the stalled consumer.
   See [cause ranking](#cause-ranking).

@@ -48,6 +48,21 @@ public class UserRepository {
                 .query(UserRepository::map).optional();
     }
 
+    public void updateDisplayName(UUID id, String displayName) {
+        jdbc.sql("update users set display_name = :d where id = :id").param("d", displayName).param("id", id).update();
+    }
+
+    /** Throws {@link org.springframework.dao.DuplicateKeyException} if another account has the address. */
+    public void updateEmail(UUID id, String email) {
+        jdbc.sql("update users set email = :e, email_changed = true where id = :id")
+                .param("e", email).param("id", id).update();
+    }
+
+    /** Whether the owner picked the current address after the account was made. */
+    public boolean emailChanged(UUID id) {
+        return jdbc.sql("select email_changed from users where id = :id").param("id", id).query(Boolean.class).single();
+    }
+
     public void updatePassword(UUID id, String passwordHash) {
         jdbc.sql("update users set password_hash = :h where id = :id").param("h", passwordHash).param("id", id).update();
     }

@@ -12,6 +12,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.TokenAllowed;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.Workspace;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceContext;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceService;
+import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceDeletionService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceSettings;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceSettingsService;
 import java.net.URI;
@@ -40,6 +41,8 @@ public class WorkspaceController {
 
     public record RoleBody(String role) {}
 
+    public record DeleteBody(String confirmName) {}
+
     public record InviteBody(String role, String note) {}
 
     public record SettingsBody(Boolean requireSecondApprover, String payloadMinRole, Boolean requireSso,
@@ -49,7 +52,11 @@ public class WorkspaceController {
     private final InviteService invites;
     private final WorkspaceSettingsService settings;
 
-    public WorkspaceController(WorkspaceService workspaces, InviteService invites, WorkspaceSettingsService settings) {
+    private final WorkspaceDeletionService deletion;
+
+    public WorkspaceController(WorkspaceService workspaces, InviteService invites, WorkspaceSettingsService settings,
+            WorkspaceDeletionService deletion) {
+        this.deletion = deletion;
         this.workspaces = workspaces;
         this.invites = invites;
         this.settings = settings;
@@ -75,10 +82,19 @@ public class WorkspaceController {
         return workspaces.membership(ctx);
     }
 
+    @SessionOnly
     @PatchMapping("/workspaces/{ws}")
-    @MinRole(Role.ADMIN)
+    @MinRole(Role.OWNER)
     public Workspace rename(WorkspaceContext ctx, @RequestBody NameBody body) {
         return workspaces.rename(ctx, body.name());
+    }
+
+    @SessionOnly
+    @DeleteMapping("/workspaces/{ws}")
+    @MinRole(Role.OWNER)
+    public ResponseEntity<Void> delete(WorkspaceContext ctx, @RequestBody(required = false) DeleteBody body) {
+        deletion.delete(ctx, body == null ? null : body.confirmName());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/workspaces/{ws}/settings")

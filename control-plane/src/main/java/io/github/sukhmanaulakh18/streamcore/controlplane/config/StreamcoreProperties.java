@@ -51,7 +51,8 @@ public record StreamcoreProperties(
             @DefaultValue("4096") int previewBytes,
             @DefaultValue("5000") long scanDeadlineMs,
             @DefaultValue({"password", "passwd", "secret", "token", "accesstoken", "refreshtoken", "apikey",
-                    "authorization", "cookie", "ssn", "creditcard", "cardnumber", "cvv", "pin", "privatekey"})
+                    "authorization", "cookie", "ssn", "creditcard", "cardnumber", "cvv", "pin", "privatekey",
+                    "email", "emailaddress", "phone", "phonenumber", "address"})
                     List<String> redactFields) {}
 
     public record Kafka(

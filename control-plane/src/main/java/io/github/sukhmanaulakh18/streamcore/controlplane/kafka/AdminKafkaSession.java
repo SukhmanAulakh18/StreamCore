@@ -74,6 +74,10 @@ final class AdminKafkaSession implements KafkaSession {
     }
 
     private Properties commonConfig() {
+        return config(connection, properties);
+    }
+
+    static Properties config(ClusterConnection connection, StreamcoreProperties properties) {
         Properties p = new Properties();
         p.put(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, connection.bootstrapServers());
         p.put(CommonClientConfigs.CLIENT_ID_CONFIG, CLIENT_ID);

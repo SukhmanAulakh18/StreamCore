@@ -3,6 +3,7 @@ package io.github.sukhmanaulakh18.streamcore.controlplane;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.UUID;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -190,7 +191,7 @@ class AuthTest extends IntegrationTestBase {
         Tenant t = newTenant();
         String ws = "/api/v1/workspaces/" + t.slug();
         Client key = newClient().bearer(apiKey(t.owner(), t.slug(), "admin"));
-        assertThat(key.patch(ws, json("name", "by key")).status()).isEqualTo(200);
+        assertThat(key.post(ws + "/clusters", "{\"name\":\"key-" + UUID.randomUUID() + "\",\"bootstrapServers\":\"localhost:9092\"}").status()).isEqualTo(201);
 
         // a bad key with a valid session cookie is still 401: the cookie is not considered
         Client mixed = newClient().bearer("sc_AAAAAAAA_" + "A".repeat(43));

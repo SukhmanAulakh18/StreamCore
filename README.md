@@ -44,7 +44,7 @@ StreamCore addresses each one in a single self-hosted tool. It is a console and 
 | **Diagnose** | Ask why a cluster is unhealthy. Rules report each finding with the offsets and metadata behind it. An optional model, off by default, adds hypotheses labelled as unverified. |
 | **Prove** | Run 9 fault experiments against a sample consumer and get a report of invariants passed or failed, with the evidence behind each. |
 | **Self-host** | Run on one host behind HTTPS with file secrets, encrypted backups and a tested restore, metrics, traces and alerts. Script it with access tokens, the CLI or the Java client. Terraform for AWS is included, checked but never applied by the project. |
-| **Secure by default** | Read-only access to your Kafka clusters, tenant isolation, encrypted cluster credentials and a hash-chained audit log. |
+| **Secure by default** | Read-only inspection of your Kafka clusters, tenant isolation, encrypted cluster credentials and a hash-chained audit log. |
 | **Learn** | An experimental engine built from first principles: durable log, partitions, group commit, wire protocol. Benchmarks are published with their environment. |
 
 ## Who it is for
@@ -130,7 +130,7 @@ flowchart LR
     user["Browser"] --> console["Console<br/>React SPA"]
     console --> cp["Control plane<br/>Spring Boot, REST, SSE"]
     cp --> pg[("PostgreSQL<br/>metadata, audit log")]
-    cp -- "read-only" --> kafka[("Your Kafka clusters")]
+    cp -- "reads; writes on request" --> kafka[("Your Kafka clusters")]
     cp -- "approved replays" --> sandbox[("Sandbox Kafka")]
     cp --> lab["Reliability lab<br/>9 experiments"]
     lab --> sandbox
@@ -254,7 +254,7 @@ A leader that is partitioned from the majority cannot acknowledge: removing a sl
 
 **Problem.** A diagnosis tool that guesses is worse than none: on call, a confident wrong answer costs more time than no answer.
 **Decision.** Rules come first ([ADR-0023](docs/adr/0023-diagnostics.md)). A report takes two samples of the cluster, 15 seconds apart, with no payloads, keys or credentials. Pure rules turn them into findings, each citing the offsets or metadata it relied on. An optional model, off by default, reads only that stored snapshot through three read-only tools. Its evidence is checked against the snapshot, cluster names are fenced as untrusted data, and its answer is labelled "Model-generated, unverified". A model failure never fails the report.
-**Evidence.** 53 incidents with known causes score the rules in every build, and CI fails if a score drops: 47 synthetic, and 6 captured from real lab runs on Kafka while an experiment caused a known fault. On that set the rules find the main cause in 0.925 of cases, with cause precision 0.977, raise no false alarms on healthy clusters and are fooled by none of the 11 prompt-injection cases. The lab cases found a wrong cause the synthetic set never showed: a slow consumer is also reported as stuck. It is recorded as a known miss, not hidden. The set caught one real false positive, lag growth on a busy topic, which was fixed by scaling the rule with throughput. The rules miss causes they do not encode (0 of 3 out-of-scope cases) and in mixed incidents they rank causes only where the findings share an object, on a few synthetic cases mostly written with that ranking. No model results are published: the model has not been evaluated with an API key. See the [evaluation](docs/diagnostics/evaluation.md).
+**Evidence.** 54 incidents with known causes score the rules in every build, and CI fails if a score drops: 48 synthetic, and 6 captured from real lab runs on Kafka while an experiment caused a known fault. On that set the rules find the main cause in 0.926 of cases, with cause precision 1.000, raise no false alarms on healthy clusters and are fooled by none of the 11 prompt-injection cases. The lab cases found a wrong cause the synthetic set never showed: a slow consumer was also reported as stuck. It was recorded as a known miss and fixed later, when the demo stack showed the same. The set caught one real false positive, lag growth on a busy topic, which was fixed by scaling the rule with throughput. The rules miss causes they do not encode (0 of 3 out-of-scope cases) and in mixed incidents they rank causes only where the findings share an object, on a few synthetic cases mostly written with that ranking. No model results are published: the model has not been evaluated with an API key. See the [evaluation](docs/diagnostics/evaluation.md).
 
 ## Quick start
 

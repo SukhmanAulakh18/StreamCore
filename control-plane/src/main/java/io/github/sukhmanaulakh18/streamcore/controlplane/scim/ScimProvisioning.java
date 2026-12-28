@@ -138,12 +138,14 @@ public class ScimProvisioning {
     }
 
     /**
-     * The existing account SCIM may add to this workspace. With open registration anyone can register any address, so
-     * the account needs a single sign-on identity with this address, verified. A member is already added.
+     * The existing account SCIM may add to this workspace. With open registration anyone can register any address, and
+     * anyone may change their address later, so such an account needs a single sign-on identity with this address,
+     * verified. A member is already added.
      */
     private UserRepository.Account existingAccount(UUID ws, String email) {
         UserRepository.Account account = users.findByEmail(email).orElseThrow();
-        if (registration == Registration.OPEN && workspaces.roleOf(ws, account.id()).isEmpty()
+        if ((registration == Registration.OPEN || users.emailChanged(account.id()))
+                && workspaces.roleOf(ws, account.id()).isEmpty()
                 && !repository.hasVerifiedIdentity(account.id(), email)) {
             throw new UnprovenEmail();
         }

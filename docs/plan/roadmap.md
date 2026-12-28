@@ -142,3 +142,5 @@ Gaps found by using the product as a new user.
 
 - CLI replay commands, a QR code for second-factor setup, operator reset of a lost second factor or password, diagnostic report retention, a stricter common-password check and working CLI examples.
   - Status: done on 2026-12-28. The QR code was not scanned with a real authenticator app, and the operator command was not run through `docker compose` on either stack.
+- Topic creation and a replay target picker, account name and email changes, workspace deletion, redaction of common personal fields, and a diagnosis fix for slow consumers reported as stalled.
+  - Status: done on 2026-12-28. Tested with Testcontainers and console tests; not walked through again on the demo stack in a browser.

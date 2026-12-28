@@ -196,7 +196,9 @@ Spring Boot's usual relaxed binding applies: `streamcore.events.preview-bytes` c
 | `streamcore.crypto.rewrap` (`--streamcore.crypto.rewrap=true`) | `false` | Admin action: re-wrap every stored data key under the primary key, then exit. |
 | `streamcore.events.preview-bytes` | `4096` | Maximum size of a payload preview in UTF-8 bytes (base64: characters). |
 | `streamcore.events.scan-deadline-ms` | `5000` | Overall time budget of one event scan. |
-| `streamcore.events.redact-fields` | `password, passwd, secret, token, accesstoken, refreshtoken, apikey, authorization, cookie, ssn, creditcard, cardnumber, cvv, pin, privatekey` | Field names whose JSON values are replaced. Matching ignores case, `-` and `_`. |
+| `streamcore.events.redact-fields` | `password, passwd, secret, token, accesstoken, refreshtoken, apikey, authorization, cookie, ssn, creditcard, cardnumber, cvv, pin, privatekey, email, emailaddress, phone, phonenumber, address` | Field names whose JSON values are replaced. Matching ignores case, `-` and `_`. |
+| `streamcore.topics.max-partitions` | `100` | Most partitions a topic created through StreamCore may have. |
+| `streamcore.topics.creations-per-minute` | `10` | Topics one workspace may create per minute, per instance. |
 | `streamcore.kafka.request-timeout-ms` | `5000` | Kafka `request.timeout.ms` for every client. |
 | `streamcore.kafka.default-api-timeout-ms` | `8000` | Kafka `default.api.timeout.ms` for every client. It bounds how long an interactive read of an unreachable cluster takes; the console does not retry it. |
 | `streamcore.kafka.connection-test-timeout-ms` | `5000` | Timeout of `test-connection`. |
@@ -294,7 +296,9 @@ The lab operations (`docs/api/openapi.yaml`, tag `lab`) run the `lab` library in
   `describeConfigs`, `listOffsets`, `listGroups`, `describeConsumerGroups` and `listConsumerGroupOffsets`.
 - Events are read by a `KafkaConsumer` with no `group.id`, `enable.auto.commit=false`, `auto.offset.reset=none`,
   `assign()` and `seek()`, with `isolation.level=read_committed`. It never commits.
-- Nothing creates topics, deletes anything or commits offsets, and only the replay package produces records (a source-scan test enforces it). An integration test compares the
+- Browsing creates no topic, deletes nothing and commits no offset. The control plane writes to Kafka in three places:
+  the replay package produces records, topic creation creates one topic on request, and the lab (sandboxes only) does
+  both and cleans up. A source-scan test enforces it. An integration test compares the
   cluster's topics, consumer groups and committed offsets before and after browsing.
 - All clients use `client.id=streamcore-control-plane` and are closed after each request (each SSE stream owns one Admin
   client until it ends).
@@ -330,6 +334,29 @@ A change is audited as `workspace.settings_changed` with old and new values. The
   is returned as null. Lab reports are not affected: the keys they can name are synthetic. This limits what StreamCore
   shows, not who can read Kafka.
 
+## Creating topics (ADR-0032)
+
+`POST /api/v1/workspaces/{ws}/clusters/{clusterId}/topics` takes `name`, `partitions`, `replicationFactor` and optional
+`configs` (only `retention.ms` and `cleanup.policy`). On a sandbox cluster an operator may, also with an API key or
+access token. On any other cluster it needs an admin in a signed-in session and `confirmTopic` equal to the name. The name
+follows Kafka's rules and may not start with `__`; partitions are limited by `streamcore.topics.max-partitions`, the
+replication factor by the broker count. An existing name is 409 and more than `creations-per-minute` is 429. Success is
+201 and the audit event `topic.created`. There is no delete: see the ADR. The console offers it on the topics list and in
+the replay form's target field; the CLI has `topics create`.
+
+## Account and workspace changes
+
+`PATCH /api/v1/me` (signed-in session only) changes `displayName`, `email` or both. A new email needs `currentPassword`,
+is refused for an account without a password and for a user provisioned by SCIM in any workspace, must be unused
+(compared without case), ends the user's other sessions and pending password reset links, and is audited as
+`auth.email_changed`. The address is not verified. Single sign-on finds users by issuer and subject, so it is unaffected,
+but SCIM no longer treats a changed address as proof that an account is the person it provisions (threat T-33).
+
+Renaming (`PATCH /api/v1/workspaces/{ws}`) and deleting (`DELETE`, body `confirmName`) a workspace are for an owner in a
+signed-in session. Deletion is refused while a replay or lab run is running, or if no other workspace would have an owner.
+It removes the workspace's rows in one transaction and changes nothing on Kafka. The workspace's audit chain is kept, and
+the global chain records `workspace.deleted` with its length and head hash (ADR-0033, threat T-34).
+
 ## Redaction (threat T-9)
 
 - A value is decoded in this order: null stays null; valid UTF-8 that parses as a JSON object or array is `json`; other
@@ -339,6 +366,9 @@ A change is audited as `workspace.settings_changed` with old and new values. The
   something was replaced.
 - The `filter` parameter matches the redacted text of the key and value, so it cannot be used to probe a hidden value.
 - A header whose name is on the deny list has its value replaced by `[REDACTED]`.
+- The default list covers credentials, card data and `email`, `emailAddress`, `phone`, `phoneNumber` and `address`. A name
+  must match whole: `customerEmail` is not `email`. Setting `streamcore.events.redact-fields` replaces the list. Redaction
+  is the same for every role, owners included; `payloadMinRole` decides who sees payloads at all.
 - Limitation: redaction applies to text that parses as a JSON object or array. A secret inside plain text, malformed
   JSON, or an encoding the control plane does not parse (Avro, Protobuf, base64) is shown as is. Event payloads are
   never logged and never stored.

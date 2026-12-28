@@ -6,6 +6,10 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.Payload;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.PayloadDecoder.Decoded;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
+import io.github.sukhmanaulakh18.streamcore.controlplane.config.StreamcoreProperties;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.junit.jupiter.api.Test;
 
 class PayloadDecoderTest {
@@ -16,8 +20,25 @@ class PayloadDecoderTest {
 
     private final PayloadDecoder decoder = new PayloadDecoder(4096, DENY);
 
+    /** The application's defaults, bound from no configuration at all. */
+    private static StreamcoreProperties bound() {
+        return new Binder(new MapConfigurationPropertySource(Map.of("streamcore.keyring", "x")))
+                .bindOrCreate("streamcore", StreamcoreProperties.class);
+    }
+
     private Payload decode(String text) {
         return decoder.decode(text.getBytes(StandardCharsets.UTF_8), false).payload();
+    }
+
+    @Test
+    void personalFieldsAreRedactedByDefaultWhateverTheirCaseSeparatorsOrDepth() {
+        Payload p = new PayloadDecoder(4096, bound().events().redactFields()).decode("""
+                {"Email":"a@b.test","e-mail":"a@b.test","customer":{"email_address":"a@b.test","phone":"1",
+                 "phoneNumber":"2","list":[{"ADDRESS":{"street":"x"}}]},"customerEmail":"a@b.test"}
+                """.getBytes(StandardCharsets.UTF_8), false).payload();
+        assertThat(p.text()).isEqualTo("{\"Email\":\"[REDACTED]\",\"e-mail\":\"[REDACTED]\",\"customer\":"
+                + "{\"email_address\":\"[REDACTED]\",\"phone\":\"[REDACTED]\",\"phoneNumber\":\"[REDACTED]\","
+                + "\"list\":[{\"ADDRESS\":\"[REDACTED]\"}]},\"customerEmail\":\"a@b.test\"}");
     }
 
     @Test

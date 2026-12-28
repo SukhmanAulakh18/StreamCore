@@ -13,9 +13,13 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.TopicDetai
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.TopicSettings;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.Dtos.TopicSummary;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.EventService;
+import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.TopicCreationService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.TopicService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.TopicSettingsService;
+import java.net.URI;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -24,7 +28,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
-/** Read-only views of a registered cluster: topics, events and consumer groups. */
+/** A registered cluster's topics, events and consumer groups: read-only views, and creating a topic (ADR-0032). */
 @RestController
 @RequestMapping("/api/v1/workspaces/{ws}/clusters/{clusterId}")
 public class InspectController {
@@ -34,11 +38,13 @@ public class InspectController {
     private final ConsumerGroupService groups;
     private final TopicSettingsService settings;
     private final WorkspaceSettingsService guardrails;
+    private final TopicCreationService creation;
 
-    public InspectController(TopicService topics, EventService events, ConsumerGroupService groups,
+    public InspectController(TopicCreationService creation, TopicService topics, EventService events, ConsumerGroupService groups,
             TopicSettingsService settings, WorkspaceSettingsService guardrails) {
         this.settings = settings;
         this.guardrails = guardrails;
+        this.creation = creation;
         this.topics = topics;
         this.events = events;
         this.groups = groups;
@@ -51,6 +57,15 @@ public class InspectController {
             @RequestParam(required = false) Integer limit, @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Boolean includeInternal, @RequestParam(required = false) String q) {
         return topics.list(ctx.id(), clusterId, limit, cursor, includeInternal, q);
+    }
+
+    @MinRole(Role.OPERATOR)
+    @PostMapping("/topics")
+    public ResponseEntity<TopicSummary> createTopic(WorkspaceContext ctx, @PathVariable String clusterId,
+            @RequestBody TopicCreationService.Request body) {
+        TopicSummary created = creation.create(ctx, clusterId, body);
+        return ResponseEntity.created(URI.create("/api/v1/workspaces/" + ctx.slug() + "/clusters/" + clusterId
+                + "/topics/" + created.name())).body(created);
     }
 
     @MinRole(Role.VIEWER)

@@ -159,6 +159,25 @@ class RulesTest {
     }
 
     @Test
+    void aSlowConsumerThatDidNotReachEveryPartitionInTheWindowIsNotStalled() {
+        // Regression, the demo stack's fulfillment group: one member, batches of 50 and a pause, so in one window its
+        // commits move on two partitions of six while the other four keep their backlog.
+        DiagnosticSnapshot s = groups(group("fulfillment", "STABLE", 1,
+                offsets(0, 272, 272, 483, 505, "m"), offsets(1, 244, 244, 459, 489, "m"),
+                offsets(2, 248, 248, 440, 462, "m"), offsets(3, 247, 247, 441, 466, "m"),
+                offsets(4, 220, 270, 450, 476, "m"), offsets(5, 230, 280, 455, 480, "m")));
+        assertThat(run(Rules.STUCK_CONSUMER, s)).isEmpty();
+    }
+
+    @Test
+    void anotherMembersBacklogDoesNotExcuseAStalledPartition() {
+        DiagnosticSnapshot s = groups(group("g", "STABLE", 2, offsets(0, 50, 50, 60, 70, "a"),
+                offsets(1, 69, 79, 70, 80, "a"), offsets(2, 100, 150, 900, 910, "b")));
+        assertThat(run(Rules.STUCK_CONSUMER, s)).singleElement()
+                .satisfies(f -> assertThat(f.evidence()).singleElement());
+    }
+
+    @Test
     void lagWithoutMembers() {
         assertThat(run(Rules.LAG_WITHOUT_MEMBERS, groups(group("g", "EMPTY", 0, offsets(0, 4, 4, 10, 10, null)))))
                 .singleElement().satisfies(f -> assertThat(f.evidence()).contains(

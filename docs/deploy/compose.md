@@ -65,7 +65,7 @@ The control plane refuses to register a cluster whose host is not on an allowlis
 1. Add its host to the `app` service environment, for example `STREAMCORE_ALLOWED_HOSTS: localhost,127.0.0.1,kafka,broker.example.internal`, and run `docker compose up -d`.
 2. Register it in the console (Clusters, Register cluster) or with the API, using a bootstrap address the **container** can reach. `localhost` inside the container is the container itself; for a broker on your own machine use the host address your Docker setup provides (for example `host.docker.internal` on Docker Desktop) and allowlist that name.
 
-The cluster may use `PLAINTEXT`, `SSL`, `SASL_PLAINTEXT` or `SASL_SSL`; passwords and keys you enter are stored encrypted (see "The keyring" below). The control plane only reads: it lists topics and groups and previews records, and never creates, changes or deletes anything in Kafka. Further settings are in [docs/control-plane/README.md](../control-plane/README.md).
+The cluster may use `PLAINTEXT`, `SSL`, `SASL_PLAINTEXT` or `SASL_SSL`; passwords and keys you enter are stored encrypted (see "The keyring" below). Browsing only reads: it lists topics and groups and previews records. The control plane writes to Kafka only when someone asks it to create a topic or approves a replay, or runs a lab experiment on a sandbox. Further settings are in [docs/control-plane/README.md](../control-plane/README.md).
 
 ## The keyring
 

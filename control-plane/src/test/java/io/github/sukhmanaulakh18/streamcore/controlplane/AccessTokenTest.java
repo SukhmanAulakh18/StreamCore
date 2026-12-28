@@ -161,8 +161,8 @@ class AccessTokenTest extends ReplayTestBase {
         Client token = token(admin, "admin");
         Response read = token.get(LOCAL);
         assertThat(read.headers("Set-Cookie")).isEmpty();
-        Response write = token.patch(LOCAL, "{\"name\":\"Local\"}");
-        assertThat(write.status()).as(write.body()).isEqualTo(200);
+        Response write = token.post(LOCAL + "/clusters", "{\"name\":\"bearer-" + UUID.randomUUID() + "\",\"bootstrapServers\":\"localhost:9092\"}");
+        assertThat(write.status()).as(write.body()).isEqualTo(201);
         assertThat(write.headers("Set-Cookie")).isEmpty();
         Response refused = newClient().bearer("sct_nope").get(LOCAL);
         assertThat(refused.headers("Set-Cookie")).isEmpty();
@@ -273,7 +273,7 @@ class AccessTokenTest extends ReplayTestBase {
         JsonNode body = created(admin, "admin");
         String full = body.get("token").asString();
         Client token = newClient().bearer(full);
-        token.patch(LOCAL, "{\"name\":\"Local\"}");
+        token.post(LOCAL + "/clusters", "{\"name\":\"audited-" + UUID.randomUUID() + "\",\"bootstrapServers\":\"localhost:9092\"}");
         token.get(LOCAL);
         assertThat(admin.delete(TOKENS + "/" + id(body)).status()).isEqualTo(204);
         String prefix = body.get("prefix").asString();

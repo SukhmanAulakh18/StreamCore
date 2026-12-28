@@ -8,17 +8,24 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
+- Event payloads now redact `email`, `emailAddress`, `phone`, `phoneNumber` and `address` by default ([redaction](docs/control-plane/README.md#redaction-threat-t-9)). An installation that sets `streamcore.events.redact-fields` keeps its own list.
+- Renaming a workspace is for owners in a signed-in session; admins, API keys and access tokens get 403.
 - The build uses Gradle 9.9.4 (wrapper and build images).
 - Console: guardrails, webhooks and SCIM moved from Members to a new Settings page, which also renames the workspace.
 - Console: pages fit a 390 px screen; an unreachable cluster, a second-factor or SSO refusal, closed registration, an empty webhook allowlist, a stopped Toxiproxy and unconfigured SSO are each explained; a DLQ opens on its failed events.
 
 ### Fixed
 
+- A slow consumer that had not reached every partition within the sample window is no longer reported as stalled ([diagnostics](docs/diagnostics/README.md)).
 - A refused webhook host names the `url` field, so the console shows the error instead of nothing.
 - Reloading or opening a link to a topic or group whose name has a dot (such as `orders.dlq`) shows the page, not a 404.
 
 ### Added
 
+- Create a topic from the console, the API or `streamcore topics create`; a production cluster needs an admin and the typed name ([ADR-0032](docs/adr/0032-topic-creation.md)).
+- The replay form suggests the target cluster's topics and can create a new one.
+- Change your display name or email on the Account page; a new email needs the password and signs out other sessions.
+- An owner can delete a workspace from Settings; its audit log is kept ([ADR-0033](docs/adr/0033-workspace-deletion.md)).
 - The CLI lists, reads and cancels replays and approves sandbox replays; a production replay is still approved in the console ([CLI](docs/cli/README.md#approving-replays)). Its config file now follows `$XDG_CONFIG_HOME` and `$HOME`, and the documented examples use names the demo stack has.
 - Second-factor setup shows a QR code.
 - The installation's operator can turn off a lost second factor and create a one-time password reset link, with a command on the host ([how](docs/auth/mfa.md#operator-reset)).

@@ -61,7 +61,7 @@ Expected: you are signed in. The first account owns the workspace `local`. After
 ## 5. See the demo cluster
 
 1. Open **Clusters**. One cluster is already there: `local-compose`.
-2. Click `local-compose`. Expected: the topics `orders`, `payments` and `customer-events`, with message counts that are not zero.
+2. Click `local-compose`. Expected: the topics `orders`, `payments` and `customer-events`, with message counts that are not zero. Personal fields such as `email` show as `[REDACTED]`. **Create topic** makes one of your own.
 3. Open **Consumer groups**. Expected: `billing-service`, `fulfillment` and `analytics`. The `fulfillment` group reads more slowly than `orders` is written, so its lag grows.
 
 If the lists are empty, wait a few seconds and reload. The demo producer creates the topics after Kafka is up.
@@ -70,7 +70,7 @@ That is the first goal: topics and consumer lag. If you are timing yourself, sto
 
 ## 6. Connect your own cluster
 
-Inspecting a cluster is read-only. Only replays, and lab experiments against a cluster you mark as sandbox, write to it. Start with a development or test cluster.
+Inspecting a cluster is read-only. Only creating a topic, replays, and lab experiments against a cluster you mark as sandbox write to it, each when you ask. Start with a development or test cluster.
 
 **Before you enter real credentials**, set your own encryption key, because the default in `docker-compose.yml` is public. See [the keyring](deploy/compose.md#the-keyring).
 
