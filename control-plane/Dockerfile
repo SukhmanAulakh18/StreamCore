@@ -9,9 +9,9 @@ RUN npm ci
 COPY console/ ./
 RUN npm run build
 
-# The image's own Gradle (the wrapper's 8.14 line; Dependabot keeps it current) is used so the build does not download a
+# The image's own Gradle (the wrapper's version, 9.9.4) is used so the build does not download a
 # distribution.
-FROM --platform=$BUILDPLATFORM gradle:8.14.8-jdk21@sha256:0e135e8bed414358490af1b62ebc251d9608e8824798e40118cbc47f0f3dc016 AS build
+FROM --platform=$BUILDPLATFORM gradle:9.9.4-jdk21@sha256:19299915aea1616dbc8d366516f60ca5f7c0d6f150b36146c9ba00bb801e2ed2 AS build
 WORKDIR /src
 COPY settings.gradle.kts gradle.properties ./
 COPY gradle/libs.versions.toml gradle/verification-metadata.xml gradle/

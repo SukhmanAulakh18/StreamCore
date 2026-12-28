@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Changed
+
+- The build uses Gradle 9.9.4 (wrapper and build images).
+
 ### Added
 
 - Diagnostics evaluation set v2: 45 cases, 6 of them captured from real lab runs, 11 prompt-injection cases with their own metric, and a fixed held-out split.
