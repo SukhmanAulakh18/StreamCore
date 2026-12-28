@@ -484,6 +484,7 @@
  },
  "expected": {
   "primary": "under-replicated-partitions",
+  "runbook": "under-replicated-partitions",
   "causes": [
    "under-replicated-partitions"
   ],

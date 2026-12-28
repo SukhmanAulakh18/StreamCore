@@ -45,7 +45,20 @@ final class DiagnosisValidator {
                     CauseCategory.ALL.contains(category) ? category : null, confidence,
                     valid, clean(h.path("explanation").asString(""), MAX_TEXT), dropped, valid.isEmpty()));
         }
-        return new Diagnosis(hypotheses, clean(answer.path("summary").asString(""), MAX_TEXT), total);
+        return new Diagnosis(hypotheses, clean(answer.path("summary").asString(""), MAX_TEXT), runbook(answer),
+                total);
+    }
+
+    /** An anchor the runbook has, or null when absent; anything else makes the whole answer invalid. */
+    private static String runbook(JsonNode answer) {
+        JsonNode value = answer.path("runbook");
+        if (value.isMissingNode() || value.isNull()) {
+            return null;
+        }
+        if (!value.isString() || !CauseCategory.RUNBOOKS.contains(value.asString())) {
+            throw new IllegalArgumentException("unknown runbook");
+        }
+        return value.asString();
     }
 
     /** The reference with only the fields of its kind, or null if the snapshot has no such thing. */

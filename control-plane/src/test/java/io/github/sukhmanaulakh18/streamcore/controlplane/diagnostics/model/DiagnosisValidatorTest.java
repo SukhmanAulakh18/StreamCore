@@ -67,6 +67,22 @@ class DiagnosisValidatorTest {
     }
 
     @Test
+    void acceptsAKnownOrNullRunbookAndRejectsAnyOther() {
+        Map<String, Object> answer = new java.util.HashMap<>(Map.of("summary", "s", "hypotheses", List.of()));
+        assertThat(validate(answer).runbook()).isNull();
+        answer.put("runbook", null);
+        assertThat(validate(answer).runbook()).isNull();
+        answer.put("runbook", "rebalancing");
+        assertThat(validate(answer).runbook()).isEqualTo("rebalancing");
+
+        for (Object bad : List.of("gremlins", "other", "none", "", 7)) {
+            answer.put("runbook", bad);
+            assertThatThrownBy(() -> validate(answer)).as(String.valueOf(bad))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
     void keepsOnlyAKnownCategory() {
         Map<String, Object> known = new java.util.HashMap<>(hypothesis("a"));
         known.put("category", "stuck-consumer");

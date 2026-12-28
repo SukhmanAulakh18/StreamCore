@@ -408,6 +408,7 @@
  },
  "expected": {
   "primary": "offline-partitions",
+  "runbook": "offline-partitions",
   "causes": [
    "offline-partitions"
   ],

@@ -77,6 +77,11 @@ tasks.test {
 // -PconsoleDist=<dir> bundles a built web console (console/dist) into the jar under static/.
 // Without it the jar has no console and "/" is a 404 problem response; the API works either way.
 tasks.processResources {
+    // The one source of the runbook the diagnostics read. Declared as an input so that a build without the file (a
+    // Docker context that does not copy it) fails instead of producing a jar without it.
+    val runbook = rootProject.file("docs/runbooks/kafka-incidents.md")
+    inputs.file(runbook)
+    from(runbook) { into("runbooks") }
     (project.findProperty("consoleDist") as String?)?.let { dist ->
         from(file(dist)) { into("static") }
     }

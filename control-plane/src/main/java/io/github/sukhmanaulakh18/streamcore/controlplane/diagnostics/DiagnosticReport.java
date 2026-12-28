@@ -26,7 +26,7 @@ public record DiagnosticReport(
             String requestedModel, String effort, Integer turns, Integer toolCalls, Long inputTokens,
             Long outputTokens, Long cacheCreationInputTokens, Long cacheReadInputTokens, String stopReason,
             Long latencyMs, BigDecimal estimatedCostUsd, List<Diagnosis.Hypothesis> hypotheses, String summary,
-            Integer droppedEvidence, String error) {
+            Integer droppedEvidence, String runbook, String error) {
 
         public ModelSection {
             status = status == null ? ModelResult.Status.SKIPPED : status;
@@ -44,12 +44,12 @@ public record DiagnosticReport(
 
         static ModelSection failed(String error) {
             return new ModelSection(false, error, ModelResult.Status.FAILED, null, null, null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, error);
+                    null, null, null, null, null, null, null, null, null, null, error);
         }
 
         private static ModelSection notRun(String reason, ModelResult.Status status) {
             return new ModelSection(false, reason, status, null, null, null, null, null, null, null, null, null, null,
-                    null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null);
         }
 
         static ModelSection of(ModelResult r) {
@@ -61,7 +61,7 @@ public record DiagnosticReport(
                     r.effort(), r.turns(), r.toolCalls(), r.inputTokens(), r.outputTokens(),
                     r.cacheCreationInputTokens(), r.cacheReadInputTokens(), r.stopReason(), r.latencyMs(),
                     r.estimatedCostUsd(), d == null ? null : d.hypotheses(), d == null ? null : d.summary(),
-                    d == null ? null : d.droppedEvidence(), r.error());
+                    d == null ? null : d.droppedEvidence(), d == null ? null : d.runbook(), r.error());
         }
     }
 

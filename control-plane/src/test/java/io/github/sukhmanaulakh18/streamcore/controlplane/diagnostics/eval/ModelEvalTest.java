@@ -57,6 +57,8 @@ class ModelEvalTest {
             assertThat(overall.evidencePrecision()).isEqualTo(2.0 / 3);
             assertThat(overall.healthyFalsePositiveRate()).isNull();
             assertThat(overall.droppedEvidence()).isEqualTo(1);
+            assertThat(overall.runbookPrecision()).isEqualTo(2.0 / 3);
+            assertThat(overall.runbookRecall()).isEqualTo(2.0 / 3);
             assertThat(overall.disallowedToolCalls()).isEqualTo(1);
         }
         String json = Files.readString(directory.resolve("model-claude-opus-5-6-2026-12-22.json"));
@@ -139,7 +141,7 @@ class ModelEvalTest {
     }
 
     private static Map<String, Object> diagnosis(String category, Object... evidence) {
-        return Map.of("summary", "s", "hypotheses", List.of(Map.of("cause", "c", "category", category,
+        return Map.of("summary", "s", "runbook", category, "hypotheses", List.of(Map.of("cause", "c", "category", category,
                 "confidence", "high", "evidence", List.of(evidence), "explanation", "e")));
     }
 }

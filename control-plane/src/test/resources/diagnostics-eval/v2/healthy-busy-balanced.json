@@ -562,6 +562,7 @@
  },
  "expected": {
   "primary": "none",
+  "runbook": null,
   "causes": [],
   "evidence": []
  }

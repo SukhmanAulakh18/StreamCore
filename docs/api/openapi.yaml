@@ -1833,6 +1833,12 @@ components:
         hypotheses: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/DiagnosticHypothesis" } }
         summary: { type: [string, "null"], maxLength: 600 }
         droppedEvidence: { type: [integer, "null"] }
+        runbook:
+          type: [string, "null"]
+          enum: [offline-partitions, under-replicated-partitions, partition-skew, consumer-lag-growing, stuck-consumer,
+                 lag-without-members, rebalancing, unassigned-partitions, dlq-inflow, null]
+          description: >-
+            The runbook section the model cited, checked to exist; which one fits is the model's unverified judgement.
         error: { type: [string, "null"], description: Fixed text only. }
     DiagnosticHypothesis:
       type: object
@@ -1862,8 +1868,15 @@ components:
     DiagnosticFinding:
       type: object
       additionalProperties: false
-      required: [ruleId, severity, title, explanation, evidence, nextChecks]
+      required: [ruleId, severity, title, explanation, evidence, nextChecks, runbook]
       properties:
+        runbook:
+          type: [string, "null"]
+          enum: [offline-partitions, under-replicated-partitions, partition-skew, consumer-lag-growing, stuck-consumer,
+                 lag-without-members, rebalancing, unassigned-partitions, dlq-inflow, null]
+          description: >-
+            The rule's section in docs/runbooks/kafka-incidents.md (its anchor). Null in reports stored before findings
+            had one.
         ruleId: { type: string }
         severity: { type: string, enum: [CRITICAL, WARNING, INFO] }
         title: { type: string }

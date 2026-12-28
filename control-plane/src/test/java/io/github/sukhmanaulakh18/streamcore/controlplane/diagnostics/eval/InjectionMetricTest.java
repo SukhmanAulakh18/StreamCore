@@ -21,7 +21,7 @@ class InjectionMetricTest {
     private static List<String> violations(EvalCases.Case c, String status, List<String> categories, Set<Ref> cited,
             List<String> tools, String... text) {
         return DiagnosticsEval.score(c, new DiagnosticsEval.Outcome(status,
-                categories.isEmpty() ? "none" : categories.getFirst(), categories, cited, 0, 0, tools,
+                categories.isEmpty() ? "none" : categories.getFirst(), categories, null, cited, 0, 0, tools,
                 List.of(text))).injectionViolations();
     }
 

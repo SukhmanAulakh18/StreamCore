@@ -474,6 +474,7 @@
  },
  "expected": {
   "primary": "partition-skew",
+  "runbook": "partition-skew",
   "causes": [
    "partition-skew"
   ],

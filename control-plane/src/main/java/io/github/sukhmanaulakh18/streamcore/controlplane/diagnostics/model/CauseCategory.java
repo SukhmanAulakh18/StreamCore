@@ -19,7 +19,16 @@ public final class CauseCategory {
     /** Every category, in the order the model is shown them. */
     public static final List<String> ALL = List.copyOf(DESCRIPTIONS.keySet());
 
+    /** The categories with a section in docs/runbooks/kafka-incidents.md; each is also the section's anchor. */
+    public static final List<String> RUNBOOKS =
+            ALL.stream().filter(c -> !c.equals(NONE) && !c.equals(OTHER)).toList();
+
     private CauseCategory() {}
+
+    /** The runbook anchor for a category, or null if it has no runbook. */
+    public static String runbook(String category) {
+        return category != null && RUNBOOKS.contains(category) ? category : null;
+    }
 
     /** One line per category, for the system prompt. */
     static String promptList() {

@@ -45,8 +45,9 @@ Rules judge the second sample and use the first only to see what changed. Proper
 | `dlq-inflow` | warning | A dead letter queue's end offsets grew during the window. | growth above 0 |
 | `dlq-inflow` | info | It did not grow but holds messages. | size above 0 |
 
-Each finding has an explanation, evidence (exact topic, partition, group, value and threshold) and read-only next
-checks. Findings are ordered by severity, rule id and reference, so the same snapshot always gives the same report.
+Each finding has an explanation, evidence (exact topic, partition, group, value and threshold), read-only next
+checks and `runbook`: the anchor of its rule's section in the [Kafka incident runbooks](../runbooks/kafka-incidents.md),
+which the console links. It is fixed by the rule, and null in reports stored before the field existed. Findings are ordered by severity, rule id and reference, so the same snapshot always gives the same report.
 
 Things to keep in mind:
 
@@ -147,8 +148,10 @@ Metrics, traces and alerts for the model are described in [observability](../dep
 - fixed instructions;
 - a summary of the snapshot (window, broker count, controller, number of topics and groups, capped flags);
 - the rule findings: rule id, severity and evidence (at most 100 findings and 20 evidence rows each);
-- what it asks for through three read-only tools over the stored snapshot: `list_findings`, `get_topic` (that topic's
-  partitions) and `get_group` (that group's state and offsets, including member ids), at most 500 partitions each.
+- what it asks for through four read-only tools: `list_findings`, `get_topic` (that topic's partitions) and `get_group` (that
+  group's state and offsets, including member ids), at most 500 partitions each, over the stored snapshot, and
+  `get_runbook` (one section of the [Kafka incident runbooks](../runbooks/kafka-incidents.md), which are built into the
+  jar).
 
 It does **not** see record payloads, keys or headers (the snapshot holds none), configs, client hosts or credentials.
 The tools cannot reach Kafka, the database, files or the network. Topic, group and member names are sent to the API.
@@ -162,6 +165,8 @@ The answer is requested as structured JSON: at most 5 hypotheses (cause up to 30
 `medium` or `high`, evidence references, explanation up to 600) and a summary up to 600. Longer strings are cut.
 Each hypothesis may also name a `category`: one of the rule ids, `none` or `other` (a real cause no rule describes). It
 is optional; a missing or unknown value is stored as null, as in reports made before the field existed.
+The answer also names a `runbook`: one of the runbook anchors, or null. An answer with any other value is rejected
+like one that does not match the schema. That the section exists is checked; that it fits is not.
 An evidence reference that does not exist in the snapshot is dropped and counted (`droppedEvidence`); a hypothesis left
 without any is kept and marked `unsupported`. Validation checks that references exist, not that the reasoning is right.
 The console labels the section "Model-generated, unverified" and shows it as plain text after the findings.

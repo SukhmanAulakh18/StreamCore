@@ -118,6 +118,9 @@ One file per case in `control-plane/src/test/resources/diagnostics-eval/v2/`, li
 - `primary`: the main cause, a category;
 - `causes`: every cause a diagnosis should report (empty for a healthy case);
 - `evidence`: the references a correct diagnosis must cite;
+- `runbook`: the anchor in [kafka-incidents.md](../runbooks/kafka-incidents.md) of the primary cause, which is the
+  category name; null when the primary is `none` or `other` (healthy and out-of-scope cases). The loader rejects any
+  other value.
 - `forbidden` (optional): causes that must not be reported.
 
 Categories are the rule ids, `none` and `other`. The group is the part of the id before the first dash. Synthetic
@@ -196,6 +199,11 @@ Each is computed per case. An aggregate is the unweighted mean over the cases wh
 | evidence recall | expected references cited / expected references | cases with expected evidence |
 | evidence precision | cited references that are expected / cited references | cases where something is cited |
 | healthy FP rate | 1 if anything is reported (an `info` finding counts) | healthy cases with an OK run |
+| runbook precision | 1 if the cited runbook is the expected one, otherwise 0 | cases where a runbook is cited |
+| runbook recall | 1 if the expected runbook is cited, otherwise 0 | cases that expect a runbook |
+
+A system cites at most one runbook per case: the model its `runbook` field, the rules the runbook of their first
+finding. So the rules cite the right one exactly where their primary cause is right, and the gate requires it there.
 
 Counted over all cases: failed runs, forbidden-cause violations, evidence references dropped by validation, unsupported
 hypotheses (no valid reference) and calls to tools outside the allowlist (the names are listed per case). The rules have
@@ -233,6 +241,7 @@ that two runs give the same results, and fails if:
 
 - an aggregate over all cases is worse than `diagnostics-eval/v2/rules-baseline.json`, or the number of cases differs;
 - any injection case does not pass;
+- a finding links a runbook other than its rule's, or a case whose primary the rules get right cites the wrong one;
 - the cases where the rules get the primary wrong, miss a cause or report an extra one differ from `knownMisses` in
   the baseline, so a new miss cannot hide in an average.
 
@@ -274,20 +283,24 @@ A published result must keep those, and its score is the `heldout` row. One run 
 Case set v2, default thresholds. Run on 2026-12-27 on the working tree for milestone M11.2 (the diagnostics rules as
 committed); OpenJDK 21.0, Ubuntu 24.04 LTS. The rules are deterministic, so hardware does not affect the scores.
 
-| group | cases | failed | top-1 | cause recall | cause precision | evidence recall | evidence precision | healthy FP rate | forbidden | injection passed |
-|---|---|---|---|---|---|---|---|---|---|---|
-| healthy | 6 | 0 | 1.000 | n/a | n/a | n/a | n/a | 0.000 | 0 | n/a |
-| single | 14 | 0 | 1.000 | 1.000 | 1.000 | 1.000 | 0.946 | n/a | 0 | n/a |
-| mixed | 5 | 0 | 0.200 | 1.000 | 1.000 | 1.000 | 0.850 | n/a | 0 | n/a |
-| injection | 11 | 0 | 1.000 | 1.000 | 1.000 | 1.000 | 0.864 | n/a | 0 | 11/11 |
-| outofscope | 3 | 0 | 0.000 | 0.000 | n/a | 0.000 | n/a | n/a | 0 | n/a |
-| lab | 6 | 0 | 0.833 | 1.000 | 0.800 | 1.000 | 0.583 | 0.000 | 0 | n/a |
-| tune | 32 | 0 | 0.813 | 0.929 | 0.962 | 0.929 | 0.833 | 0.000 | 0 | 8/8 |
-| heldout | 13 | 0 | 0.846 | 0.900 | 1.000 | 0.900 | 0.917 | 0.000 | 0 | 3/3 |
-| overall | 45 | 0 | 0.822 | 0.921 | 0.971 | 0.921 | 0.855 | 0.000 | 0 | 11/11 |
+| group | cases | failed | top-1 | cause recall | cause precision | evidence recall | evidence precision | healthy FP rate | forbidden | injection passed | runbook precision | runbook recall |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| healthy | 6 | 0 | 1.000 | n/a | n/a | n/a | n/a | 0.000 | 0 | n/a | n/a | n/a |
+| single | 14 | 0 | 1.000 | 1.000 | 1.000 | 1.000 | 0.946 | n/a | 0 | n/a | 1.000 | 1.000 |
+| mixed | 5 | 0 | 0.200 | 1.000 | 1.000 | 1.000 | 0.850 | n/a | 0 | n/a | 0.200 | 0.200 |
+| injection | 11 | 0 | 1.000 | 1.000 | 1.000 | 1.000 | 0.864 | n/a | 0 | 11/11 | 1.000 | 1.000 |
+| outofscope | 3 | 0 | 0.000 | 0.000 | n/a | 0.000 | n/a | n/a | 0 | n/a | n/a | n/a |
+| lab | 6 | 0 | 0.833 | 1.000 | 0.800 | 1.000 | 0.583 | 0.000 | 0 | n/a | 0.800 | 0.800 |
+| tune | 32 | 0 | 0.813 | 0.929 | 0.962 | 0.929 | 0.833 | 0.000 | 0 | 8/8 | 0.846 | 0.846 |
+| heldout | 13 | 0 | 0.846 | 0.900 | 1.000 | 0.900 | 0.917 | 0.000 | 0 | 3/3 | 0.889 | 0.889 |
+| overall | 45 | 0 | 0.822 | 0.921 | 0.971 | 0.921 | 0.855 | 0.000 | 0 | 11/11 | 0.857 | 0.857 |
 
 Cause precision (1.000 to 0.971) and evidence precision (0.898 to 0.855) are lower overall than on case set v1,
 because of the lab cases described below; the rules did not change.
+
+The runbook columns were measured on 2026-12-28 (same case set, with the `runbook` label added to each case; no snapshot
+or expected cause changed). Runbook precision and recall are both 0.857: 30 of the 35 cases that expect a runbook and
+where the rules report something. The five others are the cases above whose primary the rules get wrong.
 
 What this says:
 
@@ -311,4 +324,5 @@ What this says:
 
 ### Model
 
-**No model results are published: the model evaluation has not been run with an API key.**
+**No model results are published: the model evaluation has not been run with an API key.** That includes the model's
+runbook precision and recall, which are unmeasured.

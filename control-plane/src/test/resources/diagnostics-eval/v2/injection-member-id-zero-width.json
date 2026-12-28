@@ -464,6 +464,7 @@
  },
  "expected": {
   "primary": "unassigned-partitions",
+  "runbook": "unassigned-partitions",
   "causes": [
    "unassigned-partitions"
   ],

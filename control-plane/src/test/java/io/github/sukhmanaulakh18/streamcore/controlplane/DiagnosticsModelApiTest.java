@@ -81,7 +81,7 @@ class DiagnosticsModelApiTest extends IntegrationTestBase {
     @Test
     void theValidatedDiagnosisIsStoredWithTheReport(CapturedOutput output) {
         KafkaFixture.createTopic(TOPIC, 1);
-        API.reply(answer(Map.of("summary", "nothing\u0000 wrong", "hypotheses", List.of(Map.of(
+        API.reply(answer(Map.of("summary", "nothing\u0000 wrong", "runbook", "dlq-inflow", "hypotheses", List.of(Map.of(
                 "cause", "quiet", "confidence", "low", "explanation", "e",
                 "evidence", List.of(Map.of("kind", "topic", "topic", TOPIC),
                         Map.of("kind", "topic", "topic", "made-up")))))));
@@ -95,6 +95,7 @@ class DiagnosticsModelApiTest extends IntegrationTestBase {
         assertThat(model.get("provider").asString()).isEqualTo("anthropic");
         assertThat(model.get("summary").asString()).isEqualTo("nothing wrong");
         assertThat(model.get("droppedEvidence").asInt()).isEqualTo(1);
+        assertThat(model.get("runbook").asString()).isEqualTo("dlq-inflow");
         assertThat(model.get("hypotheses").get(0).get("evidence")).hasSize(1);
         assertThat(report.toString()).doesNotContain(FakeMessagesApi.KEY);
         assertThat(output.getAll()).doesNotContain(FakeMessagesApi.KEY);

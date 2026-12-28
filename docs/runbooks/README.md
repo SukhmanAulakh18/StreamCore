@@ -6,7 +6,7 @@ For the one-host production stack of [docs/deploy/production.md](../deploy/produ
 cd /opt/streamcore/app/deploy/production
 ```
 
-Each runbook ends with what has not been exercised. None has been run against a real AWS account or a public certificate authority.
+Each runbook for the StreamCore host ends with what has not been exercised. None has been run against a real AWS account or a public certificate authority.
 
 ## Operations
 
@@ -21,6 +21,10 @@ Each runbook ends with what has not been exercised. None has been run against a 
 | [leaked-token.md](leaked-token.md) | A personal access token or API key was exposed, or is being used by someone else |
 | [audit-chain.md](audit-chain.md#nightly-check) | Setting up the nightly audit check, a restore that no longer matches its anchors |
 | [certificates.md](certificates.md) | Browser certificate warnings, HTTPS does not answer |
+
+## Kafka incidents
+
+[kafka-incidents.md](kafka-incidents.md) is about the Kafka clusters StreamCore watches, not about the StreamCore host, so the Compose directory above does not apply to it. It has one section per [diagnostics](../diagnostics/README.md) finding, and the same text is built into the control plane for the model's `get_runbook` tool. Its steps have not been exercised against a broken cluster.
 
 ## Alerts
 

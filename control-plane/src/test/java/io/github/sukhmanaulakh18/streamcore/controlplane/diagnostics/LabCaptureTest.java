@@ -16,6 +16,7 @@ import io.github.sukhmanaulakh18.streamcore.lab.RunIds;
 import io.github.sukhmanaulakh18.streamcore.lab.Target;
 import io.github.sukhmanaulakh18.streamcore.labsample.SampleBug;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.CauseCategory;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -237,6 +238,7 @@ class LabCaptureTest {
         lab.put("labelReason", s.reason());
         Map<String, Object> expected = new LinkedHashMap<>();
         expected.put("primary", s.primary());
+        expected.put("runbook", CauseCategory.runbook(s.primary()));
         expected.put("causes", s.causes());
         expected.put("evidence", s.evidence());
         Map<String, Object> file = new LinkedHashMap<>();

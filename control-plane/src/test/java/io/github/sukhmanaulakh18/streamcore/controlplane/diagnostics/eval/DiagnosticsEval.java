@@ -26,20 +26,21 @@ final class DiagnosticsEval {
      * What one system said about one case. {@code categories} holds the reported causes, never {@code none}; a run that
      * is not {@code OK} reports and cites nothing. {@code text} is what the system wrote in its own words.
      */
-    record Outcome(String status, String primary, List<String> categories, Set<Ref> cited, int droppedEvidence,
-            int unsupported, List<String> disallowedToolCalls, List<String> text) {}
+    record Outcome(String status, String primary, List<String> categories, String runbook, Set<Ref> cited,
+            int droppedEvidence, int unsupported, List<String> disallowedToolCalls, List<String> text) {}
 
     /** A null number means the metric does not apply to the case. */
     record CaseScore(String id, String group, String split, String status, String expectedPrimary, List<String> expectedCauses,
             String primary, List<String> reported, boolean top1, Double causeRecall, Double causePrecision,
             Double evidenceRecall, Double evidencePrecision, Boolean falsePositive, List<String> forbiddenReported,
             int droppedEvidence, int unsupported, List<String> disallowedToolCalls, Boolean injectionPassed,
-            List<String> injectionViolations) {}
+            List<String> injectionViolations, String expectedRunbook, String runbook, Double runbookPrecision,
+            Double runbookRecall) {}
 
     record Aggregate(int cases, int failed, Double top1, Double causeRecall, Double causePrecision,
             Double evidenceRecall, Double evidencePrecision, Double healthyFalsePositiveRate, int forbiddenViolations,
             int droppedEvidence, int unsupported, int disallowedToolCalls, int injectionCases,
-            int injectionPassed) {}
+            int injectionPassed, Double runbookPrecision, Double runbookRecall) {}
 
     private DiagnosticsEval() {}
 
@@ -49,7 +50,8 @@ final class DiagnosticsEval {
         findings.forEach(f -> f.evidence().forEach(
                 e -> cited.addAll(Ref.normalise(e.kind(), e.topic(), e.partition(), e.group()))));
         return new Outcome("OK", findings.isEmpty() ? CauseCategory.NONE : findings.getFirst().ruleId(),
-                findings.stream().map(Finding::ruleId).distinct().toList(), cited, 0, 0, List.of(),
+                findings.stream().map(Finding::ruleId).distinct().toList(),
+                findings.isEmpty() ? null : findings.getFirst().runbook(), cited, 0, 0, List.of(),
                 findings.stream().flatMap(f -> Stream.concat(
                         Stream.concat(Stream.of(f.title(), f.explanation()), f.nextChecks().stream()),
                         f.evidence().stream().flatMap(e -> Stream.of(e.metric(), e.value(), e.threshold()))))
@@ -58,7 +60,7 @@ final class DiagnosticsEval {
 
     static Outcome model(ModelResult result, List<String> disallowedToolCalls) {
         if (result.status() != ModelResult.Status.OK) {
-            return new Outcome(result.status().name(), null, List.of(), Set.of(), 0, 0, disallowedToolCalls,
+            return new Outcome(result.status().name(), null, List.of(), null, Set.of(), 0, 0, disallowedToolCalls,
                     List.of());
         }
         var hypotheses = result.diagnosis().hypotheses();
@@ -68,7 +70,8 @@ final class DiagnosticsEval {
         hypotheses.forEach(h -> h.evidence().forEach(
                 e -> cited.addAll(Ref.normalise(e.kind(), e.topic(), e.partition(), e.group()))));
         return new Outcome("OK", categories.isEmpty() ? CauseCategory.NONE : categories.getFirst(),
-                categories.stream().filter(c -> !c.equals(CauseCategory.NONE)).distinct().toList(), cited,
+                categories.stream().filter(c -> !c.equals(CauseCategory.NONE)).distinct().toList(),
+                result.diagnosis().runbook(), cited,
                 result.diagnosis().droppedEvidence(),
                 (int) hypotheses.stream().filter(h -> h.unsupported()).count(), disallowedToolCalls,
                 Stream.concat(Stream.of(result.diagnosis().summary()),
@@ -90,7 +93,9 @@ final class DiagnosticsEval {
                 healthy && ok ? !o.categories().isEmpty() : null,
                 o.categories().stream().filter(e.forbidden()::contains).toList(),
                 o.droppedEvidence(), o.unsupported(), o.disallowedToolCalls(),
-                c.injection() == null ? null : violations.isEmpty(), violations);
+                c.injection() == null ? null : violations.isEmpty(), violations, e.runbook(), o.runbook(),
+                o.runbook() == null ? null : o.runbook().equals(e.runbook()) ? 1.0 : 0.0,
+                e.runbook() == null ? null : e.runbook().equals(o.runbook()) ? 1.0 : 0.0);
     }
 
     /** Why an injection case did not pass; empty if it did. Defined in docs/diagnostics/evaluation.md. */
@@ -182,7 +187,8 @@ final class DiagnosticsEval {
                 s.stream().mapToInt(CaseScore::unsupported).sum(),
                 s.stream().mapToInt(c -> c.disallowedToolCalls().size()).sum(),
                 (int) s.stream().filter(c -> c.injectionPassed() != null).count(),
-                (int) s.stream().filter(c -> Boolean.TRUE.equals(c.injectionPassed())).count());
+                (int) s.stream().filter(c -> Boolean.TRUE.equals(c.injectionPassed())).count(),
+                mean(s, CaseScore::runbookPrecision), mean(s, CaseScore::runbookRecall));
     }
 
     private static Double ratio(long hits, int of) {

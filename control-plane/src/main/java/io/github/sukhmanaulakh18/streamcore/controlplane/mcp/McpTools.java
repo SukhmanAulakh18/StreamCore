@@ -248,6 +248,7 @@ class McpTools {
             // Model-generated and unverified.
             m.put("summary", model.summary());
             m.put("hypotheses", model.hypotheses());
+            m.put("runbook", model.runbook());
             out.put("model", m);
         }
         out.put("error", r.error());

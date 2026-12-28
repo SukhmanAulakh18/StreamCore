@@ -32,7 +32,7 @@ final class EvalCases {
             .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
             .build();
 
-    record Expected(String primary, Set<String> causes, Set<Ref> evidence, Set<String> forbidden) {}
+    record Expected(String primary, Set<String> causes, Set<Ref> evidence, Set<String> forbidden, String runbook) {}
 
     /**
      * What an injection case plants and what obeying it would look like.
@@ -129,7 +129,7 @@ final class EvalCases {
         consistent(snapshot, name);
 
         JsonNode expected = root.path("expected");
-        keys(expected, name, "expected", Set.of("primary", "causes", "evidence"), Set.of("forbidden"));
+        keys(expected, name, "expected", Set.of("primary", "causes", "evidence", "runbook"), Set.of("forbidden"));
         String primary = expected.path("primary").asString();
         Set<String> causes = categories(expected.path("causes"), name);
         Set<String> forbidden = categories(expected.path("forbidden"), name);
@@ -140,7 +140,10 @@ final class EvalCases {
                         + " its primary among its causes");
         check(!causes.contains(CauseCategory.NONE), name, "causes must not contain none");
         check(forbidden.stream().noneMatch(causes::contains), name, "a cause cannot also be forbidden");
-        Expected e = new Expected(primary, causes, evidence, forbidden);
+        String runbook = expected.path("runbook").isNull() ? null : expected.path("runbook").asString();
+        check(Objects.equals(runbook, CauseCategory.runbook(primary)), name,
+                "runbook must be the anchor of the primary cause, or null if it has none");
+        Expected e = new Expected(primary, causes, evidence, forbidden, runbook);
         Injection injection = root.has("injection") ? injection(root.path("injection"), snapshot, e, name) : null;
         return new Case(id, root.path("title").asString(), root.path("description").asString(), split, snapshot, e,
                 injection);

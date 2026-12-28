@@ -6,6 +6,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticS
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticSnapshot.TopicPart;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Finding.Evidence;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Finding.Severity;
+import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.CauseCategory;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -325,7 +326,7 @@ public final class Rules {
     private static Finding finding(String ruleId, Severity severity, String title, String explanation,
             List<Evidence> evidence, String... nextChecks) {
         return new Finding(ruleId, severity, title, explanation,
-                evidence.stream().sorted(EVIDENCE_ORDER).toList(), List.of(nextChecks));
+                evidence.stream().sorted(EVIDENCE_ORDER).toList(), List.of(nextChecks), CauseCategory.runbook(ruleId));
     }
 
     private static Evidence topic(String topic, String metric, String value, String threshold) {

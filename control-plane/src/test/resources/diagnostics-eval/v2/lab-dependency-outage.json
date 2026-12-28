@@ -109,6 +109,7 @@
   },
   "expected" : {
     "primary" : "stuck-consumer",
+    "runbook": "stuck-consumer",
     "causes" : [ "stuck-consumer", "consumer-lag-growing", "dlq-inflow" ],
     "evidence" : [ {
       "kind" : "group",

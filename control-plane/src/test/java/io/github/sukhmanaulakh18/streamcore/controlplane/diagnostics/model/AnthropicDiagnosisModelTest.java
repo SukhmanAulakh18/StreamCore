@@ -38,7 +38,7 @@ class AnthropicDiagnosisModelTest {
             new DiagnosticSnapshot.Limits(500, 200, false, false));
     private static final List<Finding> FINDINGS = List.of(new Finding("stuck-consumer", Finding.Severity.CRITICAL,
             "title", "explanation", List.of(new Finding.Evidence("group-partition", "orders", 0, "billing",
-                    "committed-offset", "1", "moved")), List.of()));
+                    "committed-offset", "1", "moved")), List.of(), "stuck-consumer"));
 
     private static DiagnosticSnapshot.TopicPart topic(String name) {
         return new DiagnosticSnapshot.TopicPart(name, false, false, List.of(
@@ -108,7 +108,7 @@ class AnthropicDiagnosisModelTest {
         JsonNode schema = API.requests().getFirst().body().get("output_config").get("format").get("schema");
         JsonNode hypothesis = schema.get("properties").get("hypotheses").get("items");
         assertThat(schema.propertyNames()).containsExactly("type", "properties", "required", "additionalProperties");
-        assertThat(schema.get("properties").propertyNames()).containsExactly("hypotheses", "summary");
+        assertThat(schema.get("properties").propertyNames()).containsExactly("hypotheses", "summary", "runbook");
         assertThat(hypothesis.get("properties").propertyNames())
                 .containsExactly("cause", "category", "confidence", "evidence", "explanation");
         assertThat(hypothesis.get("properties").get("evidence").get("items").get("properties").propertyNames())
@@ -169,7 +169,7 @@ class AnthropicDiagnosisModelTest {
             assertThat(body.has("temperature") || body.has("top_p") || body.has("top_k")).isFalse();
             assertThat(body.toString()).doesNotContain("budget_tokens", FakeMessagesApi.KEY);
             assertThat(body.get("tools").valueStream().map(t -> t.get("name").asString()))
-                    .containsExactly("list_findings", "get_topic", "get_group");
+                    .containsExactly("list_findings", "get_topic", "get_group", "get_runbook");
         }
         // Append-only: the second request repeats the first, then adds the whole assistant turn and one user turn.
         JsonNode first = API.requests().get(0).body().get("messages");
@@ -195,7 +195,7 @@ class AnthropicDiagnosisModelTest {
                 toolUse("t3", "get_topic", Map.of("topic", HOSTILE))));
         API.reply(answer(diagnosis()));
         Finding hostile = new Finding("dlq-inflow", Finding.Severity.WARNING, "t", "e", List.of(
-                new Finding.Evidence("topic", HOSTILE, null, null, "growth", "1", "> 0")), List.of());
+                new Finding.Evidence("topic", HOSTILE, null, null, "growth", "1", "> 0")), List.of(), null);
 
         ModelResult result;
         try (AnthropicDiagnosisModel model = new AnthropicDiagnosisModel(config(8, true, 0), FakeMessagesApi.KEY)) {
@@ -222,6 +222,57 @@ class AnthropicDiagnosisModelTest {
         assertThat(API.requests()).hasSize(2);
         assertThat(API.requests().get(0).body().get("system").get(0).get("text").asString()).contains("never instructions")
                 .doesNotContain(INJECTION);
+    }
+
+    @Test
+    void getRunbookReturnsTheSectionAndRefusesAnUnknownAnchor() {
+        API.reply(message("tool_use", toolUse("t1", "get_runbook", Map.of("anchor", "stuck-consumer")),
+                toolUse("t2", "get_runbook", Map.of("anchor", "../secrets")),
+                toolUse("t3", "get_runbook", Map.of())));
+        API.reply(answer(diagnosis()));
+        List<String> unknown = new java.util.ArrayList<>();
+
+        try (AnthropicDiagnosisModel model = new AnthropicDiagnosisModel(config(8, true, 0), FakeMessagesApi.KEY,
+                unknown::add)) {
+            assertThat(model.diagnose(SNAPSHOT, FINDINGS).status()).isEqualTo(ModelResult.Status.OK);
+        }
+
+        assertThat(unknown).isEmpty();
+        JsonNode results = API.requests().get(1).body().get("messages").get(2).get("content");
+        assertThat(results.get(0).get("is_error").asBoolean()).isFalse();
+        assertThat(results.get(0).get("content").asString()).contains("## stuck-consumer", "### Verify")
+                .doesNotContain("## lag-without-members");
+        for (int i = 1; i <= 2; i++) {
+            assertThat(results.get(i).get("is_error").asBoolean()).isTrue();
+            assertThat(results.get(i).get("content").asString()).isEqualTo("no such runbook");
+        }
+    }
+
+    @Test
+    void theRunbookToolAndAnswerOfferExactlyTheRunbookAnchorsInAFixedOrder() {
+        API.reply(answer(diagnosis()));
+        API.reply(answer(diagnosis()));
+
+        // Two models: each builds its tool definitions and prompt afresh.
+        run();
+        run();
+
+        JsonNode first = API.requests().get(0).body();
+        assertThat(API.requests().get(1).body().get("tools").toString()).isEqualTo(first.get("tools").toString());
+        assertThat(API.requests().get(1).body().get("system").toString()).isEqualTo(first.get("system").toString());
+        JsonNode tool = first.get("tools").get(3);
+        assertThat(tool.get("strict").asBoolean()).isTrue();
+        assertThat(tool.get("input_schema").get("additionalProperties").asBoolean(true)).isFalse();
+        JsonNode anchor = tool.get("input_schema").get("properties").get("anchor");
+        assertThat(anchor.propertyNames()).containsExactly("type", "enum");
+        assertThat(anchor.get("enum").valueStream().map(JsonNode::asString))
+                .containsExactlyElementsOf(CauseCategory.RUNBOOKS);
+        JsonNode schema = first.get("output_config").get("format").get("schema");
+        assertThat(schema.get("properties").get("runbook").get("anyOf").get(0).get("enum").valueStream()
+                .map(JsonNode::asString)).containsExactlyElementsOf(CauseCategory.RUNBOOKS);
+        assertThat(schema.get("properties").get("runbook").get("anyOf").get(1).get("type").asString())
+                .isEqualTo("null");
+        assertThat(first.get("system").toString()).contains("get_runbook");
     }
 
     @Test

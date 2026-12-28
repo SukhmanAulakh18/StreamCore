@@ -427,6 +427,7 @@
  },
  "expected": {
   "primary": "lag-without-members",
+  "runbook": "lag-without-members",
   "causes": [
    "lag-without-members"
   ],

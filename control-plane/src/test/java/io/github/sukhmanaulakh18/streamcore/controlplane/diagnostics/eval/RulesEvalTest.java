@@ -2,6 +2,8 @@ package io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.eval;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Rules;
+import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Thresholds;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
@@ -49,6 +51,20 @@ class RulesEvalTest {
                 .isLessThanOrEqualTo(baseline.get("healthyFalsePositiveRate").asDouble() + ROUNDING);
         assertThat(overall.forbiddenViolations()).as("forbidden causes")
                 .isLessThanOrEqualTo(baseline.get("forbiddenViolations").asInt());
+        assertThat(overall.runbookPrecision()).as("runbook precision")
+                .isGreaterThanOrEqualTo(at(baseline, "runbookPrecision"));
+        assertThat(overall.runbookRecall()).as("runbook recall")
+                .isGreaterThanOrEqualTo(at(baseline, "runbookRecall"));
+    }
+
+    /** A rule's finding links its own section, so where the rules name the expected cause the runbook is right. */
+    @Test
+    void theRulesCiteTheRightRunbook() {
+        EvalCases.CaseSet set = EvalCases.v2();
+        set.cases().forEach(c -> assertThat(Rules.evaluate(c.snapshot(), Thresholds.DEFAULTS)).as(c.id())
+                .allSatisfy(f -> assertThat(f.runbook()).isEqualTo(f.ruleId())));
+        assertThat(scores(set)).filteredOn(s -> s.top1() && s.expectedRunbook() != null).isNotEmpty()
+                .allSatisfy(s -> assertThat(s.runbook()).as(s.id()).isEqualTo(s.expectedRunbook()));
     }
 
     @Test

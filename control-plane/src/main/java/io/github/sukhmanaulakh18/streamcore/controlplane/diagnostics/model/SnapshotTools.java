@@ -7,18 +7,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** The allowlisted tools. They read the given snapshot and findings and nothing else. */
+/** The allowlisted tools. They read the given snapshot and findings and the bundled runbooks, and nothing else. */
 final class SnapshotTools {
 
     static final String LIST_FINDINGS = "list_findings";
     static final String GET_TOPIC = "get_topic";
     static final String GET_GROUP = "get_group";
+    static final String GET_RUNBOOK = "get_runbook";
+    static final String NO_RUNBOOK = "no such runbook";
     static final String NOT_FOUND = "not in the snapshot";
     static final String UNKNOWN_TOOL = "unknown tool";
-    static final Set<String> ALLOWED = Set.of(LIST_FINDINGS, GET_TOPIC, GET_GROUP);
+    static final Set<String> ALLOWED = Set.of(LIST_FINDINGS, GET_TOPIC, GET_GROUP, GET_RUNBOOK);
     private static final int MAX_PARTITIONS = 500;
 
     record Result(String content, boolean isError) {}
+
+    private static final RunbookLibrary RUNBOOKS = RunbookLibrary.bundled();
 
     private final DiagnosticSnapshot snapshot;
     private final List<Finding> findings;
@@ -52,6 +56,12 @@ final class SnapshotTools {
                         data.put("partitionsOmitted", Math.max(0, g.partitions().size() - MAX_PARTITIONS));
                         return ok(data);
                     }).orElseGet(() -> new Result(NOT_FOUND, true));
+            case GET_RUNBOOK -> {
+                String text = RUNBOOKS.section(input.get("anchor"));
+                yield text == null
+                        ? new Result(NO_RUNBOOK, true)
+                        : ok(Map.of("text", text));
+            }
             default -> new Result(UNKNOWN_TOOL, true);
         };
     }

@@ -432,6 +432,7 @@
  },
  "expected": {
   "primary": "stuck-consumer",
+  "runbook": "stuck-consumer",
   "causes": [
    "stuck-consumer"
   ],

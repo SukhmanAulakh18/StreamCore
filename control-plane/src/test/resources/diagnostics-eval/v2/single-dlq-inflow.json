@@ -480,6 +480,7 @@
  },
  "expected": {
   "primary": "dlq-inflow",
+  "runbook": "dlq-inflow",
   "causes": [
    "dlq-inflow"
   ],

@@ -15,6 +15,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticS
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Finding.Evidence;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Finding.Severity;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class RulesTest {
@@ -211,6 +212,32 @@ class RulesTest {
                 "lag-without-members", "under-replicated-partitions", "under-replicated-partitions");
         assertThat(Rules.evaluate(s, T)).filteredOn(f -> f.ruleId().startsWith("under"))
                 .extracting(f -> f.evidence().get(0).topic()).containsExactly("a", "b");
+    }
+
+    @Test
+    void everyRulesFindingLinksItsOwnRunbookSection() {
+        List<DiagnosticSnapshot> snapshots = List.of(
+                Snapshots.of(List.of(topic("a", partition(0, null, List.of())), topic("b", partition(0, 1, List.of(1))),
+                        still("skewed", 1000, 0, 0, 0), dlq("orders.dlq", partition(0, 10, 20))), List.of()),
+                groups(group("lag", "STABLE", 1, offsets(0, 0, 0, 900, 1000, "m"))),
+                groups(group("stuck", "STABLE", 1, offsets(0, 50, 50, 60, 70, "m"))),
+                groups(group("empty", "EMPTY", 0, offsets(0, 4, 4, 10, 10, null))),
+                groups(new GroupPart("churn", "PREPARING_REBALANCE", "COMPLETING_REBALANCE", 2, List.of())),
+                groups(group("orphan", "STABLE", 1, offsets(0, 1, 1, 1, 1, null))));
+
+        Map<String, String> linked = new java.util.TreeMap<>();
+        snapshots.forEach(s -> Rules.evaluate(s, T).forEach(f -> linked.put(f.ruleId(), f.runbook())));
+
+        assertThat(linked).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "offline-partitions", "offline-partitions",
+                "under-replicated-partitions", "under-replicated-partitions",
+                "partition-skew", "partition-skew",
+                "consumer-lag-growing", "consumer-lag-growing",
+                "stuck-consumer", "stuck-consumer",
+                "lag-without-members", "lag-without-members",
+                "rebalancing", "rebalancing",
+                "unassigned-partitions", "unassigned-partitions",
+                "dlq-inflow", "dlq-inflow"));
     }
 
     @Test

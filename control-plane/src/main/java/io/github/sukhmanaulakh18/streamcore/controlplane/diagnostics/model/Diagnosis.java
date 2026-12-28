@@ -2,8 +2,11 @@ package io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model;
 
 import java.util.List;
 
-/** The model's validated answer: unverified text whose evidence references all exist in the snapshot. */
-public record Diagnosis(List<Hypothesis> hypotheses, String summary, int droppedEvidence) {
+/**
+ * The model's validated answer: unverified text whose evidence references all exist in the snapshot. {@code runbook}
+ * is one of {@link CauseCategory#RUNBOOKS}, or null.
+ */
+public record Diagnosis(List<Hypothesis> hypotheses, String summary, String runbook, int droppedEvidence) {
 
     /**
      * {@code category} is one of {@link CauseCategory#ALL}, or null if the model gave none (or the report predates it).

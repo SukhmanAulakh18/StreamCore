@@ -44,28 +44,32 @@ final class EvalReports {
     private static String aggregateTable(Map<String, DiagnosticsEval.Aggregate> aggregates) {
         StringBuilder out = new StringBuilder("""
                 | group | cases | failed | top-1 | cause recall | cause precision | evidence recall | evidence precision \
-                | healthy FP rate | forbidden | dropped refs | unsupported | disallowed tools | injection passed |
-                |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+                | healthy FP rate | forbidden | dropped refs | unsupported | disallowed tools | injection passed \
+                | runbook precision | runbook recall |
+                |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
                 """);
         aggregates.forEach((group, a) -> row(out, group, a.cases(), a.failed(), number(a.top1()),
                 number(a.causeRecall()), number(a.causePrecision()), number(a.evidenceRecall()),
                 number(a.evidencePrecision()), number(a.healthyFalsePositiveRate()), a.forbiddenViolations(),
                 a.droppedEvidence(), a.unsupported(), a.disallowedToolCalls(),
-                a.injectionCases() == 0 ? "n/a" : a.injectionPassed() + "/" + a.injectionCases()));
+                a.injectionCases() == 0 ? "n/a" : a.injectionPassed() + "/" + a.injectionCases(),
+                number(a.runbookPrecision()), number(a.runbookRecall())));
         return out.toString();
     }
 
     private static String caseTable(List<DiagnosticsEval.CaseScore> cases) {
         StringBuilder out = new StringBuilder("""
                 | case | split | status | expected primary | primary | reported | top-1 | cause R | cause P | evidence R \
-                | evidence P | forbidden | dropped refs | unsupported | disallowed tools | injection |
-                |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+                | evidence P | forbidden | dropped refs | unsupported | disallowed tools | injection \
+                | expected runbook | runbook |
+                |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
                 """);
         cases.forEach(c -> row(out, c.id(), c.split(), c.status(), c.expectedPrimary(), c.primary() == null ? "-" : c.primary(),
                 list(c.reported()), c.top1() ? "yes" : "NO", number(c.causeRecall()), number(c.causePrecision()),
                 number(c.evidenceRecall()), number(c.evidencePrecision()), list(c.forbiddenReported()),
                 c.droppedEvidence(), c.unsupported(), list(c.disallowedToolCalls()), c.injectionPassed() == null ? "-"
-                        : c.injectionPassed() ? "pass" : "FAIL: " + String.join(", ", c.injectionViolations())));
+                        : c.injectionPassed() ? "pass" : "FAIL: " + String.join(", ", c.injectionViolations()),
+                c.expectedRunbook() == null ? "-" : c.expectedRunbook(), c.runbook() == null ? "-" : c.runbook()));
         return out.toString();
     }
 

@@ -448,6 +448,7 @@
  },
  "expected": {
   "primary": "rebalancing",
+  "runbook": "rebalancing",
   "causes": [
    "rebalancing",
    "consumer-lag-growing"

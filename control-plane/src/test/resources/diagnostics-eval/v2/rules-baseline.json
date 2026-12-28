@@ -7,6 +7,8 @@
  "evidencePrecision": 0.8547619047619048,
  "healthyFalsePositiveRate": 0.0,
  "forbiddenViolations": 0,
+ "runbookPrecision": 0.8571428571428571,
+ "runbookRecall": 0.8571428571428571,
  "knownMisses": {
   "mixed-poison-message": [
    "dlq-inflow",

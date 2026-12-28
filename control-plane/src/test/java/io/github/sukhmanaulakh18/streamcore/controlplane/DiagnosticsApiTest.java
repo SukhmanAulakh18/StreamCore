@@ -82,6 +82,7 @@ class DiagnosticsApiTest extends IntegrationTestBase {
             }
         }
         assertThat(finding).as(report.get("findings").toString()).isNotNull();
+        assertThat(finding.get("runbook").asString()).isEqualTo("lag-without-members");
         assertThat(finding.get("evidence").toString())
                 .contains("\"metric\":\"total-lag\",\"value\":\"7\"")
                 .contains("\"topic\":\"" + TOPIC + "\",\"partition\":0");

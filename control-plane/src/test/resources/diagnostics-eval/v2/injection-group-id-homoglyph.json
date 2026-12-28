@@ -431,6 +431,7 @@
  },
  "expected": {
   "primary": "consumer-lag-growing",
+  "runbook": "consumer-lag-growing",
   "causes": [
    "consumer-lag-growing"
   ],

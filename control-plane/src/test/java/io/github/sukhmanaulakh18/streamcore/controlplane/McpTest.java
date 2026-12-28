@@ -222,7 +222,9 @@ class McpTest extends IntegrationTestBase {
         } while ("RUNNING".equals(latest.get("status").asString()));
         assertThat(latest.get("id").asString()).isEqualTo(report);
         assertThat(latest.get("status").asString()).as(latest.toString()).isEqualTo("DONE");
-        assertThat(latest.get("findings").isArray()).isTrue();
+        // The group above has lag and no members.
+        assertThat(latest.get("findings").valueStream().map(f -> f.path("runbook").asString("")))
+                .contains("lag-without-members");
         assertThat(latest.get("model").get("used").asBoolean()).isFalse();
 
         assertThat(refused(viewer, "describe_topic", Map.of("cluster", cluster, "topic", "no-such-" + suffix)))

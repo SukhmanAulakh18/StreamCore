@@ -328,6 +328,7 @@ final class AnthropicDiagnosisModel implements DiagnosisModel, AutoCloseable {
                 .addTool(tool(SnapshotTools.GET_TOPIC, "Get one topic's partitions from the snapshot.", "topic"))
                 .addTool(tool(SnapshotTools.GET_GROUP,
                         "Get one consumer group's state and partition offsets from the snapshot.", "group"))
+                .addTool(runbookTool())
                 .messages(List.copyOf(history));
         if (config.fallbacks()) {
             request.fallbacksDefault().addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01);
@@ -350,6 +351,22 @@ final class AnthropicDiagnosisModel implements DiagnosisModel, AutoCloseable {
                 .build();
     }
 
+    private static BetaTool runbookTool() {
+        return BetaTool.builder()
+                .name(SnapshotTools.GET_RUNBOOK)
+                .description("Get the operations runbook section of one cause category.")
+                .strict(true)
+                .inputSchema(BetaTool.InputSchema.builder()
+                        .properties(BetaTool.InputSchema.Properties.builder()
+                                .putAdditionalProperty("anchor",
+                                        JsonValue.from(enumeration(CauseCategory.RUNBOOKS)))
+                                .build())
+                        .required(List.of("anchor"))
+                        .putAdditionalProperty("additionalProperties", JsonValue.from(false))
+                        .build())
+                .build();
+    }
+
     /** The keys keep this order on every start: the schema is part of the cached prefix. */
     private static BetaJsonOutputFormat.Schema answerSchema() {
         Map<String, Object> string = Map.of("type", "string");
@@ -366,7 +383,10 @@ final class AnthropicDiagnosisModel implements DiagnosisModel, AutoCloseable {
                 "explanation", string), List.of("cause", "confidence", "evidence", "explanation"));
         Map<String, Object> answer = object(ordered(
                 "hypotheses", ordered("type", "array", "items", hypothesis),
-                "summary", string), List.of("hypotheses", "summary"));
+                "summary", string,
+                "runbook", ordered("anyOf",
+                        List.of(enumeration(CauseCategory.RUNBOOKS), Map.of("type", "null")))),
+                List.of("hypotheses", "summary", "runbook"));
         BetaJsonOutputFormat.Schema.Builder schema = BetaJsonOutputFormat.Schema.builder();
         answer.forEach((key, value) -> schema.putAdditionalProperty(key, JsonValue.from(value)));
         return schema.build();
