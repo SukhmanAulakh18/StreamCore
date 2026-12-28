@@ -82,7 +82,7 @@ describe("diagnostic report", () => {
     expect(within(table).getByRole("link", { name: "orders" })).toHaveAttribute("href", "/w/local/clusters/c/topics/orders");
     expect(within(table).getByRole("link", { name: evil })).toHaveAttribute("href", `/w/local/clusters/c/groups/${encodeURIComponent(evil)}`);
     expect(document.querySelector("img")).toBeNull();
-    expect(screen.getByText("No model used: no model configured")).toBeInTheDocument();
+    expect(screen.getByText(/No model used: no model configured/)).toBeInTheDocument();
     expect(screen.queryByText(/snapshot was capped/)).not.toBeInTheDocument();
   });
 

@@ -169,13 +169,13 @@ function ClusterForm({ cluster, onClose }: { cluster?: Cluster | undefined; onCl
         <label htmlFor={serversId} className="mb-1 block text-sm font-medium">
           Bootstrap servers
         </label>
-        <Input id={serversId} className="num" value={servers} maxLength={1000} required placeholder="localhost:9092" onChange={(e) => setServers(e.target.value)} aria-invalid={!!serversError} aria-describedby={`${serversId}-h`} />
+        <Input id={serversId} className="num" value={servers} maxLength={1000} required placeholder="kafka:9092" onChange={(e) => setServers(e.target.value)} aria-invalid={!!serversError} aria-describedby={`${serversId}-h`} />
         <p id={`${serversId}-h`} className={serversError ? "mt-1 text-sm text-danger" : "mt-1 text-sm text-muted"}>
           {serversError ?? "Comma-separated host:port list."}
         </p>
         {err?.status === 422 ? (
           <p className="mt-1 text-sm text-muted">
-            Every host must be on the control plane&apos;s allowlist, which stops it being pointed at arbitrary internal addresses. Ask the operator to add the host, or use an allowed one such as <code className="num">localhost:9092</code>.
+            Every host must be on the control plane&apos;s allowlist, which stops it being pointed at arbitrary internal addresses. Ask the operator to add the host, or use an allowed one such as <code className="num">kafka:9092</code> with the Docker Compose stack.
           </p>
         ) : null}
       </div>

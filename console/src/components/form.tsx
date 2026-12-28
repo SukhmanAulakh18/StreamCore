@@ -44,11 +44,21 @@ export function errorMessage(e: unknown): string {
   return e.detail ? `${e.title}: ${e.detail}` : e.title;
 }
 
-export function FormError({ error }: { error: unknown }) {
+/**
+ * The form-level error line. `fields` names the request fields the form shows errors next to: a field error for any other
+ * name is shown here, so a server error is never silently dropped. Without `fields`, every error is shown here.
+ */
+export function FormError({ error, fields }: { error: unknown; fields?: readonly string[] | undefined }) {
   if (!error) return null;
+  let text = errorMessage(error);
+  if (fields && error instanceof ApiError && error.fieldErrors.length > 0) {
+    const rest = error.fieldErrors.filter((f) => !fields.includes(f.field));
+    if (rest.length === 0) return null;
+    text = `${error.title}: ${rest.map((f) => (error.type?.endsWith("/validation") ? `${f.field}: ${f.message}` : f.message)).join(" ")}`;
+  }
   return (
     <p role="alert" className="text-sm text-danger">
-      {errorMessage(error)}
+      {text}
     </p>
   );
 }

@@ -23,6 +23,11 @@ export function LoginPage() {
   const sso = params.get("sso");
   const providers = useQuery({ queryKey: ["sso-providers"], queryFn: ({ signal }) => api.listSsoProviders(signal), retry: false });
 
+  // With registration closed, only an invite link leads to the registration form.
+  const setup = useQuery({ queryKey: ["auth-setup"], queryFn: ({ signal }) => api.getSetupStatus(signal), retry: false });
+  const invite = next?.match(/^\/invite\/([^/?#]+)/)?.[1];
+  const registerHref = setup.data?.registrationOpen === false ? (invite ? `/register?invite=${invite}` : null) : next ? `/register?next=${encodeURIComponent(next)}` : "/register";
+
   const signedIn = (me: Me) => {
     qc.clear();
     qc.setQueryData(["me"], me);
@@ -147,12 +152,14 @@ export function LoginPage() {
           ))}
         </div>
       ) : null}
-      <p className="mt-4 text-sm text-muted">
-        No account?{" "}
-        <Link to={next ? `/register?next=${encodeURIComponent(next)}` : "/register"} className="text-accent underline">
-          Create one
-        </Link>
-      </p>
+      {registerHref ? (
+        <p className="mt-4 text-sm text-muted">
+          No account?{" "}
+          <Link to={registerHref} className="text-accent underline">
+            Create one
+          </Link>
+        </p>
+      ) : null}
     </AuthLayout>
   );
 }

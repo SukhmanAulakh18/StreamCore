@@ -102,7 +102,7 @@ function CreateForm({ ws, onCreated, onClose }: { ws: string; onCreated: () => v
           </label>
         ))}
       </fieldset>
-      <FormError error={err && err.fieldErrors.length === 0 ? err : null} />
+      <FormError error={err} fields={pager ? ["name", "routingKey"] : ["name", "url"]} />
       <DialogFooter>
         <DialogClose asChild>
           <Button type="button">Cancel</Button>
@@ -211,6 +211,11 @@ export function WebhooksSection() {
           className={`mb-3 rounded-md border px-3 py-2 text-sm ${notice.error ? "border-danger/40 bg-danger-soft text-danger" : "border-border bg-surface-2"}`}
         >
           {notice.text}
+        </p>
+      ) : null}
+      {q.data?.hostsAllowed === false ? (
+        <p role="status" className="mb-3 rounded-md border border-warn/40 bg-warn-soft px-3 py-2 text-sm text-warn">
+          No webhook hosts are allowed on this installation. An operator sets <code className="font-mono break-all">STREAMCORE_WEBHOOK_ALLOWED_HOSTS</code>.
         </p>
       ) : null}
       <div className="space-y-3">

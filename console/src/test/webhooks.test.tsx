@@ -42,7 +42,7 @@ const api = (role: Role) =>
 describe("webhooks", () => {
   it("creates one and shows the secret until the dialog closes", async () => {
     const f = api("admin");
-    renderApp("/w/local/members");
+    renderApp("/w/local/settings");
     const section = await screen.findByRole("region", { name: "Webhooks" });
     await userEvent.click(within(section).getByRole("button", { name: "Add webhook" }));
     const dialog = await screen.findByRole("dialog");
@@ -63,7 +63,7 @@ describe("webhooks", () => {
 
   it("sends a test, disables and lists deliveries", async () => {
     const f = api("admin");
-    renderApp("/w/local/members");
+    renderApp("/w/local/settings");
     const section = await screen.findByRole("region", { name: "Webhooks" });
     await userEvent.click(await within(section).findByRole("button", { name: "Send test to ops" }));
     expect(await within(section).findByText("HTTP 500")).toBeInTheDocument();
@@ -75,7 +75,7 @@ describe("webhooks", () => {
 
   it("is not shown to an operator", async () => {
     const f = api("operator");
-    renderApp("/w/local/members");
+    renderApp("/w/local/settings");
     await screen.findByRole("region", { name: "Guardrails" });
     expect(screen.queryByRole("region", { name: "Webhooks" })).not.toBeInTheDocument();
     expect(calls(f).some((c) => c.url.pathname === BASE)).toBe(false);

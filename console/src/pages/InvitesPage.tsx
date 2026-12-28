@@ -67,7 +67,7 @@ function CreateInviteForm({ onCreated, onClose }: { onCreated: () => void; onClo
         {err?.fieldMessage("role") ? <p className="mt-1 text-sm text-danger">{err.fieldMessage("role")}</p> : null}
       </div>
       <Field label="Note (optional)" maxLength={200} value={note} error={err?.fieldMessage("note")} hint="For you only, for example who this is for. The invitee does not see it." onChange={(e) => setNote(e.target.value)} />
-      <FormError error={err && err.fieldErrors.length === 0 ? err : null} />
+      <FormError error={err} fields={["role", "note"]} />
       <DialogFooter>
         <DialogClose asChild>
           <Button type="button">Cancel</Button>

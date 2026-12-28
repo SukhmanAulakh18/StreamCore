@@ -1,7 +1,7 @@
 import type { DiagnosticHypothesis, DiagnosticModelSection } from "@/api/types";
 import { Reference, RunbookLink } from "@/components/diagnosticsBits";
 import { Badge } from "@/components/ui/badge";
-import { fmtInt } from "@/lib/utils";
+import { fmtInt, docsUrl } from "@/lib/utils";
 
 function Hypothesis({ h, base }: { h: DiagnosticHypothesis; base: string }) {
   return (
@@ -60,7 +60,17 @@ export function ModelPanel({ model, base }: { model: DiagnosticModelSection; bas
         Model
       </h3>
       {!model.used ? (
-        <p className="text-sm text-muted">No model used: {model.reason}</p>
+        <p className="text-sm text-muted">
+          No model used: {model.reason}
+          {model.reason === "no model configured" ? (
+            <>
+              .{" "}
+              <a href={docsUrl("diagnostics/README.md#optional-model")} target="_blank" rel="noreferrer" className="text-accent underline">
+                How to enable a model
+              </a>
+            </>
+          ) : null}
+        </p>
       ) : (
         <>
           <p className="flex flex-wrap items-center gap-2 text-sm text-muted">

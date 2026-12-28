@@ -135,7 +135,7 @@ describe("require a second factor setting", () => {
       "GET /api/v1/workspaces/local/members": json({ items: [], nextCursor: null }),
       "PATCH /api/v1/workspaces/local/settings": problem(409, "Conflict", { detail: "Set up a second factor on your Account page before requiring one." }),
     });
-    renderApp("/w/local/members");
+    renderApp("/w/local/settings");
     await userEvent.click(await screen.findByRole("checkbox", { name: "Require a second factor" }));
     expect(await screen.findByText(/before requiring one/)).toBeInTheDocument();
     expect(body(calls(f, "PATCH")[0]!.init)).toEqual({ requireMfa: true });

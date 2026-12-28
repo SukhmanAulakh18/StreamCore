@@ -216,9 +216,20 @@ export function LabPage() {
             <li key={x.id} className="card flex flex-col p-4">
               <div className="flex items-start justify-between gap-3">
                 <h2 className="text-base font-semibold">{x.name}</h2>
-                {canRun ? <RunDialog ws={ws} exp={x} bugs={q.data.sampleBugs} /> : null}
+                {!canRun ? null : q.data.unavailable[x.id] ? (
+                  <Button variant="primary" size="sm" disabled aria-label={`Run ${x.name}`} aria-describedby={`${x.id}-unavailable`}>
+                    Run…
+                  </Button>
+                ) : (
+                  <RunDialog ws={ws} exp={x} bugs={q.data.sampleBugs} />
+                )}
               </div>
               <p className="mt-1 text-sm text-muted">{x.description}</p>
+              {q.data.unavailable[x.id] ? (
+                <p id={`${x.id}-unavailable`} className="mt-2 rounded-md border border-warn/40 bg-warn-soft px-3 py-2 text-sm break-words text-warn">
+                  {q.data.unavailable[x.id]}
+                </p>
+              ) : null}
               <div className="mt-3">
                 <p className="text-xs font-medium text-muted">Checks</p>
                 <div className="mt-1 flex flex-wrap gap-1.5">

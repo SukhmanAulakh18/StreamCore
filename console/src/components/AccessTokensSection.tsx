@@ -5,7 +5,7 @@ import type { AccessTokenCreated, ApiKeyRole, Membership } from "@/api/types";
 import { Confirm } from "@/components/Confirm";
 import { Field, FormError, toApiError } from "@/components/form";
 import { ShowOnce } from "@/components/ShowOnce";
-import { EmptyState, ErrorState, Loading } from "@/components/states";
+import { EmptyState, ErrorState, Loading, isSignInRefusal } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -92,7 +92,7 @@ function CreateTokenForm({ ws, membership, onCreated, onClose }: { ws: string; m
         error={daysBad ? "Enter a whole number from 1 to 365." : err?.fieldMessage("expiresInDays")}
         onChange={(e) => setDays(e.target.value)}
       />
-      <FormError error={err && err.fieldErrors.length === 0 ? err : null} />
+      <FormError error={err} fields={["name", "expiresInDays"]} />
       <DialogFooter>
         <DialogClose asChild>
           <Button type="button">Cancel</Button>
@@ -131,6 +131,14 @@ function TokenList({ membership }: { membership: Membership }) {
   const refresh = () => qc.invalidateQueries({ queryKey: ["access-tokens", ws] });
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
   const now = Date.now();
+  // Refused because of how you signed in: this page does not need the workspace, so no error block, only the reason.
+  if (q.isError && isSignInRefusal(q.error)) {
+    return (
+      <p role="status" className="text-sm text-muted">
+        Tokens for this workspace are not available in this session. {q.error.detail}
+      </p>
+    );
+  }
   return (
     <div className="space-y-3">
       <CreateTokenDialog ws={ws} membership={membership} onCreated={() => void refresh()} />

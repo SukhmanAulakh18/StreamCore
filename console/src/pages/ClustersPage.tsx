@@ -1,3 +1,4 @@
+import { isLocalhost, LOCALHOST_HINT, unreachableMessage } from "@/lib/clusters";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -13,7 +14,7 @@ import { ClusterDialog, describeCredentials } from "@/components/ClusterDialog";
 import { fmtTime } from "@/lib/utils";
 import { useCan, useWs } from "@/lib/workspace";
 
-function TestResult({ r }: { r: ConnectionTest | ApiError }) {
+function TestResult({ r, bootstrap }: { r: ConnectionTest | ApiError; bootstrap: string }) {
   if (r instanceof ApiError) {
     return (
       <span role="status" className="text-danger">
@@ -22,10 +23,17 @@ function TestResult({ r }: { r: ConnectionTest | ApiError }) {
     );
   }
   if (!r.ok) {
+    // Authentication failing proves the cluster was reached.
+    const auth = r.error === "Authentication failed.";
     return (
-      <span role="status" className="text-danger">
-        Unreachable{r.error ? `: ${r.error}` : ""} <span className="num text-muted">({r.latencyMs} ms)</span>
-      </span>
+      <div role="status" className="w-64 max-w-full text-danger">
+        {auth ? r.error : unreachableMessage(bootstrap)}
+        {!auth && isLocalhost(bootstrap) ? <span className="mt-1 block">{LOCALHOST_HINT}</span> : null}
+        <details className="mt-1 text-xs text-muted">
+          <summary className="cursor-pointer">Technical detail</summary>
+          {r.error} <span className="num">({r.latencyMs} ms)</span>
+        </details>
+      </div>
     );
   }
   return (
@@ -108,7 +116,7 @@ function ClusterRow({ cluster }: { cluster: Cluster }) {
         {cluster.credentialSummary ? <span className="mt-1 block max-w-52 text-xs leading-snug text-muted">{describeCredentials(cluster.credentialSummary)}</span> : null}
       </TD>
       <TD className="num text-[0.8rem] whitespace-nowrap text-muted">{fmtTime(cluster.createdAt)}</TD>
-      <TD>{test.isPending ? <span role="status" className="text-muted">Testing…</span> : result ? <TestResult r={result} /> : null}</TD>
+      <TD>{test.isPending ? <span role="status" className="text-muted">Testing…</span> : result ? <TestResult r={result} bootstrap={cluster.bootstrapServers} /> : null}</TD>
       <TD className="text-right">
         <div className="flex justify-end gap-1">
           <Button size="sm" disabled={test.isPending} onClick={() => test.mutate()} aria-label={`Test connection for ${cluster.name}`}>
@@ -155,7 +163,7 @@ export function ClustersPage() {
       ) : items.length === 0 ? (
         <EmptyState title="No clusters registered yet">
           <p>
-            To inspect the bundled local cluster, choose Register cluster and enter <code className="num">localhost:9092</code>. Inside Docker Compose use <code className="num">kafka:9092</code>.
+            With Docker Compose, choose Register cluster and enter <code className="num">kafka:9092</code>, the Kafka service of the stack. A control plane running directly on your machine reaches that same broker at <code className="num">localhost:9094</code>.
           </p>
         </EmptyState>
       ) : (

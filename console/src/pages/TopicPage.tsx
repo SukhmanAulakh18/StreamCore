@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 import { useCan, useWs } from "@/lib/workspace";
 import { api } from "@/api/client";
 import type { DlqSource } from "@/api/types";
+import { DlqLatest } from "@/components/DlqLatest";
 import { EventBrowser } from "@/components/EventBrowser";
 import { FormError } from "@/components/form";
 import { Bar, Stat, StatStrip } from "@/components/Bars";
@@ -92,6 +93,8 @@ export function TopicPage() {
           {fmtInt(underRep)}
         </Stat>
       </StatStrip>
+
+      {t.dlq !== "no" ? <DlqLatest ws={ws} clusterId={clusterId} topic={t.name} partitions={t.partitions} /> : null}
 
       <h3 className="mb-2 text-sm font-semibold">
         Partitions <span className="num font-normal text-muted">({t.partitions.length})</span>

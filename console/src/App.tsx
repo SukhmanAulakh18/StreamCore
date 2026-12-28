@@ -6,7 +6,7 @@ import { getLastWorkspace, loginPath, setLastWorkspace, setUnauthorizedListener 
 import { Badge } from "@/components/ui/badge";
 import { Shell } from "@/components/Shell";
 import { CreateWorkspaceForm } from "@/components/WorkspaceForms";
-import { EmptyState, ErrorState, Loading } from "@/components/states";
+import { ClusterAddress, EmptyState, ErrorState, Loading } from "@/components/states";
 import { cn } from "@/lib/utils";
 import { WorkspaceContext, useMe, useWs } from "@/lib/workspace";
 import { AccountPage } from "@/pages/AccountPage";
@@ -22,6 +22,7 @@ import { RegisterPage } from "@/pages/RegisterPage";
 import { ResetPasswordPage } from "@/pages/ResetPasswordPage";
 import { InvitePage } from "@/pages/InvitePage";
 import { MembersPage } from "@/pages/MembersPage";
+import { SettingsPage } from "@/pages/SettingsPage";
 import { InvitesPage } from "@/pages/InvitesPage";
 import { ApiKeysPage } from "@/pages/ApiKeysPage";
 import { AuditPage } from "@/pages/AuditPage";
@@ -134,7 +135,7 @@ function LegacyRedirect() {
 
 const tabClass = ({ isActive }: { isActive: boolean }) =>
   cn(
-    "-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors",
+    "shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors",
     isActive ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg",
   );
 
@@ -147,6 +148,7 @@ function ClusterLayout() {
   const wsBase = `/w/${encodeURIComponent(ws)}`;
   const base = `${wsBase}/clusters/${encodeURIComponent(clusterId)}`;
   return (
+    <ClusterAddress.Provider value={q.data.bootstrapServers}>
     <div>
       <nav aria-label="Breadcrumb" className="mb-1.5 text-sm text-muted">
         <Link to={wsBase} className="hover:text-fg hover:underline">
@@ -166,9 +168,9 @@ function ClusterLayout() {
             Production
           </Badge>
         )}
-        <code className="rounded-md bg-surface-2 px-2 py-0.5 font-mono text-xs text-muted ring-1 ring-border ring-inset">{q.data.bootstrapServers}</code>
+        <code className="max-w-full break-all rounded-md bg-surface-2 px-2 py-0.5 font-mono text-xs text-muted ring-1 ring-border ring-inset">{q.data.bootstrapServers}</code>
       </div>
-      <nav aria-label="Cluster sections" className="mb-6 flex gap-1 border-b border-border">
+      <nav aria-label="Cluster sections" className="scroll-cue mb-6 flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--border)]">
         <NavLink to={`${base}/topics`} className={tabClass}>
           Topics
         </NavLink>
@@ -188,6 +190,7 @@ function ClusterLayout() {
       </nav>
       <Outlet />
     </div>
+    </ClusterAddress.Provider>
   );
 }
 
@@ -205,6 +208,7 @@ export function App() {
           <Route path="account" element={<AccountLayout />} />
           <Route path="w/:ws" element={<WorkspaceLayout />}>
             <Route index element={<ClustersPage />} />
+            <Route path="clusters" element={<Navigate to=".." relative="path" replace />} />
             <Route path="clusters/:clusterId" element={<ClusterLayout />}>
               <Route index element={<Navigate to="topics" replace />} />
               <Route path="topics" element={<TopicsPage />} />
@@ -222,6 +226,10 @@ export function App() {
             <Route path="lab/runs" element={<LabRunsPage />} />
             <Route path="lab/runs/:runId" element={<LabRunPage />} />
             <Route path="members" element={<MembersPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+            {["guardrails", "webhooks", "scim", "sso"].map((p) => (
+              <Route key={p} path={p} element={<Navigate to="../settings" relative="path" replace />} />
+            ))}
             <Route path="invites" element={<InvitesPage />} />
             <Route path="api-keys" element={<ApiKeysPage />} />
             <Route path="audit" element={<AuditPage />} />

@@ -90,7 +90,7 @@ describe("clusters page", () => {
     );
     render();
     await userEvent.click(await screen.findByRole("button", { name: "Test connection for local" }));
-    expect(await screen.findByText(/Unreachable: Timed out/)).toBeInTheDocument();
+    expect(await screen.findByText(/could not reach the cluster at/)).toBeInTheDocument();
   });
 
   it("asks for confirmation before deleting", async () => {

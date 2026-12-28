@@ -1,9 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
-import { Link, NavLink, useNavigate } from "react-router";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import type { Me, Role } from "@/api/types";
 import { CreateWorkspaceForm } from "@/components/WorkspaceForms";
-import { IconAudit, IconChevron, IconClusters, IconKey, IconLab, IconMail, IconMembers, IconReplay, LogoMark } from "@/components/icons";
+import { IconAudit, IconChevron, IconClusters, IconKey, IconLab, IconMail, IconMembers, IconReplay, IconSettings, LogoMark } from "@/components/icons";
 import { VersionFooter } from "@/components/VersionFooter";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,7 @@ import { signOutFlow } from "@/pages/AccountPage";
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
   cn(
-    "relative -mb-px inline-flex items-center gap-1.5 border-b-2 px-2.5 py-2.5 text-sm font-medium transition-colors",
+    "relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 py-2.5 text-sm font-medium transition-colors",
     isActive ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg",
   );
 
@@ -29,7 +29,7 @@ function Switcher({ me, current }: { me: Me; current: string | undefined }) {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button size="sm" aria-label="Switch workspace" className="max-w-56">
+          <Button size="sm" aria-label="Switch workspace" className="max-w-56 min-w-0 shrink">
             <span className="truncate">{active ? active.workspace.name : "Workspaces"}</span>
             <IconChevron className="size-3.5 text-muted" />
           </Button>
@@ -74,7 +74,7 @@ function UserMenu({ me }: { me: Me }) {
           <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full bg-accent-soft text-[0.65rem] font-semibold text-accent">
             {me.user.displayName.trim().charAt(0).toUpperCase()}
           </span>
-          <span className="truncate">{me.user.displayName}</span>
+          <span className="hidden truncate sm:inline">{me.user.displayName}</span>
           <IconChevron className="size-3.5 text-muted" />
         </Button>
       </DropdownMenuTrigger>
@@ -94,16 +94,22 @@ export function Shell({ workspace, children }: { workspace?: { slug: string; rol
   const me = useMe();
   const base = workspace ? `/w/${encodeURIComponent(workspace.slug)}` : null;
   const role = workspace?.role;
+  // On a narrow screen the navigation scrolls sideways: keep the current section in sight.
+  const nav = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+  useEffect(() => {
+    nav.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [pathname, role]);
   return (
     <TooltipProvider delayDuration={200}>
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-md focus:bg-surface focus:p-2 focus:shadow-md">
         Skip to content
       </a>
       <header className="sticky top-0 z-30 border-b border-border bg-surface/95">
-        <div className="mx-auto flex h-13 max-w-6xl items-center gap-3 px-4">
+        <div className="mx-auto flex h-13 max-w-6xl items-center gap-2 px-4 sm:gap-3">
           <Link to="/" className="flex items-center gap-2 rounded-md text-[1.05rem] tracking-tight" aria-label="StreamCore home">
             <LogoMark size={24} />
-            <span aria-hidden>
+            <span aria-hidden className="hidden sm:inline">
               <span className="font-semibold">Stream</span>
               <span className="font-semibold text-accent">Core</span>
             </span>
@@ -119,11 +125,11 @@ export function Shell({ workspace, children }: { workspace?: { slug: string; rol
               {role}
             </Badge>
           ) : null}
-          <div className="ml-auto">{me.data ? <UserMenu me={me.data} /> : null}</div>
+          <div className="ml-auto shrink-0">{me.data ? <UserMenu me={me.data} /> : null}</div>
         </div>
         {base && role ? (
           <div className="mx-auto max-w-6xl px-4">
-            <nav aria-label="Workspace" className="-mb-px flex flex-wrap items-center gap-x-1">
+            <nav ref={nav} aria-label="Workspace" className="scroll-cue flex items-center gap-x-1 overflow-x-auto overflow-y-hidden">
               <NavLink to={base} end className={navClass}>
                 <IconClusters className="size-4" />
                 Clusters
@@ -156,6 +162,10 @@ export function Shell({ workspace, children }: { workspace?: { slug: string; rol
                   </NavLink>
                 </>
               ) : null}
+              <NavLink to={`${base}/settings`} className={navClass}>
+                <IconSettings className="size-4" />
+                Settings
+              </NavLink>
             </nav>
           </div>
         ) : null}

@@ -99,6 +99,15 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Up to two retries, but none for a 4xx or for an unreachable cluster: that request has already waited out the control
+ * plane's Kafka timeout (8 s), and retrying would leave the page loading for three times as long.
+ */
+export function retryQuery(count: number, err: unknown): boolean {
+  if (err instanceof ApiError && ((err.status >= 400 && err.status < 500) || err.type?.endsWith("/kafka-unavailable"))) return false;
+  return count < 2;
+}
+
 export function isAbort(e: unknown): boolean {
   return e instanceof DOMException && e.name === "AbortError";
 }
@@ -222,6 +231,7 @@ export const api = {
     request<Member>(`${wsBase(ws)}/members/${seg(userId)}`, { method: "PATCH", body: { role } }),
   removeMember: (ws: string, userId: string) => request<void>(`${wsBase(ws)}/members/${seg(userId)}`, { method: "DELETE" }),
   getSettings: (ws: string, signal?: AbortSignal) => request<WorkspaceSettings>(`${wsBase(ws)}/settings`, sig(signal)),
+  renameWorkspace: (ws: string, name: string) => request<Workspace>(wsBase(ws), { method: "PATCH", body: { name } }),
   updateSettings: (ws: string, body: Partial<Pick<WorkspaceSettings, "requireSecondApprover" | "payloadMinRole" | "requireSso" | "requireMfa" | "modelProposals">>) =>
     request<WorkspaceSettings>(`${wsBase(ws)}/settings`, { method: "PATCH", body }),
   // ---- SCIM provisioning ----

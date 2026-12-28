@@ -43,7 +43,7 @@ export function CreateWorkspaceForm({ onDone, onCancel }: { onDone?: () => void;
       setBusy(false);
     }
   };
-  const general = err && err.status !== 409 && err.fieldErrors.length === 0 ? err : null;
+  const general = err && err.status !== 409 ? err : null;
   return (
     <form onSubmit={(e) => void submit(e)} className="space-y-4" noValidate>
       <Field
@@ -71,7 +71,7 @@ export function CreateWorkspaceForm({ onDone, onCancel }: { onDone?: () => void;
           setSlug(e.target.value);
         }}
       />
-      <FormError error={general} />
+      <FormError error={general} fields={["name", "slug"]} />
       <div className="flex justify-end gap-2">
         {onCancel ? (
           <Button type="button" onClick={onCancel}>

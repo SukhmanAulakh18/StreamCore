@@ -25,6 +25,7 @@ const catalogue: ExperimentCatalogue = {
     },
     { id: "burst", name: "Traffic burst", description: "Sudden spike.", invariants: ["bounded_memory"], catches: ["unbounded_buffer"], defaults: {}, limits: {} },
   ],
+  unavailable: {},
   sampleBugs: [
     { id: "not_idempotent", description: "Handler is not idempotent." },
     { id: "unbounded_buffer", description: "Buffers without bound." },

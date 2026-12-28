@@ -1,12 +1,10 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router";
 import { api, ApiError } from "@/api/client";
 import type { Role } from "@/api/types";
 import { Confirm } from "@/components/Confirm";
 import { errorMessage } from "@/components/form";
-import { GuardrailsSection } from "@/components/GuardrailsSection";
-import { ScimSection } from "@/components/ScimSection";
-import { WebhooksSection } from "@/components/WebhooksSection";
 import { EmptyState, ErrorState, Loading, PageHeader } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -143,9 +141,13 @@ export function MembersPage() {
           ) : null}
         </>
       )}
-      <GuardrailsSection />
-      {role !== undefined && atLeast(role, "admin") ? <WebhooksSection /> : null}
-      {role !== undefined && atLeast(role, "admin") ? <ScimSection /> : null}
+      <p className="mt-6 text-sm text-muted">
+        Guardrails, webhooks and provisioning are in{" "}
+        <Link to={`/w/${encodeURIComponent(ws)}/settings`} className="text-accent underline">
+          Settings
+        </Link>
+        .
+      </p>
     </div>
   );
 }

@@ -96,7 +96,7 @@ describe("require single sign-on setting", () => {
 
   it("lets an owner turn it on", async () => {
     const f = api("owner");
-    renderApp("/w/local/members");
+    renderApp("/w/local/settings");
     const section = await screen.findByRole("region", { name: "Guardrails" });
     await userEvent.click(await within(section).findByRole("checkbox", { name: "Require single sign-on" }));
     await waitFor(() => expect(within(section).getByRole("checkbox", { name: "Require single sign-on" })).toBeChecked());
@@ -105,7 +105,7 @@ describe("require single sign-on setting", () => {
 
   it("does not offer it to an admin", async () => {
     api("admin");
-    renderApp("/w/local/members");
+    renderApp("/w/local/settings");
     const section = await screen.findByRole("region", { name: "Guardrails" });
     await within(section).findByRole("checkbox", { name: /second admin/ });
     expect(within(section).queryByRole("checkbox", { name: "Require single sign-on" })).not.toBeInTheDocument();

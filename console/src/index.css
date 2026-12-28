@@ -203,3 +203,23 @@ pre,
 .sc-scroll-locked {
   overflow: hidden;
 }
+
+/* A box that scrolls sideways shows a shadow on an edge while there is more that way. The "cover" layers move with the
+   content (local) and hide the shadow layers (scroll) once that end is reached. */
+.scroll-cue {
+  background-image:
+    linear-gradient(to right, var(--bg-cue, var(--surface)) 40%, transparent),
+    linear-gradient(to left, var(--bg-cue, var(--surface)) 40%, transparent),
+    linear-gradient(to right, color-mix(in srgb, var(--fg) 22%, transparent), transparent),
+    linear-gradient(to left, color-mix(in srgb, var(--fg) 22%, transparent), transparent);
+  background-position: left, right, left, right;
+  background-repeat: no-repeat;
+  background-size: 2.5rem 100%, 2.5rem 100%, 0.9rem 100%, 0.9rem 100%;
+  background-attachment: local, local, scroll, scroll;
+}
+nav.scroll-cue {
+  --bg-cue: var(--bg);
+}
+header nav.scroll-cue {
+  --bg-cue: var(--surface);
+}

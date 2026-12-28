@@ -260,6 +260,7 @@ export interface RegisterRequest {
 
 export interface SetupStatus {
   setupTokenRequired: boolean;
+  registrationOpen: boolean;
 }
 
 export interface LoginRequest {
@@ -508,6 +509,8 @@ export interface SampleBug {
 export interface ExperimentCatalogue {
   items: Experiment[];
   sampleBugs: SampleBug[];
+  /** Experiment id to the reason it cannot be started right now. */
+  unavailable: Partial<Record<ExperimentId, string>>;
 }
 
 export interface LabRunCreate {
@@ -699,7 +702,10 @@ export interface Webhook {
   createdAt: string;
   lastDeliveryStatus: "pending" | "delivered" | "failed" | null;
 }
-export type WebhookPage = Page<Webhook>;
+export type WebhookPage = Page<Webhook> & {
+  /** False while the operator's webhook host allowlist is empty. */
+  hostsAllowed: boolean;
+};
 
 export interface WebhookCreate {
   name: string;

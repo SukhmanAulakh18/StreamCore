@@ -2,8 +2,9 @@ import type { HTMLAttributes, TdHTMLAttributes, ThHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
 export function Table({ className, ...props }: HTMLAttributes<HTMLTableElement>) {
+  // relative: keeps absolutely placed children (sr-only text) inside the scroll box instead of widening the page.
   return (
-    <div className="overflow-x-auto rounded-xl border border-border bg-surface">
+    <div className="scroll-cue relative overflow-x-auto rounded-xl border border-border bg-surface">
       <table className={cn("w-full border-collapse text-sm", className)} {...props} />
     </div>
   );

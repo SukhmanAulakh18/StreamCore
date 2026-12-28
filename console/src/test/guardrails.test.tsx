@@ -46,7 +46,7 @@ describe("guardrail settings", () => {
 
   it("lets an owner turn the second approver on and shows the server's warning", async () => {
     const f = api("owner");
-    renderApp("/w/local/members");
+    renderApp("/w/local/settings");
     const section = await screen.findByRole("region", { name: "Guardrails" });
     await userEvent.click(await within(section).findByRole("checkbox", { name: /second admin/i }));
     await waitFor(() => expect(within(section).getByRole("status")).toHaveTextContent("Only one admin"));
@@ -57,7 +57,7 @@ describe("guardrail settings", () => {
 
   it("shows an admin the settings read-only, model proposals included", async () => {
     api("admin");
-    renderApp("/w/local/members");
+    renderApp("/w/local/settings");
     const section = await screen.findByRole("region", { name: "Guardrails" });
     expect(await within(section).findByRole("checkbox", { name: /second admin/i })).toBeDisabled();
     expect(within(section).getByRole("checkbox", { name: /propose replays/i })).toBeDisabled();
@@ -66,7 +66,7 @@ describe("guardrail settings", () => {
 
   it("lets an owner turn model proposals on", async () => {
     const f = api("owner");
-    renderApp("/w/local/members");
+    renderApp("/w/local/settings");
     const section = await screen.findByRole("region", { name: "Guardrails" });
     await userEvent.click(await within(section).findByRole("checkbox", { name: /propose replays/i }));
     await waitFor(() => expect(calls(f, "PATCH")).toHaveLength(1));

@@ -44,8 +44,7 @@ function PasswordForm() {
     setDone(false);
     m.mutate();
   };
-  const general = err && err.fieldErrors.length === 0 ? err : null;
-  return (
+    return (
     <form onSubmit={submit} className="max-w-sm space-y-4">
       <Field label="Current password" type="password" name="currentPassword" autoComplete="current-password" required maxLength={128} value={current} error={err?.fieldMessage("currentPassword")} onChange={(e) => setCurrent(e.target.value)} />
       <Field
@@ -61,7 +60,7 @@ function PasswordForm() {
         hint="12 to 128 characters. Changing it signs out your other sessions and revokes your access tokens."
         onChange={(e) => setNext(e.target.value)}
       />
-      <FormError error={general} />
+      <FormError error={err} fields={["currentPassword", "newPassword"]} />
       {done ? (
         <p role="status" className="text-sm text-ok">
           Password changed.

@@ -5,12 +5,13 @@ import { api } from "@/api/client";
 import { browser, safeNext, ssoMessage } from "@/api/session";
 import { errorMessage } from "@/components/form";
 import { Button } from "@/components/ui/button";
+import { docsUrl } from "@/lib/utils";
 
 export function useIdentities() {
   return useQuery({ queryKey: ["identities"], queryFn: ({ signal }) => api.listIdentities(signal), retry: false });
 }
 
-/** Linked single sign-on identities (ADR-0029). Absent when no provider is configured and nothing is linked. */
+/** Linked single sign-on identities (ADR-0029). Says so when none is configured. */
 export function SsoSection() {
   const [params] = useSearchParams();
   const code = params.get("sso");
@@ -33,7 +34,21 @@ export function SsoSection() {
   });
   const items = identities.data?.items ?? [];
   const configured = providers.data?.items ?? [];
-  if (!items.length && !configured.length) return null;
+  if (!items.length && !configured.length) {
+    if (!providers.data) return null;
+    return (
+      <section className="mt-10 max-w-lg text-sm" aria-label="Single sign-on">
+        <h2 className="mb-1 text-base font-semibold">Single sign-on</h2>
+        <p className="text-muted">
+          Single sign-on is not configured on this installation.{" "}
+          <a href={docsUrl("auth/sso.md")} target="_blank" rel="noreferrer" className="text-accent underline">
+            How an operator sets it up
+          </a>
+          .
+        </p>
+      </section>
+    );
+  }
   return (
     <section className="mt-10 max-w-lg text-sm" aria-label="Single sign-on">
       <h2 className="mb-3 text-base font-semibold">Single sign-on</h2>

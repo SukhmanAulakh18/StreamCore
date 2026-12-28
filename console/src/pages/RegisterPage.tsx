@@ -45,8 +45,25 @@ export function RegisterPage() {
   const closed = err?.status === 403;
   const exists = err?.status === 409;
   const fieldErr = (f: string) => err?.fieldMessage(f);
-  const general = err && !closed && !exists && err.fieldErrors.length === 0 ? err : null;
+  const general = !closed && !exists ? err : null;
   const loginHref = invite ? `/login?next=${encodeURIComponent(`/invite/${invite}`)}` : "/login";
+
+  // An invite link still works while registration is closed.
+  if (!invite && setup.data?.registrationOpen === false) {
+    return (
+      <AuthLayout title="Create account">
+        <p role="status" className="text-sm">
+          Registration is closed; ask for an invite. A workspace admin sends you a link, and opening it lets you create your account.
+        </p>
+        <p className="mt-4 text-sm text-muted">
+          Already registered?{" "}
+          <Link to={loginHref} className="text-accent underline">
+            Sign in
+          </Link>
+        </p>
+      </AuthLayout>
+    );
+  }
 
   return (
     <AuthLayout title="Create account" sub={invite ? "You are registering with an invite link." : undefined}>
@@ -97,7 +114,7 @@ export function RegisterPage() {
             .
           </p>
         ) : null}
-        <FormError error={general} />
+        <FormError error={general} fields={["displayName", "email", "password"]} />
         <Button type="submit" variant="primary" className="w-full" disabled={busy || !email.trim() || !displayName.trim() || password.length < 12 || (needsToken && !setupToken.trim())}>
           {busy ? "Creating…" : "Create account"}
         </Button>

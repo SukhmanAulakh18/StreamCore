@@ -83,7 +83,7 @@ function CreateKeyForm({ onCreated, onClose }: { onCreated: () => void; onClose:
         hint="Leave empty for a key that does not expire."
         onChange={(e) => setDays(e.target.value)}
       />
-      <FormError error={err && err.fieldErrors.length === 0 ? err : null} />
+      <FormError error={err} fields={["name", "expiresInDays"]} />
       <DialogFooter>
         <DialogClose asChild>
           <Button type="button">Cancel</Button>

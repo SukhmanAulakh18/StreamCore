@@ -34,3 +34,6 @@ export function fmtRate(n: number | null): string {
   if (n === null) return "–";
   return n >= 100 ? nf.format(Math.round(n)) : n.toFixed(1);
 }
+
+/** A page of the project documentation, for links out of the console. */
+export const docsUrl = (path: string) => `https://github.com/SukhmanAulakh18/StreamCore/blob/main/docs/${path}`;
