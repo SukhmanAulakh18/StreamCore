@@ -128,6 +128,18 @@ describe("replay job page", () => {
     expect(screen.getByText("streamcore-replay-id")).toBeInTheDocument();
   });
 
+  it("tells the approver that a model proposed it, and only then", async () => {
+    show("operator", job({ proposedByModel: true, proposalReportId: "r-1" }));
+    expect(await screen.findByRole("note")).toHaveTextContent("Proposed by the model (unverified)");
+    expect(screen.getByRole("link", { name: "See the diagnosis" })).toHaveAttribute("href", "/w/local/clusters/c-sandbox/diagnostics/r-1");
+  });
+
+  it("says nothing about a model for any other replay", async () => {
+    show("operator", job());
+    await screen.findByRole("heading", { name: "Replay" });
+    expect(screen.queryByText(/Proposed by the model/)).not.toBeInTheDocument();
+  });
+
   it("has no production warning for a sandbox plan", async () => {
     show("admin", job());
     await screen.findByText("Sample records", { exact: false });

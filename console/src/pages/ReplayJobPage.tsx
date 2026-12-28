@@ -169,6 +169,17 @@ export function ReplayJobPage() {
         </p>
       </div>
 
+      {job.proposedByModel ? (
+        <p role="note" className="rounded-xl border border-warn/40 bg-warn-soft px-4 py-3 text-sm">
+          <strong className="text-warn">Proposed by the model (unverified).</strong> A person planned it from a diagnosis. Check the range, the target and the records yourself before approving.{" "}
+          {job.proposalReportId ? (
+            <Link to={`/w/${encodeURIComponent(ws)}/clusters/${encodeURIComponent(job.source.clusterId)}/diagnostics/${encodeURIComponent(job.proposalReportId)}`} className="underline">
+              See the diagnosis
+            </Link>
+          ) : null}
+        </p>
+      ) : null}
+
       {job.error ? (
         <p role="alert" className="rounded-lg border border-danger/40 bg-danger-soft px-4 py-3 text-sm text-danger">
           {job.error}

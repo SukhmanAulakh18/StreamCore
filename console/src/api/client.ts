@@ -220,7 +220,7 @@ export const api = {
     request<Member>(`${wsBase(ws)}/members/${seg(userId)}`, { method: "PATCH", body: { role } }),
   removeMember: (ws: string, userId: string) => request<void>(`${wsBase(ws)}/members/${seg(userId)}`, { method: "DELETE" }),
   getSettings: (ws: string, signal?: AbortSignal) => request<WorkspaceSettings>(`${wsBase(ws)}/settings`, sig(signal)),
-  updateSettings: (ws: string, body: Partial<Pick<WorkspaceSettings, "requireSecondApprover" | "payloadMinRole" | "requireSso" | "requireMfa">>) =>
+  updateSettings: (ws: string, body: Partial<Pick<WorkspaceSettings, "requireSecondApprover" | "payloadMinRole" | "requireSso" | "requireMfa" | "modelProposals">>) =>
     request<WorkspaceSettings>(`${wsBase(ws)}/settings`, { method: "PATCH", body }),
   // ---- SCIM provisioning ----
   listScimTokens: (ws: string, signal?: AbortSignal) => request<{ items: ScimToken[] }>(`${wsBase(ws)}/scim/tokens`, sig(signal)),
@@ -302,6 +302,10 @@ export const api = {
     request<DiagnosticReportSummary>(`${wsBase(ws)}/clusters/${seg(id)}/diagnostics`, { method: "POST" }),
   getDiagnosticReport: (ws: string, id: string, reportId: string, signal?: AbortSignal) =>
     request<DiagnosticReport>(`${wsBase(ws)}/clusters/${seg(id)}/diagnostics/${seg(reportId)}`, sig(signal)),
+  planProposal: (ws: string, reportId: string) =>
+    request<ReplayJob>(`${wsBase(ws)}/diagnostics/reports/${seg(reportId)}/proposal/plan`, { method: "POST" }),
+  dismissProposal: (ws: string, reportId: string) =>
+    request<void>(`${wsBase(ws)}/diagnostics/reports/${seg(reportId)}/proposal/dismiss`, { method: "POST" }),
 };
 
 export const streamUrl = (ws: string, clusterId: string) => `${wsBase(ws)}/clusters/${seg(clusterId)}/stream`;

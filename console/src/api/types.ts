@@ -221,6 +221,7 @@ export interface WorkspaceSettings {
   payloadMinRole: Role;
   requireSso: boolean;
   requireMfa: boolean;
+  modelProposals: boolean;
   warning: string | null;
 }
 
@@ -451,6 +452,10 @@ export interface ReplayJob {
   /** A planned job expires 24 h after creation. */
   expiresAt: string;
   error: string | null;
+  /** A person planned it from a model's proposal, which is unverified. */
+  proposedByModel: boolean;
+  /** The diagnostic report that held the proposal. */
+  proposalReportId: string | null;
 }
 export type ReplayJobPage = Page<ReplayJob>;
 
@@ -608,6 +613,19 @@ export interface DiagnosticHypothesis {
   unsupported: boolean;
 }
 
+/** A replay the model proposed, checked against the snapshot. Unverified; nothing runs until a person plans it. */
+export interface DiagnosticProposal {
+  kind: "replay";
+  sourceTopic: string;
+  targetTopic: string;
+  sourcePartition: number;
+  fromOffset: number;
+  toOffset: number;
+  reason: string;
+  status: "open" | "planned" | "dismissed";
+  replayId: string | null;
+}
+
 /** The optional model's part of a report. All its text is model-generated and unverified. */
 export interface DiagnosticModelSection {
   used: boolean;
@@ -636,6 +654,9 @@ export interface DiagnosticModelSection {
   error: string | null;
   /** The runbook section the model cited, or null. */
   runbook: string | null;
+  proposal?: DiagnosticProposal | null;
+  /** Why the model's proposal was not kept. */
+  proposalDropped?: string | null;
 }
 
 /** Only the parts of the snapshot that the console shows. */

@@ -209,3 +209,40 @@ describe("diagnostics list", () => {
     expect(gets).toBe(2);
   }, 10_000);
 });
+
+describe("proposed action", () => {
+  const proposal = {
+    kind: "replay" as const, sourceTopic: "orders.dlq", targetTopic: "orders", sourcePartition: 0, fromOffset: 0, toOffset: 5,
+    reason: "The failures have stopped.", status: "open" as const, replayId: null,
+  };
+  const WS = "/api/v1/workspaces/local/diagnostics/reports/r-1/proposal";
+  const body = report([], { model: answered({ proposal }) });
+  const open = (role: "viewer" | "operator", extra: Record<string, Response> = {}) => {
+    const f = mockApi({ [`GET ${BASE}/r-1`]: json(body), ...extra });
+    renderAs(role, <DiagnosticReportPage />, "/w/local/clusters/c/diagnostics/r-1", DETAIL);
+    return f;
+  };
+
+  it("is labelled unverified and plans through the server", async () => {
+    const f = open("operator", { [`POST ${WS}/plan`]: json({ id: "j-1" }, 201) });
+    const card = await screen.findByRole("region", { name: "Proposed action" });
+    expect(within(card).getByText("Proposed by the model (unverified)")).toBeInTheDocument();
+    expect(card).toHaveTextContent("orders.dlq (partition 0, offsets 0 to 5) into orders");
+    await userEvent.click(within(card).getByRole("button", { name: "Plan this replay" }));
+    expect(calls(f, "POST").map((c) => c.url.pathname)).toEqual([`${WS}/plan`]);
+  });
+
+  it("can be dismissed, and shows why the server refused", async () => {
+    const f = open("operator", { [`POST ${WS}/dismiss`]: problem(409, "Conflict", { detail: "The proposal was already planned or dismissed." }) });
+    const card = await screen.findByRole("region", { name: "Proposed action" });
+    await userEvent.click(within(card).getByRole("button", { name: "Dismiss" }));
+    expect(await within(card).findByRole("alert")).toHaveTextContent("already planned or dismissed");
+    expect(calls(f, "POST").map((c) => c.url.pathname)).toEqual([`${WS}/dismiss`]);
+  });
+
+  it("offers a viewer no action", async () => {
+    open("viewer");
+    const card = await screen.findByRole("region", { name: "Proposed action" });
+    expect(within(card).queryByRole("button")).not.toBeInTheDocument();
+  });
+});

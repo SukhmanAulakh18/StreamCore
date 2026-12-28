@@ -5,6 +5,7 @@ import type { DiagnosticFinding, DiagnosticReport } from "@/api/types";
 import { Stat, StatStrip } from "@/components/Bars";
 import { DIAGNOSTIC_POLL_MS, DiagnosticStatusBadge, Reference, RunbookLink, SEVERITIES } from "@/components/diagnosticsBits";
 import { ModelPanel } from "@/components/ModelPanel";
+import { ProposalCard } from "@/components/ProposalCard";
 import { IconBack } from "@/components/icons";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
@@ -149,6 +150,7 @@ export function DiagnosticReportPage() {
       ) : null}
       {report.status === "DONE" ? <Results report={report} base={base} /> : null}
       <ModelPanel model={report.model} base={base} />
+      {report.model.proposal ? <ProposalCard proposal={report.model.proposal} reportId={report.id} /> : null}
     </div>
   );
 }

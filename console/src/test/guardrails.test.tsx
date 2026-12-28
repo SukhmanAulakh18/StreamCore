@@ -55,11 +55,21 @@ describe("guardrail settings", () => {
     expect(JSON.parse(String(patch?.init.body))).toEqual({ requireSecondApprover: true });
   });
 
-  it("shows an admin the settings read-only", async () => {
+  it("shows an admin the settings read-only, model proposals included", async () => {
     api("admin");
     renderApp("/w/local/members");
     const section = await screen.findByRole("region", { name: "Guardrails" });
-    expect(await within(section).findByRole("checkbox")).toBeDisabled();
+    expect(await within(section).findByRole("checkbox", { name: /second admin/i })).toBeDisabled();
+    expect(within(section).getByRole("checkbox", { name: /propose replays/i })).toBeDisabled();
     expect(within(section).queryByRole("combobox")).not.toBeInTheDocument();
+  });
+
+  it("lets an owner turn model proposals on", async () => {
+    const f = api("owner");
+    renderApp("/w/local/members");
+    const section = await screen.findByRole("region", { name: "Guardrails" });
+    await userEvent.click(await within(section).findByRole("checkbox", { name: /propose replays/i }));
+    await waitFor(() => expect(calls(f, "PATCH")).toHaveLength(1));
+    expect(JSON.parse(String(calls(f, "PATCH")[0]?.init.body))).toEqual({ modelProposals: true });
   });
 });

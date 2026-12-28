@@ -7,7 +7,7 @@ import { ErrorState, Loading } from "@/components/states";
 import { Select } from "@/components/ui/select";
 import { ROLES, useRole, useWs } from "@/lib/workspace";
 
-/** Workspace guardrails (ADR-0026). Everyone sees them; only an owner changes them (the server enforces it). */
+/** Workspace guardrails (ADR-0026, ADR-0028). Everyone sees them; only an owner changes them (the server enforces it). */
 export function GuardrailsSection() {
   const ws = useWs();
   const isOwner = useRole() === "owner";
@@ -16,7 +16,7 @@ export function GuardrailsSection() {
   const q = useQuery({ queryKey: ["settings", ws], queryFn: ({ signal }) => api.getSettings(ws, signal) });
 
   const providers = useQuery({ queryKey: ["sso-providers"], queryFn: ({ signal }) => api.listSsoProviders(signal), retry: false });
-  const save = async (change: Partial<Pick<WorkspaceSettings, "requireSecondApprover" | "payloadMinRole" | "requireSso" | "requireMfa">>) => {
+  const save = async (change: Partial<Pick<WorkspaceSettings, "requireSecondApprover" | "payloadMinRole" | "requireSso" | "requireMfa" | "modelProposals">>) => {
     setNotice(null);
     try {
       qc.setQueryData(["settings", ws], await api.updateSettings(ws, change));
@@ -44,6 +44,15 @@ export function GuardrailsSection() {
             <input type="checkbox" checked={q.data.requireSecondApprover} disabled={!isOwner} onChange={(e) => void save({ requireSecondApprover: e.target.checked })} />
             Require a second admin to approve production replays
           </label>
+          <div>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={Boolean(q.data.modelProposals)} disabled={!isOwner} onChange={(e) => void save({ modelProposals: e.target.checked })} />
+              Let the diagnosis model propose replays
+            </label>
+            <p className="mt-1 text-muted">
+              A proposal is unverified and runs nothing: an operator plans it and the replay is approved like any other. Into a production cluster it also needs the second admin setting above.
+            </p>
+          </div>
           {isOwner && (providers.data?.items?.length || q.data.requireSso) ? (
             <div>
               <label className="flex items-center gap-2">

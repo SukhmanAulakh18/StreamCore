@@ -22,6 +22,6 @@ export const job = (extra: Partial<ReplayJob> = {}, production = false): ReplayJ
   options: { keepKeys: true, keepHeaders: true, keepTimestamps: false, recordsPerSecond: 500, maxRecords: 100000 },
   plan: { records: 10, bytes: 2048, firstOffset: 10, lastOffset: 19, production, samples: [event(10), event(11)] },
   recordsDone: 0, lastSourceOffset: null, requestedBy: user, approvedBy: null,
-  createdAt: "2026-12-01T10:00:00Z", updatedAt: "2026-12-01T10:00:00Z", expiresAt: "2026-12-02T10:00:00Z", error: null,
+  createdAt: "2026-12-01T10:00:00Z", updatedAt: "2026-12-01T10:00:00Z", expiresAt: "2026-12-02T10:00:00Z", error: null, proposedByModel: false, proposalReportId: null,
   ...extra,
 });
