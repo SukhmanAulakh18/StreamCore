@@ -1,6 +1,7 @@
 package io.github.sukhmanaulakh18.streamcore.cli;
 
 import static io.github.sukhmanaulakh18.streamcore.client.FakeApi.CLUSTER;
+import static io.github.sukhmanaulakh18.streamcore.client.FakeApi.REPLAY;
 import static io.github.sukhmanaulakh18.streamcore.client.FakeApi.REPORT;
 import static io.github.sukhmanaulakh18.streamcore.client.FakeApi.TOKEN;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -101,12 +102,11 @@ class CliTest {
     }
 
     @Test
-    void replayPlanIsADryRunAndThereIsNoApproveCommand() {
+    void replayPlanIsADryRun() {
         Result r = run("replay", "plan", "--source-cluster", CLUSTER, "--source-topic", "orders", "--partition", "0",
                 "--from", "0", "--to", "4", "--target-cluster", CLUSTER, "--target-topic", "orders-copy");
         assertThat(r.code()).as(r.err()).isZero();
         assertThat(r.out()).contains("dry run", "console");
-        assertThat(run("replay", "approve", "x").code()).isEqualTo(Cli.EXIT_USAGE);
         assertThat(fake.requests).noneSatisfy(q -> assertThat(q.path()).contains("approve"));
     }
 
@@ -173,5 +173,78 @@ class CliTest {
         assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(config))).isEqualTo("rw-------");
         assertThat(run(Map.of(), "clusters", "list").code()).isZero();
         assertThat(run(Map.of(), "login", "--url", fake.url()).code()).isEqualTo(2);
+    }
+
+    private static final String REPLAYS = "/api/v1/workspaces/local/replays";
+
+    @Test
+    void replaysAreListedReadAndCancelled() {
+        fake.on("GET", REPLAYS, 200, "{\"items\":[" + FakeApi.recorded("replay") + "],\"nextCursor\":null}");
+        fake.on("POST", REPLAYS + "/" + REPLAY + "/cancel", 200, FakeApi.recorded("replay"));
+        assertThat(run("replay", "list").out()).contains("STATE", REPLAY, "planned", "orders-copy");
+        assertThat(run("replay", "list", "--state", "PLANNED").code()).isZero();
+        assertThat(fake.requests).anySatisfy(q -> assertThat(q.query()).contains("status=planned"));
+        assertThat(run("replay", "get", REPLAY).out()).contains("sandbox target", "Records 5");
+        assertThat(run("--output", "json", "replay", "get", REPLAY).out()).contains("\"recordsDone\"");
+        assertThat(run("replay", "cancel", REPLAY).code()).isZero();
+        assertThat(fake.requests).anySatisfy(q -> assertThat(q.path()).endsWith("/cancel"));
+    }
+
+    @Test
+    void aSandboxReplayIsApprovedWithoutAConfirmationTopic() {
+        fake.on("POST", REPLAYS + "/" + REPLAY + "/approve", 200, FakeApi.recorded("replay"));
+        assertThat(run("replay", "approve", REPLAY).code()).isZero();
+        assertThat(fake.requests).filteredOn(q -> q.path().endsWith("/approve")).singleElement()
+                .satisfies(q -> assertThat(q.body()).isEmpty());
+    }
+
+    @Test
+    void aRefusedProductionApprovalPrintsTheServersMessageAndExitsOne() {
+        String message = "A production replay cannot be approved with an access token or an API key.";
+        fake.on("GET", REPLAYS + "/" + REPLAY, 200,
+                FakeApi.recorded("replay").replace("\"production\":false", "\"production\":true"));
+        fake.on("POST", REPLAYS + "/" + REPLAY + "/approve", 403, FakeApi.problem(403, "forbidden", "Forbidden", message));
+        Result r = run("replay", "approve", REPLAY);
+        assertThat(r.code()).isEqualTo(Cli.EXIT_API);
+        assertThat(r.err()).contains(message);
+
+        fake.on("GET", REPLAYS + "/" + REPLAY, 200, FakeApi.recorded("replay"));
+        assertThat(run("replay", "approve", REPLAY).code()).isEqualTo(Cli.EXIT_AUTH);
+    }
+
+    @Test
+    void theConfigFileFollowsXdgThenHomeThenTheUserHome(@TempDir Path xdg, @TempDir Path homeVariable) {
+        Settings none = new Settings(Map.of(), home);
+        assertThat(none.configFile()).isEqualTo(home.resolve(".config/streamcore/config"));
+        assertThat(new Settings(Map.of("HOME", homeVariable.toString()), home).configFile())
+                .isEqualTo(homeVariable.resolve(".config/streamcore/config"));
+        assertThat(new Settings(Map.of("HOME", homeVariable.toString(), "XDG_CONFIG_HOME", xdg.toString()), home)
+                .configFile()).isEqualTo(xdg.resolve("streamcore/config"));
+        assertThat(new Settings(Map.of("XDG_CONFIG_HOME", "relative", "HOME", ""), home).configFile())
+                .isEqualTo(none.configFile());
+    }
+
+    /** The documented examples must work against the demo stack: its cluster, topics and consumer group. */
+    @Test
+    void theDocumentedExamplesUseNamesTheDemoStackHas() throws IOException {
+        String docs = Files.readString(Path.of("../docs/cli/README.md"));
+        String examples = docs.substring(docs.indexOf("## Examples"), docs.indexOf("## Java client")).replace("\\\n", " ");
+        String demo = "../demo-producer/src/main/java/io/github/sukhmanaulakh18/streamcore/demo/";
+        List<String> topics = matches(Files.readString(Path.of(demo + "RecordGenerator.java")),
+                "static final String (?:ORDERS|PAYMENTS|CUSTOMER_EVENTS) = \"([^\"]+)\"");
+        List<String> groups = matches(Files.readString(Path.of(demo + "DemoApp.java")),
+                "static final String \\w+ = \"([a-z]+-[a-z-]+)\"");
+        List<String> clusters = matches(Files.readString(Path.of("../docker-compose.yml")),
+                "STREAMCORE_SEEDCLUSTERS_0_NAME: (\\S+)");
+
+        assertThat(matches(examples, "(?:topics describe|--\\w+-topic) (?:local-\\S+ )?(\\S+)"))
+                .isNotEmpty().isSubsetOf(topics);
+        assertThat(matches(examples, "groups lag \\S+ (\\S+)")).isNotEmpty().isSubsetOf(groups);
+        assertThat(matches(examples, "(?:--\\w+-cluster|describe|lag|list|diagnose) (local-\\S+)"))
+                .isNotEmpty().isSubsetOf(clusters);
+    }
+
+    private static List<String> matches(String text, String regex) {
+        return java.util.regex.Pattern.compile(regex).matcher(text).results().map(m -> m.group(1)).toList();
     }
 }

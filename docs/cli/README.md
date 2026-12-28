@@ -32,7 +32,7 @@ Create a token in the console (Account, Access tokens) and save it to a file onl
 streamcore login --url https://streamcore.example --token-file ~/.config/streamcore/token
 ```
 
-`login` checks the token against the server, then writes `~/.config/streamcore/config` (mode `0600`) with the `url` and the `token-file` path. The token itself is not copied.
+`login` checks the token against the server, then writes `streamcore/config` under `$XDG_CONFIG_HOME`, or `$HOME/.config` when that is not set (mode `0600`) with the `url` and the `token-file` path. The token itself is not copied.
 
 | Setting | Flag | Environment | Config key |
 |---|---|---|---|
@@ -60,12 +60,18 @@ The URL must be `https`. Plain `http` is accepted only for `localhost` and other
 | `diagnose CLUSTER [--wait] [--timeout SECONDS]` | Start a diagnostic report; with `--wait`, print its findings | operator |
 | `diagnostics get CLUSTER REPORT_ID` | Print one report | viewer |
 | `replay plan ...` | Plan a replay (dry run) | operator |
+| `replay list [--state S]` | Replays, newest first; `S` is `planned`, `approved`, `running`, `succeeded`, `failed`, `cancelled`, `rejected` or `expired` | viewer |
+| `replay get REPLAY_ID` | One replay | viewer |
+| `replay approve REPLAY_ID` | Approve a **sandbox** replay, which queues it to run | operator |
+| `replay cancel REPLAY_ID` | Cancel an approved or running replay | operator |
 
 Global options: `--output table|json` (JSON has the API's field names), `--verbose` (requests on standard error, `Authorization` redacted), `--help`, `--version`.
 
-### Replays are planned only
+### Approving replays
 
-`replay plan` computes what a replay would copy and writes nothing to Kafka. The CLI has no command that approves or runs a replay. A production replay needs an admin to type the target topic name (ADR-0019), and that confirmation is meant to come from a person looking at the plan, not from a script; the server also refuses it to access tokens. Approve plans in the console.
+`replay plan` computes what a replay would copy and writes nothing to Kafka. Approving a plan is what runs it; there is no separate run step.
+
+`replay approve` works for a sandbox target. A **production** replay is approved only in the console: an admin looks at the plan and types the target topic name (ADR-0019), a step meant for a person and not for a script, so the server refuses it to access tokens and API keys (ADR-0024). The CLI sends no confirmation; it prints the server's message and exits with code 1.
 
 ## Exit codes
 
@@ -81,11 +87,13 @@ Global options: `--output table|json` (JSON has the API's field names), `--verbo
 ```sh
 streamcore clusters list
 streamcore topics describe local-compose orders
-streamcore groups lag local-compose billing
+streamcore groups lag local-compose billing-service
 streamcore diagnose local-compose --wait
 streamcore --output json groups list local-compose | jq '.[] | select(.totalLag > 0)'
 streamcore replay plan --source-cluster local-compose --source-topic orders --partition 1 --from 0 --to 9 \
-  --target-cluster local-compose --target-topic orders-copy
+  --target-cluster local-compose --target-topic payments
+streamcore replay list --state planned
+streamcore replay approve 00000000-0000-0000-0000-000000000000   # the id that plan printed
 ```
 
 ## Java client

@@ -19,8 +19,23 @@ record Settings(Map<String, String> env, Path home) {
 
     private static final int MAX_TOKEN_FILE = 4096;
 
+    /** Under {@code $XDG_CONFIG_HOME}, else {@code $HOME/.config}, else the Java user home. */
     Path configFile() {
-        return home.resolve(".config").resolve("streamcore").resolve("config");
+        Path base = absolute(env.get("XDG_CONFIG_HOME"));
+        if (base == null) {
+            Path userHome = absolute(env.get("HOME"));
+            base = (userHome != null ? userHome : home).resolve(".config");
+        }
+        return base.resolve("streamcore").resolve("config");
+    }
+
+    /** A relative or empty value is ignored, as the XDG base directory specification asks. */
+    private static Path absolute(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        Path path = Path.of(value);
+        return path.isAbsolute() ? path : null;
     }
 
     private Properties config() {

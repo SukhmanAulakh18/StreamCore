@@ -26,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
  * A client for the StreamCore control plane API, authenticated with a personal access token (ADR-0024). HTTPS
  * certificates and host names are always verified and there is no switch to turn that off; plain HTTP is accepted only
  * for a loopback address. Redirects are not followed, so the token is never sent anywhere but the configured server. It
- * has no operation that approves or runs a replay.
+ * approves a replay only where the server lets a token do so: a production replay is approved by a person in the console.
  */
 public final class StreamcoreClient {
 
@@ -193,6 +193,24 @@ public final class StreamcoreClient {
         return get(ws(ws) + "/replays/" + segment(replayId), Models.ReplayJob.class);
     }
 
+    /** Replays, newest first; a null {@code status} means every status. */
+    public List<Models.ReplayJob> replays(String ws, String status) {
+        return all(ws(ws) + "/replays", status == null ? "" : "&status=" + segment(status),
+                new TypeReference<Models.Page<Models.ReplayJob>>() {});
+    }
+
+    /**
+     * Approves a planned replay, which queues it to run. No confirmation topic is ever sent, so the server refuses a
+     * production replay (ADR-0019, ADR-0024).
+     */
+    public Models.ReplayJob approveReplay(String ws, String replayId) {
+        return read(send("POST", ws(ws) + "/replays/" + segment(replayId) + "/approve", null, null), Models.ReplayJob.class);
+    }
+
+    public Models.ReplayJob cancelReplay(String ws, String replayId) {
+        return read(send("POST", ws(ws) + "/replays/" + segment(replayId) + "/cancel", null, null), Models.ReplayJob.class);
+    }
+
     /** Writes any of the models as JSON. */
     public static String toJson(Object value) {
         return OUTPUT.writerWithDefaultPrettyPrinter().writeValueAsString(value);
@@ -216,10 +234,14 @@ public final class StreamcoreClient {
     }
 
     private <T> List<T> all(String path, TypeReference<Models.Page<T>> type) {
+        return all(path, "", type);
+    }
+
+    private <T> List<T> all(String path, String query, TypeReference<Models.Page<T>> type) {
         List<T> items = new ArrayList<>();
         String cursor = null;
         for (int page = 0; page < MAX_PAGES; page++) {
-            String body = send("GET", path + "?limit=" + PAGE_SIZE + (cursor == null ? "" : "&cursor=" + segment(cursor)),
+            String body = send("GET", path + "?limit=" + PAGE_SIZE + query + (cursor == null ? "" : "&cursor=" + segment(cursor)),
                     null, null);
             Models.Page<T> result;
             try {

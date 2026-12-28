@@ -1,10 +1,12 @@
 package io.github.sukhmanaulakh18.streamcore.cli;
 
 import io.github.sukhmanaulakh18.streamcore.client.Models;
+import io.github.sukhmanaulakh18.streamcore.client.StreamcoreApiException;
 import io.github.sukhmanaulakh18.streamcore.client.StreamcoreClient;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import picocli.CommandLine.Command;
@@ -335,12 +337,12 @@ final class Commands {
     }
 
     @Command(name = "replay", mixinStandardHelpOptions = true,
-            description = "Replays. The CLI only plans them (a dry run); approval happens in the console.",
-            subcommands = ReplayPlan.class)
+            description = "Replays: plan (a dry run), list, read, approve a sandbox replay, cancel.",
+            subcommands = {ReplayPlan.class, ReplayList.class, ReplayGet.class, ReplayApprove.class, ReplayCancel.class})
     static final class Replay extends Group {}
 
     @Command(name = "plan", mixinStandardHelpOptions = true,
-            description = "Plan a replay: counts what would be copied and writes nothing to Kafka. Approve it in the console.")
+            description = "Plan a replay: counts what would be copied and writes nothing to Kafka. Approve a production plan in the console.")
     static final class ReplayPlan extends Leaf {
         @Option(names = "--source-cluster", required = true, paramLabel = "CLUSTER") String sourceCluster;
         @Option(names = "--source-topic", required = true, paramLabel = "TOPIC") String sourceTopic;
@@ -369,8 +371,94 @@ final class Commands {
                         + job.plan().firstOffset() + " to " + job.plan().lastOffset());
                 out().println(job.plan().production()
                         ? "Production target: an admin must approve it in the console and type the topic name."
-                        : "Sandbox target: approve it in the console.");
+                        : "Sandbox target: approve it in the console or with 'streamcore replay approve " + job.id() + "'.");
             });
+            return Cli.EXIT_OK;
+        }
+    }
+
+    static void printReplay(Leaf command, Models.ReplayJob job) {
+        command.root().print(job, () -> {
+            command.out().println("Replay " + job.id() + ": " + Table.clean(job.status())
+                    + (job.plan().production() ? " (production target)" : " (sandbox target)"));
+            command.out().println("From " + Table.clean(job.source().topic()) + " partition " + job.source().partition()
+                    + " offsets " + job.source().fromOffset() + " to " + job.source().toOffset() + " to "
+                    + Table.clean(job.target().topic()));
+            command.out().println("Records " + job.plan().records() + ", done " + job.recordsDone());
+            if (job.error() != null) {
+                command.out().println("Error: " + Table.clean(job.error()));
+            }
+        });
+    }
+
+    @Command(name = "list", mixinStandardHelpOptions = true, description = "List replays, newest first.")
+    static final class ReplayList extends Leaf {
+        @Option(names = "--state", paramLabel = "STATE",
+                description = "planned, approved, running, succeeded, failed, cancelled, rejected or expired.")
+        String state;
+
+        @Override
+        public Integer call() {
+            Session s = root().open();
+            List<Models.ReplayJob> jobs = s.api().replays(s.ws(), state == null ? null : state.toLowerCase(Locale.ROOT));
+            root().print(jobs, () -> {
+                Table t = new Table("ID", "STATE", "SOURCE", "TARGET", "RECORDS", "DONE");
+                jobs.forEach(j -> t.row(j.id(), j.status(), j.source().topic(), j.target().topic(), j.plan().records(),
+                        j.recordsDone()));
+                t.print(out());
+            });
+            return Cli.EXIT_OK;
+        }
+    }
+
+    /** The replay argument shared by get, approve and cancel. */
+    static final class ReplayArg {
+        @Parameters(index = "0", paramLabel = "REPLAY_ID")
+        String id;
+    }
+
+    @Command(name = "get", mixinStandardHelpOptions = true, description = "Print one replay.")
+    static final class ReplayGet extends Leaf {
+        @Mixin ReplayArg arg;
+
+        @Override
+        public Integer call() {
+            Session s = root().open();
+            printReplay(this, s.api().replay(s.ws(), arg.id));
+            return Cli.EXIT_OK;
+        }
+    }
+
+    @Command(name = "approve", mixinStandardHelpOptions = true,
+            description = "Approve a sandbox replay, which queues it to run. A production replay is approved in the console.")
+    static final class ReplayApprove extends Leaf {
+        @Mixin ReplayArg arg;
+
+        @Override
+        public Integer call() {
+            Session s = root().open();
+            boolean production = s.api().replay(s.ws(), arg.id).plan().production();
+            try {
+                printReplay(this, s.api().approveReplay(s.ws(), arg.id));
+            } catch (StreamcoreApiException e) {
+                // Refusing a production replay is the rule, not a bad token or role: exit 1 with the server's message.
+                if (production && e.status() == 403) {
+                    throw CliException.failed("Error 403: " + e.getMessage());
+                }
+                throw e;
+            }
+            return Cli.EXIT_OK;
+        }
+    }
+
+    @Command(name = "cancel", mixinStandardHelpOptions = true, description = "Cancel an approved or running replay.")
+    static final class ReplayCancel extends Leaf {
+        @Mixin ReplayArg arg;
+
+        @Override
+        public Integer call() {
+            Session s = root().open();
+            printReplay(this, s.api().cancelReplay(s.ws(), arg.id));
             return Cli.EXIT_OK;
         }
     }
