@@ -118,6 +118,7 @@ Measure the optional diagnosis model, make its path observable and bounded, and 
 - **M11.6, grounded fixes:** a `get_runbook` tool over the bundled runbooks, a validated runbook anchor in each diagnosis, and runbook precision in the evaluation.
   - Status: done on 2026-12-28. Nine [runbook sections](../runbooks/kafka-incidents.md) are built into the jar; each rule finding links its own, and the rules score 0.857 runbook precision and recall on case set v2. The model's runbook scores are unmeasured until M11.1 runs, and no runbook step has been exercised against a broken cluster.
 - **M11.7, proposed actions:** the model may propose a replay or an offset reset, which a person submits through the existing role, second-approver and audit checks; off by default.
+  - Status: done on 2026-12-28 for replays only; offset reset is deferred to its own ADR. Tested with a fake model. The model's proposal scores are unmeasured until M11.1 runs.
 - **Done when:** model results are published from real runs, the gate runs in CI, and the model path's tokens, cost and failures are visible on the dashboards. The MCP server and grounded fixes are covered by the access table, ZAP, the threat model and the evaluation.
 
 ## Phase 12: Enterprise identity and integrations 🟡

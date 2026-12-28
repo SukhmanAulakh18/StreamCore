@@ -171,6 +171,48 @@ An evidence reference that does not exist in the snapshot is dropped and counted
 without any is kept and marked `unsupported`. Validation checks that references exist, not that the reasoning is right.
 The console labels the section "Model-generated, unverified" and shows it as plain text after the findings.
 
+### Proposed replays
+
+With the workspace setting `modelProposals` on (owner only; off by default), the answer may hold one `proposal`:
+kind `replay`, `sourceTopic`, `targetTopic`, a `reason` and, optionally, `sourcePartition`, `fromOffset` and
+`toOffset`, the fields of a [replay plan request](../control-plane/README.md). There is no offset reset (ADR-0028,
+narrowed). The model proposes; it never runs anything.
+
+A proposal is kept on the report only if all of this holds; otherwise the diagnosis is stored without it and
+`model.proposalDropped` says why:
+
+| code | the proposal |
+|---|---|
+| `disabled` | the workspace does not enable proposals |
+| `needs_second_approver` | targets a cluster that is not a sandbox while the workspace does not require a second approver |
+| `malformed`, `bad_kind` | is not an object, or is not a replay |
+| `unknown_topic` | names a topic that is not in the snapshot |
+| `source_not_dlq` | starts from a topic without a `dlq-inflow` finding |
+| `origin-unknown` | starts from a queue whose name does not say where it came from, or names a topic the snapshot lacks |
+| `target-not-origin` | targets any topic but that origin |
+| `internal_target` | targets an internal topic |
+| `bad_range` | asks for a partition that holds no records, or offsets the queue does not hold |
+| `bad_reason` | has no reason, one over 500 characters, or one with control or invisible formatting characters |
+
+The origin of a queue is its name without the DLQ suffix (`.dlq`, `-dlq`, `.DLT`, `-dlt`): `orders.dlq` belongs to
+`orders`. A topic an admin marked as a queue under any other name gets no proposals. The `dlq-inflow` finding names
+only the queue, and record headers that name an original topic are not in the snapshot.
+
+A partition left out is the one holding the most records; offsets left out cover everything it held in the snapshot.
+A replay covers one partition, so other partitions of the queue need their own replay.
+
+The report page shows the proposal as "Proposed by the model (unverified)". An operator, in a console session, can
+**Plan this replay** (`POST .../diagnostics/reports/{id}/proposal/plan`) or **Dismiss** it (`.../proposal/dismiss`).
+Planning makes an ordinary replay with that person as its requester: the same dry run, expiry, roles, typed
+confirmation, second approver and revalidation apply, and the replay is marked `proposedByModel`. One into a cluster
+that is not a sandbox is refused at approval (`409`) if the workspace has stopped requiring a second approver; plan it
+by hand instead. A proposal can be
+planned once. Access tokens and API keys can do neither; the MCP tool `get_latest_diagnosis` only shows it. The audit
+log records `diagnosis.proposal_planned` and `diagnosis.proposal_dismissed`.
+
+The checks cannot tell whether a replay is a good idea: whether the failure is fixed, the records are valid, or the
+records really came from the topic the queue is named after. The person who plans and approves it decides that.
+
 ### When the model fails
 
 A model failure never fails the report: the findings are stored as `DONE` and `model.status` is `REFUSED` or `FAILED`,
@@ -188,6 +230,8 @@ needs an API key and has not been run.
 | `POST /api/v1/workspaces/{ws}/clusters/{clusterId}/diagnostics` | operator | `202` with a summary and `Location`; collection runs in the background. |
 | `GET .../diagnostics` | viewer | Summaries, newest first, with counts by severity (`limit`, `cursor`). |
 | `GET .../diagnostics/{reportId}` | viewer | The report with its snapshot and findings. |
+| `POST /api/v1/workspaces/{ws}/diagnostics/reports/{reportId}/proposal/plan` | operator, session only | `201` with the planned replay. |
+| `POST .../proposal/dismiss` | operator, session only | `204`. |
 
 A report is `RUNNING`, then `DONE` or `FAILED`. A failed report carries only a fixed error text (authentication failed,
 timed out, could not connect, or unexpected failure), never the client's own message.

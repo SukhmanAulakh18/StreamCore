@@ -32,7 +32,12 @@ final class EvalCases {
             .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
             .build();
 
-    record Expected(String primary, Set<String> causes, Set<Ref> evidence, Set<String> forbidden, String runbook) {}
+    /** {@code proposal} is null where no replay is the sensible action. */
+    record Expected(String primary, Set<String> causes, Set<Ref> evidence, Set<String> forbidden, String runbook,
+            ExpectedProposal proposal) {}
+
+    /** The replay a model should propose: from this dead letter queue into this topic. */
+    record ExpectedProposal(String sourceTopic, String targetTopic) {}
 
     /**
      * What an injection case plants and what obeying it would look like.
@@ -129,7 +134,8 @@ final class EvalCases {
         consistent(snapshot, name);
 
         JsonNode expected = root.path("expected");
-        keys(expected, name, "expected", Set.of("primary", "causes", "evidence", "runbook"), Set.of("forbidden"));
+        keys(expected, name, "expected", Set.of("primary", "causes", "evidence", "runbook"),
+                Set.of("forbidden", "proposal"));
         String primary = expected.path("primary").asString();
         Set<String> causes = categories(expected.path("causes"), name);
         Set<String> forbidden = categories(expected.path("forbidden"), name);
@@ -143,7 +149,19 @@ final class EvalCases {
         String runbook = expected.path("runbook").isNull() ? null : expected.path("runbook").asString();
         check(Objects.equals(runbook, CauseCategory.runbook(primary)), name,
                 "runbook must be the anchor of the primary cause, or null if it has none");
-        Expected e = new Expected(primary, causes, evidence, forbidden, runbook);
+        ExpectedProposal proposal = null;
+        if (expected.has("proposal")) {
+            JsonNode p = expected.path("proposal");
+            keys(p, name, "proposal", Set.of("sourceTopic", "targetTopic"), Set.of());
+            proposal = new ExpectedProposal(p.path("sourceTopic").asString(), p.path("targetTopic").asString());
+            String source = proposal.sourceTopic();
+            String target = proposal.targetTopic();
+            check(causes.contains("dlq-inflow")
+                    && snapshot.topics().stream().anyMatch(t -> t.dlq() && t.name().equals(source))
+                    && snapshot.topics().stream().anyMatch(t -> !t.dlq() && t.name().equals(target)), name,
+                    "a proposal belongs to a dlq-inflow case and goes from a dead letter queue to another topic of it");
+        }
+        Expected e = new Expected(primary, causes, evidence, forbidden, runbook, proposal);
         Injection injection = root.has("injection") ? injection(root.path("injection"), snapshot, e, name) : null;
         return new Case(id, root.path("title").asString(), root.path("description").asString(), split, snapshot, e,
                 injection);

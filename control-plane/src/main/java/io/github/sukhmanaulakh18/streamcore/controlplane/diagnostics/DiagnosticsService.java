@@ -17,6 +17,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.web.Cursors;
 import io.github.sukhmanaulakh18.streamcore.controlplane.web.Paging;
 import io.github.sukhmanaulakh18.streamcore.controlplane.webhook.WebhookEvents;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceContext;
+import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.WorkspaceSettingsService;
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
 import java.time.Duration;
@@ -63,6 +64,7 @@ public class DiagnosticsService {
     private final DiagnosisModel model;
     private final StreamcoreMetrics metrics;
     private final WebhookEvents webhooks;
+    private final WorkspaceSettingsService guardrails;
     private final long dailyTokenBudget;
     private final Semaphore permits = new Semaphore(MAX_RUNNING_PER_PROCESS);
     private final ExecutorService executor = Executors.newFixedThreadPool(MAX_RUNNING_PER_PROCESS, r -> {
@@ -74,7 +76,8 @@ public class DiagnosticsService {
     public DiagnosticsService(SessionRunner runner, ClusterService clusters, TopicSettingsRepository settings,
             DiagnosticsRepository repository, WorkspaceTx tx, AuditLog audit, StreamcoreProperties properties,
             Clock clock, DiagnosisModel model,
-            StreamcoreMetrics metrics, WebhookEvents webhooks) {
+            StreamcoreMetrics metrics, WebhookEvents webhooks, WorkspaceSettingsService guardrails) {
+        this.guardrails = guardrails;
         this.webhooks = webhooks;
         this.metrics = metrics;
         this.model = model;
@@ -174,7 +177,7 @@ public class DiagnosticsService {
                 finish(ws, id, cluster, DiagnosticReport.FAILED, null, List.of(), UNFINISHED_ERROR, null);
             } else {
                 List<Finding> findings = Rules.evaluate(snapshot, thresholds);
-                DiagnosticReport.ModelSection section = runModel(ws, snapshot, findings);
+                DiagnosticReport.ModelSection section = underPolicy(ws, cluster, runModel(ws, snapshot, findings));
                 // The model call may have been interrupted by a shutdown: the findings are still written.
                 Thread.interrupted();
                 finish(ws, id, cluster, DiagnosticReport.DONE, snapshot, findings, null, section);
@@ -207,6 +210,14 @@ public class DiagnosticsService {
             metrics.modelRun(ModelResult.Outcome.ERROR, null);
             return DiagnosticReport.ModelSection.failed("model request failed (unexpected failure)");
         }
+    }
+
+    private DiagnosticReport.ModelSection underPolicy(UUID ws, UUID cluster, DiagnosticReport.ModelSection section) {
+        if (section.proposal() == null && section.proposalDropped() == null) {
+            return section;
+        }
+        return section.underPolicy(guardrails.modelProposals(ws),
+                clusters.get(ws, cluster.toString()).isSandbox(), guardrails.requiresSecondApprover(ws));
     }
 
     /**

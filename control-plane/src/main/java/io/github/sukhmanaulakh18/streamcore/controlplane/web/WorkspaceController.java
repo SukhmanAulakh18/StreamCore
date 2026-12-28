@@ -43,7 +43,7 @@ public class WorkspaceController {
     public record InviteBody(String role, String note) {}
 
     public record SettingsBody(Boolean requireSecondApprover, String payloadMinRole, Boolean requireSso,
-            Boolean requireMfa) {}
+            Boolean requireMfa, Boolean modelProposals) {}
 
     private final WorkspaceService workspaces;
     private final InviteService invites;
@@ -92,7 +92,7 @@ public class WorkspaceController {
     @MinRole(Role.OWNER)
     public WorkspaceSettings updateSettings(WorkspaceContext ctx, @RequestBody SettingsBody body) {
         return settings.update(ctx, body.requireSecondApprover(), body.payloadMinRole(), body.requireSso(),
-                body.requireMfa());
+                body.requireMfa(), body.modelProposals());
     }
 
     @GetMapping("/workspaces/{ws}/members")

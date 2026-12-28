@@ -43,7 +43,7 @@ class ApiContractTest extends IntegrationTestBase {
     void everyContractOperationIsMappedAndNothingElseUnderApiOrHealth() throws IOException {
         Set<String> contract = new TreeSet<>();
         ContractOps.load().forEach(op -> contract.add(op.key()));
-        assertThat(contract).hasSize(80);
+        assertThat(contract).hasSize(82);
         assertThat(new TreeSet<>(mapped().keySet())).isEqualTo(contract);
     }
 

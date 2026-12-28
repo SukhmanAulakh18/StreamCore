@@ -249,6 +249,8 @@ class McpTools {
             m.put("summary", model.summary());
             m.put("hypotheses", model.hypotheses());
             m.put("runbook", model.runbook());
+            // Read-only: no tool plans it.
+            m.put("proposal", model.proposal());
             out.put("model", m);
         }
         out.put("error", r.error());

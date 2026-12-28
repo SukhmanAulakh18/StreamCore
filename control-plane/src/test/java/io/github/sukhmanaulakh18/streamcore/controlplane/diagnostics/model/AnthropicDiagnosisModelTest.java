@@ -108,7 +108,12 @@ class AnthropicDiagnosisModelTest {
         JsonNode schema = API.requests().getFirst().body().get("output_config").get("format").get("schema");
         JsonNode hypothesis = schema.get("properties").get("hypotheses").get("items");
         assertThat(schema.propertyNames()).containsExactly("type", "properties", "required", "additionalProperties");
-        assertThat(schema.get("properties").propertyNames()).containsExactly("hypotheses", "summary", "runbook");
+        assertThat(schema.get("properties").propertyNames()).containsExactly("hypotheses", "summary", "runbook",
+                "proposal");
+        JsonNode proposal = schema.get("properties").get("proposal");
+        assertThat(proposal.get("properties").propertyNames()).containsExactly("kind", "sourceTopic", "targetTopic",
+                "sourcePartition", "fromOffset", "toOffset", "reason");
+        assertThat(schema.get("required").toString()).doesNotContain("proposal");
         assertThat(hypothesis.get("properties").propertyNames())
                 .containsExactly("cause", "category", "confidence", "evidence", "explanation");
         assertThat(hypothesis.get("properties").get("evidence").get("items").get("properties").propertyNames())

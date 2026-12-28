@@ -2,6 +2,7 @@ package io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics;
 
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.Diagnosis;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.ModelResult;
+import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.Proposal;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -26,7 +27,7 @@ public record DiagnosticReport(
             String requestedModel, String effort, Integer turns, Integer toolCalls, Long inputTokens,
             Long outputTokens, Long cacheCreationInputTokens, Long cacheReadInputTokens, String stopReason,
             Long latencyMs, BigDecimal estimatedCostUsd, List<Diagnosis.Hypothesis> hypotheses, String summary,
-            Integer droppedEvidence, String runbook, String error) {
+            Integer droppedEvidence, String runbook, String error, Proposal proposal, String proposalDropped) {
 
         public ModelSection {
             status = status == null ? ModelResult.Status.SKIPPED : status;
@@ -44,12 +45,12 @@ public record DiagnosticReport(
 
         static ModelSection failed(String error) {
             return new ModelSection(false, error, ModelResult.Status.FAILED, null, null, null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, null, error);
+                    null, null, null, null, null, null, null, null, null, null, error, null, null);
         }
 
         private static ModelSection notRun(String reason, ModelResult.Status status) {
             return new ModelSection(false, reason, status, null, null, null, null, null, null, null, null, null, null,
-                    null, null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null, null, null);
         }
 
         static ModelSection of(ModelResult r) {
@@ -61,7 +62,31 @@ public record DiagnosticReport(
                     r.effort(), r.turns(), r.toolCalls(), r.inputTokens(), r.outputTokens(),
                     r.cacheCreationInputTokens(), r.cacheReadInputTokens(), r.stopReason(), r.latencyMs(),
                     r.estimatedCostUsd(), d == null ? null : d.hypotheses(), d == null ? null : d.summary(),
-                    d == null ? null : d.droppedEvidence(), d == null ? null : d.runbook(), r.error());
+                    d == null ? null : d.droppedEvidence(), d == null ? null : d.runbook(), r.error(),
+                    d == null ? null : d.proposal(), d == null ? null : d.proposalDropped());
+        }
+
+        /**
+         * The workspace's rules for a proposal (ADR-0028), applied before the report is stored: none unless the
+         * workspace enables them, and none into a production cluster unless it requires a second approver.
+         */
+        ModelSection underPolicy(boolean enabled, boolean targetSandbox, boolean secondApprover) {
+            if (proposal == null && proposalDropped == null) {
+                return this;
+            }
+            if (!enabled) {
+                return withoutProposal("disabled");
+            }
+            if (proposal != null && !targetSandbox && !secondApprover) {
+                return withoutProposal("needs_second_approver");
+            }
+            return this;
+        }
+
+        private ModelSection withoutProposal(String code) {
+            return new ModelSection(used, reason, status, provider, model, requestedModel, effort, turns, toolCalls,
+                    inputTokens, outputTokens, cacheCreationInputTokens, cacheReadInputTokens, stopReason, latencyMs,
+                    estimatedCostUsd, hypotheses, summary, droppedEvidence, runbook, error, null, code);
         }
     }
 

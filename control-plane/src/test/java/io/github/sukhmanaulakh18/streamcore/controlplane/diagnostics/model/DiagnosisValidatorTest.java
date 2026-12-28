@@ -23,7 +23,7 @@ class DiagnosisValidatorTest {
             new DiagnosticSnapshot.Limits(1, 1, false, false));
 
     private static Diagnosis validate(Object answer) {
-        return DiagnosisValidator.validate(JSON.valueToTree(answer), SNAPSHOT);
+        return DiagnosisValidator.validate(JSON.valueToTree(answer), SNAPSHOT, List.of());
     }
 
     private static Map<String, Object> hypothesis(String cause, Object... evidence) {

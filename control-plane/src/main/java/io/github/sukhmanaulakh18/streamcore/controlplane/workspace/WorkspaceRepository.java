@@ -137,28 +137,30 @@ public class WorkspaceRepository {
     }
 
     public record Guardrails(boolean requireSecondApprover, String payloadMinRole, boolean requireSso,
-            boolean requireMfa) {}
+            boolean requireMfa, boolean modelProposals) {}
 
     private static final String GUARDRAILS = "select require_second_approver, payload_min_role, require_sso,"
-            + " require_mfa from workspaces where id = :id";
+            + " require_mfa, model_proposals from workspaces where id = :id";
 
     public Optional<Guardrails> guardrails(UUID id) {
         return jdbc.sql(GUARDRAILS).param("id", id)
-                .query((rs, i) -> new Guardrails(rs.getBoolean(1), rs.getString(2), rs.getBoolean(3), rs.getBoolean(4))).optional();
+                .query((rs, i) -> new Guardrails(rs.getBoolean(1), rs.getString(2), rs.getBoolean(3), rs.getBoolean(4),
+                        rs.getBoolean(5))).optional();
     }
 
     /** The settings, with the row locked until the transaction ends. */
     public Guardrails lockGuardrails(UUID id) {
         return jdbc.sql(GUARDRAILS + " for no key update").param("id", id)
-                .query((rs, i) -> new Guardrails(rs.getBoolean(1), rs.getString(2), rs.getBoolean(3), rs.getBoolean(4))).single();
+                .query((rs, i) -> new Guardrails(rs.getBoolean(1), rs.getString(2), rs.getBoolean(3), rs.getBoolean(4),
+                        rs.getBoolean(5))).single();
     }
 
     public void setGuardrails(UUID id, boolean requireSecondApprover, String payloadMinRole, boolean requireSso,
-            boolean requireMfa) {
+            boolean requireMfa, boolean modelProposals) {
         jdbc.sql("update workspaces set require_second_approver = :second, payload_min_role = :role,"
-                        + " require_sso = :sso, require_mfa = :mfa where id = :id")
+                        + " require_sso = :sso, require_mfa = :mfa, model_proposals = :proposals where id = :id")
                 .param("second", requireSecondApprover).param("role", payloadMinRole).param("sso", requireSso)
-                .param("mfa", requireMfa)
+                .param("mfa", requireMfa).param("proposals", modelProposals)
                 .param("id", id).update();
     }
 

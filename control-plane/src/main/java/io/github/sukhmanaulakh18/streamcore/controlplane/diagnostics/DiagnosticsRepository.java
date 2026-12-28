@@ -97,6 +97,26 @@ public class DiagnosticsRepository {
                 .query((rs, i) -> map(rs, rs.getString("snapshot"))).optional();
     }
 
+    /** A report by id alone, without its snapshot: the proposal operations name no cluster. */
+    Optional<DiagnosticReport> findById(UUID ws, UUID id) {
+        return jdbc.sql("select " + COLUMNS + " from diagnostic_reports where workspace_id = :ws and id = :id")
+                .param("ws", ws).param("id", id).query((rs, i) -> map(rs, null)).optional();
+    }
+
+    /**
+     * Moves an open proposal to {@code status}; false when there is no open one. The row lock makes concurrent calls
+     * wait, so only one of them sees it open.
+     */
+    boolean closeProposal(UUID ws, UUID id, String status, UUID replayId) {
+        return jdbc.sql("update diagnostic_reports set model = jsonb_set(jsonb_set(model, '{proposal,status}',"
+                        + " to_jsonb(cast(:status as text))), '{proposal,replayId}',"
+                        + " coalesce(to_jsonb(cast(:replay as text)), cast('null' as jsonb)))"
+                        + " where workspace_id = :ws and id = :id and model #>> '{proposal,status}' = 'open'")
+                .param("ws", ws).param("id", id).param("status", status)
+                .param("replay", replayId == null ? null : replayId.toString(), java.sql.Types.VARCHAR)
+                .update() == 1;
+    }
+
     /** Newest first, without snapshots; rows strictly older than the keyset when one is given. */
     List<DiagnosticReport> page(UUID ws, UUID clusterId, Instant beforeAt, UUID beforeId, int limit) {
         if (beforeAt == null) {

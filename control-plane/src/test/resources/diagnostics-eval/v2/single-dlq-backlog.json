@@ -429,6 +429,10 @@
     "kind": "topic",
     "topic": "emails.dlq"
    }
-  ]
+  ],
+  "proposal": {
+   "sourceTopic": "emails.dlq",
+   "targetTopic": "emails"
+  }
  }
 }

@@ -16,6 +16,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.kafka.KafkaModels.Topic
 import io.github.sukhmanaulakh18.streamcore.controlplane.replay.ReplayDtos.Create;
 import io.github.sukhmanaulakh18.streamcore.controlplane.replay.ReplayDtos.Created;
 import io.github.sukhmanaulakh18.streamcore.controlplane.replay.ReplayDtos.Job;
+import io.github.sukhmanaulakh18.streamcore.controlplane.replay.ReplayDtos.ModelOrigin;
 import io.github.sukhmanaulakh18.streamcore.controlplane.replay.ReplayDtos.Options;
 import io.github.sukhmanaulakh18.streamcore.controlplane.replay.ReplayDtos.Plan;
 import io.github.sukhmanaulakh18.streamcore.controlplane.replay.ReplayDtos.Source;
@@ -84,6 +85,11 @@ public class ReplayService {
     // ---- create (dry run) -------------------------------------------------------------------------------------
 
     public Created create(WorkspaceContext ctx, String idempotencyKey, Create body) {
+        return create(ctx, idempotencyKey, body, null);
+    }
+
+    /** As {@link #create(WorkspaceContext, String, Create)}; {@code origin} is null unless a model proposed it. */
+    public Created create(WorkspaceContext ctx, String idempotencyKey, Create body, ModelOrigin origin) {
         UUID ws = ctx.id();
         if (idempotencyKey == null || idempotencyKey.length() < KEY_MIN || idempotencyKey.length() > KEY_MAX) {
             throw ApiException.validation("Idempotency-Key", "Is required and must be " + KEY_MIN + " to " + KEY_MAX
@@ -120,7 +126,8 @@ public class ReplayService {
 
         Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
         Job job = new Job(UUID.randomUUID(), Status.PLANNED, v.source(), v.target(), v.options(), plan, 0, null,
-                null, null, now, now, now.plus(properties.replay().approvalWindow()), null);
+                null, null, now, now, now.plus(properties.replay().approvalWindow()), null,
+                origin != null, origin == null ? null : origin.reportId());
         UUID requestedBy = requester(ws, ctx.caller());
         // As in approve: a production replay in a workspace that wants a second admin (ADR-0026).
         boolean needsSecondApprover =
@@ -128,6 +135,9 @@ public class ReplayService {
         try {
             Job created = tx.inWorkspace(ws, () -> {
                 repository.insert(ws, idempotencyKey, job, requestedBy);
+                if (origin != null) {
+                    origin.link().accept(job.id());
+                }
                 Job stored = repository.find(ws, job.id()).orElseThrow().job();
                 audit.append(ws, "replay.planned", job.id().toString(), details(stored));
                 if (needsSecondApprover) {
@@ -253,7 +263,7 @@ public class ReplayService {
                 j.options(), new Plan(p.records(), p.bytes(), p.firstOffset(), p.lastOffset(), p.production(),
                         p.samples().stream().map(Event::withoutContent).toList()),
                 j.recordsDone(), j.lastSourceOffset(), j.requestedBy(), j.approvedBy(), j.createdAt(), j.updatedAt(),
-                j.expiresAt(), j.error());
+                j.expiresAt(), j.error(), j.proposedByModel(), j.proposalReportId());
     }
 
     // ---- read -------------------------------------------------------------------------------------------------
@@ -320,6 +330,12 @@ public class ReplayService {
         UUID approver = requester(ws, ctx.caller());
         if (production && approver.equals(job.requestedBy().id()) && settings.requiresSecondApprover(ws)) {
             throw ApiException.forbidden("A second admin must approve this replay: you planned it.");
+        }
+        // A model's proposal is allowed into production only with a second approver (ADR-0028), still at approval.
+        if (production && job.proposedByModel() && !settings.requiresSecondApprover(ws)) {
+            throw ApiException.conflict("A model proposed this replay, so approving it into a production cluster needs "
+                    + "the workspace to require a second approver, which it no longer does. Plan the replay by hand "
+                    + "instead.");
         }
         revalidate(ws, job);
 
@@ -459,6 +475,10 @@ public class ReplayService {
         d.put("plannedRecords", job.plan().records());
         d.put("plannedBytes", job.plan().bytes());
         d.put("production", job.plan().production());
+        if (job.proposedByModel()) {
+            d.put("proposedByModel", true);
+            d.put("reportId", job.proposalReportId().toString());
+        }
         d.put("recordsDone", job.recordsDone());
         d.put("requestedBy", job.requestedBy().email());
         if (job.approvedBy() != null) {

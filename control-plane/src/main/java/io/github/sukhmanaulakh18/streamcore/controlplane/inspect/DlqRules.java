@@ -1,5 +1,8 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.inspect;
 
+import java.util.List;
+import java.util.Optional;
+
 /**
  * Whether a topic is a dead letter queue (ADR-0019): an admin's mark wins ({@code true} marks it, {@code false}
  * excludes it); with no mark the name decides. The convention is exactly these case-sensitive suffixes:
@@ -11,10 +14,18 @@ public final class DlqRules {
     public static final String CONVENTION = "convention";
     public static final String NO = "no";
 
+    private static final List<String> SUFFIXES = List.of(".dlq", "-dlq", ".DLT", "-dlt");
+
     private DlqRules() {}
 
     public static boolean byConvention(String topic) {
-        return topic.endsWith(".dlq") || topic.endsWith("-dlq") || topic.endsWith(".DLT") || topic.endsWith("-dlt");
+        return SUFFIXES.stream().anyMatch(topic::endsWith);
+    }
+
+    /** The topic a queue's name says it belongs to: the name without its suffix. Empty for any other name. */
+    public static Optional<String> origin(String topic) {
+        return SUFFIXES.stream().filter(s -> topic.length() > s.length() && topic.endsWith(s))
+                .map(s -> topic.substring(0, topic.length() - s.length())).findFirst();
     }
 
     /** {@code mark} is null when the topic has no explicit setting. */

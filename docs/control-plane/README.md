@@ -263,6 +263,11 @@ The credentials are serialised to JSON and encrypted with AES-256-GCM under a fr
 
 **Audit.** `replay.planned`, `.approved`, `.rejected`, `.started`, `.resumed`, `.cancel_requested`, `.cancelled`, `.succeeded`, `.failed`, `.expired`, with source, target, counts and the requester and approver (never payloads).
 
+A replay a person planned from a diagnosis model's proposal ([diagnostics](../diagnostics/README.md#proposed-replays))
+has `proposedByModel: true` and `proposalReportId`, in the API and the `replay.*` audit events; the console says
+"Proposed by the model (unverified)" on its page. The rules above are the same for it, and one more: into a cluster that
+is not a sandbox it can be approved only while the workspace requires a second approver (`409` otherwise).
+
 ## Reliability lab (milestone 5.3, ADR-0020)
 
 The lab operations (`docs/api/openapi.yaml`, tag `lab`) run the `lab` library inside the control plane, against a **sandbox** cluster only. `viewer` can read the catalogue and runs; `operator` can start and cancel.

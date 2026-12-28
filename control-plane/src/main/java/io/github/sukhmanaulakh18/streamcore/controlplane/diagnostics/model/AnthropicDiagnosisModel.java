@@ -255,7 +255,7 @@ final class AnthropicDiagnosisModel implements DiagnosisModel, AutoCloseable {
                 }
                 Diagnosis diagnosis;
                 try {
-                    diagnosis = DiagnosisValidator.validate(JSON.readTree(text), snapshot);
+                    diagnosis = DiagnosisValidator.validate(JSON.readTree(text), snapshot, findings);
                 } catch (JacksonException | IllegalArgumentException e) {
                     log.warn("Diagnosis model answer rejected: {}", e.getClass().getName());
                     return run.failed("invalid response", ModelResult.Outcome.SCHEMA_FAILED);
@@ -381,11 +381,21 @@ final class AnthropicDiagnosisModel implements DiagnosisModel, AutoCloseable {
                 "confidence", enumeration(List.of("low", "medium", "high")),
                 "evidence", ordered("type", "array", "items", evidence),
                 "explanation", string), List.of("cause", "confidence", "evidence", "explanation"));
+        Map<String, Object> integer = Map.of("type", "integer");
+        Map<String, Object> proposal = object(ordered(
+                "kind", enumeration(List.of(Proposal.REPLAY)),
+                "sourceTopic", string,
+                "targetTopic", string,
+                "sourcePartition", integer,
+                "fromOffset", integer,
+                "toOffset", integer,
+                "reason", string), List.of("kind", "sourceTopic", "targetTopic", "reason"));
         Map<String, Object> answer = object(ordered(
                 "hypotheses", ordered("type", "array", "items", hypothesis),
                 "summary", string,
                 "runbook", ordered("anyOf",
-                        List.of(enumeration(CauseCategory.RUNBOOKS), Map.of("type", "null")))),
+                        List.of(enumeration(CauseCategory.RUNBOOKS), Map.of("type", "null"))),
+                "proposal", proposal),
                 List.of("hypotheses", "summary", "runbook"));
         BetaJsonOutputFormat.Schema.Builder schema = BetaJsonOutputFormat.Schema.builder();
         answer.forEach((key, value) -> schema.putAdditionalProperty(key, JsonValue.from(value)));

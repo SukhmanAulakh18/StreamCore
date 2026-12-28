@@ -751,6 +751,9 @@ paths:
                 requireMfa:
                   type: boolean
                   description: Turning it on needs a second factor on the caller's own account.
+                modelProposals:
+                  type: boolean
+                  description: Lets the diagnosis model propose replays for a person to plan (ADR-0028).
       responses:
         "200":
           description: The settings after the change.
@@ -1919,6 +1922,53 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Problem" }
 
+  /api/v1/workspaces/{ws}/diagnostics/reports/{reportId}/proposal/plan:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/ReportId"
+    post:
+      tags: [diagnostics]
+      operationId: planProposal
+      summary: Plan the report's proposed replay, as its requester.
+      description: >-
+        Signed-in session only. Makes the same plan as createReplay, with the same checks, and the replay is approved
+        like any other. A proposal can be planned once.
+      x-streamcore-min-role: operator
+      security:
+        - session: []
+      responses:
+        "201":
+          description: The planned replay.
+          headers:
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReplayJob" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "502": { $ref: "#/components/responses/KafkaUnavailable" }
+
+  /api/v1/workspaces/{ws}/diagnostics/reports/{reportId}/proposal/dismiss:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/ReportId"
+    post:
+      tags: [diagnostics]
+      operationId: dismissProposal
+      summary: Dismiss the report's proposed action.
+      x-streamcore-min-role: operator
+      security:
+        - session: []
+      responses:
+        "204": { description: Dismissed. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
   /api/v1/workspaces/{ws}/lab/experiments:
     parameters:
       - $ref: "#/components/parameters/Workspace"
@@ -2311,6 +2361,29 @@ components:
           description: >-
             The runbook section the model cited, checked to exist; which one fits is the model's unverified judgement.
         error: { type: [string, "null"], description: Fixed text only. }
+        proposal: { oneOf: [{ $ref: "#/components/schemas/DiagnosticProposal" }, { type: "null" }] }
+        proposalDropped:
+          type: [string, "null"]
+          enum: [disabled, needs_second_approver, malformed, bad_kind, unknown_topic, source_not_dlq, origin-unknown,
+                 target-not-origin, internal_target, bad_range, bad_reason, null]
+          description: Why the model's proposal was not kept.
+    DiagnosticProposal:
+      type: object
+      description: >-
+        A replay the model proposed, checked against the snapshot. Model-generated and unverified. Nothing runs until a
+        person plans it and the replay is approved.
+      additionalProperties: false
+      required: [kind, sourceTopic, targetTopic, sourcePartition, fromOffset, toOffset, reason, status, replayId]
+      properties:
+        kind: { type: string, enum: [replay] }
+        sourceTopic: { type: string, description: A dead letter queue the rules flagged. }
+        targetTopic: { type: string }
+        sourcePartition: { type: integer }
+        fromOffset: { type: integer, format: int64 }
+        toOffset: { type: integer, format: int64 }
+        reason: { type: string, maxLength: 500, description: Plain text. }
+        status: { type: string, enum: [open, planned, dismissed] }
+        replayId: { type: [string, "null"], format: uuid, description: The replay planned from it. }
     DiagnosticHypothesis:
       type: object
       additionalProperties: false
@@ -2767,7 +2840,7 @@ components:
         workspaces: { type: array, items: { $ref: "#/components/schemas/Membership" } }
     WorkspaceSettings:
       type: object
-      required: [requireSecondApprover, payloadMinRole, requireSso, requireMfa, warning]
+      required: [requireSecondApprover, payloadMinRole, requireSso, requireMfa, modelProposals, warning]
       properties:
         requireSecondApprover:
           type: boolean
@@ -2788,6 +2861,11 @@ components:
             When true, a session that was not established through single sign-on gets 403 `sso-required` on this
             workspace's paths. Owners keep password access, and that is audited. Access tokens and API keys are not
             affected. Default false.
+        modelProposals:
+          type: boolean
+          description: >-
+            When true, a diagnosis may carry a proposed replay. Into a cluster that is not a sandbox it also needs
+            requireSecondApprover. Default false.
         warning:
           type: [string, "null"]
           description: Set when a second approver is required and there is only one admin or owner.
@@ -3057,7 +3135,7 @@ components:
         samples: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/Event" } }
     ReplayJob:
       type: object
-      required: [id, status, source, target, options, plan, recordsDone, lastSourceOffset, requestedBy, approvedBy, createdAt, updatedAt, expiresAt, error]
+      required: [id, status, source, target, options, plan, recordsDone, lastSourceOffset, requestedBy, approvedBy, createdAt, updatedAt, expiresAt, error, proposedByModel, proposalReportId]
       properties:
         id: { type: string, format: uuid }
         status: { $ref: "#/components/schemas/ReplayStatus" }
@@ -3073,6 +3151,13 @@ components:
         updatedAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time, description: 'A planned job expires 24 h after creation.' }
         error: { type: [string, "null"], description: 'Short reason when failed. No stack trace.' }
+        proposedByModel:
+          type: boolean
+          description: A person planned this from a model's proposal, which is unverified (ADR-0028).
+        proposalReportId:
+          type: [string, "null"]
+          format: uuid
+          description: The diagnostic report that held the proposal.
     ReplayJobPage:
       type: object
       required: [items, nextCursor]

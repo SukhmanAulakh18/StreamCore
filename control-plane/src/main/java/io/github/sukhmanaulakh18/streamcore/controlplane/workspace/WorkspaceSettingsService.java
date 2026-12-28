@@ -39,15 +39,16 @@ public class WorkspaceSettingsService {
         WorkspaceRepository.Guardrails g = guardrails(workspaceId);
         boolean warn = g.requireSecondApprover() && repository.adminCount(workspaceId) < 2;
         return new WorkspaceSettings(g.requireSecondApprover(), g.payloadMinRole(), g.requireSso(),
-                g.requireMfa(), warn ? ONE_ADMIN : null);
+                g.requireMfa(), g.modelProposals(), warn ? ONE_ADMIN : null);
     }
 
     /** A null argument leaves that setting as it is. */
     public WorkspaceSettings update(WorkspaceContext ctx, Boolean requireSecondApprover, String payloadMinRole,
-            Boolean requireSso, Boolean requireMfa) {
-        if (requireSecondApprover == null && payloadMinRole == null && requireSso == null && requireMfa == null) {
+            Boolean requireSso, Boolean requireMfa, Boolean modelProposals) {
+        if (requireSecondApprover == null && payloadMinRole == null && requireSso == null && requireMfa == null
+                && modelProposals == null) {
             throw ApiException.validation("requireSecondApprover",
-                    "Give requireSecondApprover, payloadMinRole, requireSso or requireMfa.");
+                    "Give requireSecondApprover, payloadMinRole, requireSso, requireMfa or modelProposals.");
         }
         if (Boolean.TRUE.equals(requireSso) && !providers.enabled()) {
             throw ApiException.validation("requireSso", "No single sign-on provider is configured.");
@@ -78,8 +79,12 @@ public class WorkspaceSettingsService {
                 }
                 changes.put("requireMfa", Map.of("from", old.requireMfa(), "to", mfa));
             }
+            boolean proposals = modelProposals == null ? old.modelProposals() : modelProposals;
+            if (proposals != old.modelProposals()) {
+                changes.put("modelProposals", Map.of("from", old.modelProposals(), "to", proposals));
+            }
             if (!changes.isEmpty()) {
-                repository.setGuardrails(ctx.id(), second, minRole, sso, mfa);
+                repository.setGuardrails(ctx.id(), second, minRole, sso, mfa, proposals);
                 audit.append(ctx.id(), "workspace.settings_changed", ctx.slug(), changes);
             }
             return null;
@@ -89,6 +94,10 @@ public class WorkspaceSettingsService {
 
     public boolean requiresSecondApprover(UUID workspaceId) {
         return guardrails(workspaceId).requireSecondApprover();
+    }
+
+    public boolean modelProposals(UUID workspaceId) {
+        return guardrails(workspaceId).modelProposals();
     }
 
     /** Whether the caller's role may see record keys, values and header values. */

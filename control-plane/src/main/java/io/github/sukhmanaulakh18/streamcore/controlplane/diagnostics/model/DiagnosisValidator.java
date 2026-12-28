@@ -1,22 +1,34 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model;
 
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticSnapshot;
+import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Finding;
+import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Rules;
+import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.DlqRules;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import tools.jackson.databind.JsonNode;
 
-/** Turns the model's JSON into a {@link Diagnosis}: unknown references are dropped and strings are bounded. */
+/**
+ * Turns the model's JSON into a {@link Diagnosis}: unknown references and unusable proposals are dropped and strings
+ * are bounded. Nothing here executes anything.
+ */
 final class DiagnosisValidator {
 
     static final int MAX_HYPOTHESES = 5;
     static final int MAX_CAUSE = 300;
     static final int MAX_TEXT = 600;
+    static final int MAX_REASON = 500;
     private static final int MAX_EVIDENCE = 50;
 
     private DiagnosisValidator() {}
 
-    /** @throws IllegalArgumentException if the answer does not have the expected shape. */
-    static Diagnosis validate(JsonNode answer, DiagnosticSnapshot snapshot) {
+    /**
+     * A proposal that does not pass is left out, with a code saying why; the diagnosis is kept either way.
+     *
+     * @throws IllegalArgumentException if the answer does not have the expected shape.
+     */
+    static Diagnosis validate(JsonNode answer, DiagnosticSnapshot snapshot, List<Finding> findings) {
         JsonNode list = answer.path("hypotheses");
         if (!list.isArray() || !answer.path("summary").isString()) {
             throw new IllegalArgumentException("not a diagnosis");
@@ -45,8 +57,106 @@ final class DiagnosisValidator {
                     CauseCategory.ALL.contains(category) ? category : null, confidence,
                     valid, clean(h.path("explanation").asString(""), MAX_TEXT), dropped, valid.isEmpty()));
         }
+        Proposal proposal = null;
+        String proposalDropped = null;
+        JsonNode proposed = answer.path("proposal");
+        if (!proposed.isMissingNode() && !proposed.isNull()) {
+            try {
+                proposal = proposal(proposed, snapshot, findings);
+            } catch (Refused e) {
+                proposalDropped = e.getMessage();
+            }
+        }
         return new Diagnosis(hypotheses, clean(answer.path("summary").asString(""), MAX_TEXT), runbook(answer),
-                total);
+                total, proposal, proposalDropped);
+    }
+
+    /** Why a proposal was refused; the message is the stored code. */
+    private static final class Refused extends RuntimeException {
+        Refused(String code) {
+            super(code, null, false, false);
+        }
+    }
+
+    /**
+     * A replay out of a dead letter queue that a rule flagged, back into the topic its name says it belongs to, over
+     * offsets the queue holds. What the model leaves out is filled in: the fullest partition and everything it holds.
+     */
+    private static Proposal proposal(JsonNode p, DiagnosticSnapshot snapshot, List<Finding> findings) {
+        if (!p.isObject()) {
+            throw new Refused("malformed");
+        }
+        if (!Proposal.REPLAY.equals(p.path("kind").asString(""))) {
+            throw new Refused("bad_kind");
+        }
+        String source = p.path("sourceTopic").asString("");
+        String target = p.path("targetTopic").asString("");
+        var from = snapshot.topics().stream().filter(t -> t.name().equals(source)).findFirst()
+                .orElseThrow(() -> new Refused("unknown_topic"));
+        var to = snapshot.topics().stream().filter(t -> t.name().equals(target)).findFirst()
+                .orElseThrow(() -> new Refused("unknown_topic"));
+        if (findings.stream().noneMatch(f -> f.ruleId().equals(Rules.DLQ_INFLOW.id())
+                && f.evidence().stream().anyMatch(e -> source.equals(e.topic())))) {
+            throw new Refused("source_not_dlq");
+        }
+        // Only back where the records came from: any other target could be one the cluster's text talked the model into.
+        String origin = DlqRules.origin(source)
+                .filter(o -> snapshot.topics().stream().anyMatch(t -> t.name().equals(o)))
+                .orElseThrow(() -> new Refused("origin-unknown"));
+        if (!origin.equals(target)) {
+            throw new Refused("target-not-origin");
+        }
+        if (to.internal()) {
+            throw new Refused("internal_target");
+        }
+        String reason = p.path("reason").asString("").strip();
+        if (!plainText(reason)) {
+            throw new Refused("bad_reason");
+        }
+        Integer wanted = integer(p, "sourcePartition");
+        var partition = from.partitions().stream()
+                .filter(x -> x.endOffset2() > x.startOffset())
+                .filter(x -> wanted == null || x.partition() == wanted)
+                .max(Comparator.<DiagnosticSnapshot.PartitionPart>comparingLong(x -> x.endOffset2() - x.startOffset())
+                        .thenComparing(x -> -x.partition()))
+                .orElseThrow(() -> new Refused("bad_range"));
+        long first = offset(p, "fromOffset", partition.startOffset());
+        long last = offset(p, "toOffset", partition.endOffset2() - 1);
+        if (first < partition.startOffset() || last >= partition.endOffset2() || first > last) {
+            throw new Refused("bad_range");
+        }
+        return new Proposal(Proposal.REPLAY, source, target, partition.partition(), first, last, reason, Proposal.OPEN,
+                null);
+    }
+
+    private static Integer integer(JsonNode p, String field) {
+        JsonNode value = p.path(field);
+        if (value.isMissingNode() || value.isNull()) {
+            return null;
+        }
+        if (!value.isInt()) {
+            throw new Refused("bad_range");
+        }
+        return value.asInt();
+    }
+
+    private static long offset(JsonNode p, String field, long otherwise) {
+        JsonNode value = p.path(field);
+        if (value.isMissingNode() || value.isNull()) {
+            return otherwise;
+        }
+        if (!value.isIntegralNumber() || !value.canConvertToLong()) {
+            throw new Refused("bad_range");
+        }
+        return value.asLong();
+    }
+
+    /** One to {@link #MAX_REASON} characters without control or invisible formatting characters (bidi overrides). */
+    private static boolean plainText(String text) {
+        return !text.isEmpty() && text.length() <= MAX_REASON && text.codePoints().noneMatch(c -> {
+            int type = Character.getType(c);
+            return type == Character.CONTROL || type == Character.FORMAT || type == Character.SURROGATE;
+        });
     }
 
     /** An anchor the runbook has, or null when absent; anything else makes the whole answer invalid. */

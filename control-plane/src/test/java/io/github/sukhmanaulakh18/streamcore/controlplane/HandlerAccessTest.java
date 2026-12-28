@@ -40,6 +40,8 @@ class HandlerAccessTest extends IntegrationTestBase {
             "PATCH /api/v1/workspaces/{}/members/{}",
             "DELETE /api/v1/workspaces/{}/members/{}",
             "PATCH /api/v1/workspaces/{}/settings",
+            "POST /api/v1/workspaces/{}/diagnostics/reports/{}/proposal/plan",
+            "POST /api/v1/workspaces/{}/diagnostics/reports/{}/proposal/dismiss",
             "GET /api/v1/workspaces/{}/invites",
             "POST /api/v1/workspaces/{}/invites",
             "DELETE /api/v1/workspaces/{}/invites/{}",
@@ -79,7 +81,9 @@ class HandlerAccessTest extends IntegrationTestBase {
             "GET /api/v1/workspaces/{}/replays/{}",
             "POST /api/v1/workspaces/{}/replays/{}/approve",
             "POST /api/v1/workspaces/{}/replays/{}/reject",
-            "POST /api/v1/workspaces/{}/replays/{}/cancel");
+            "POST /api/v1/workspaces/{}/replays/{}/cancel",
+            // Tested in ProposalApiTest.
+            "POST /api/v1/workspaces/{}/diagnostics/reports/{}/proposal/plan");
 
     /**
      * Handlers outside the REST contract (/api and /health). They have no {@link MinRole}, so each needs its own access

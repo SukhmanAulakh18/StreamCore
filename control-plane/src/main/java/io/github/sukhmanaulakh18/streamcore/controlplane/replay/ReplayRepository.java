@@ -40,7 +40,7 @@ public class ReplayRepository {
             select j.id, j.workspace_id, j.status, j.source::text as source, j.target::text as target,
                    j.options::text as options, j.plan::text as plan, j.source_cluster_id, j.target_cluster_id,
                    j.records_done, j.last_source_offset, j.cancel_requested, j.lease_owner, j.lease_until,
-                   j.approved_target_sandbox, j.approved_target_bootstrap, j.created_at, j.updated_at, j.expires_at, j.error,
+                   j.approved_target_sandbox, j.approved_target_bootstrap, j.created_at, j.updated_at, j.expires_at, j.error, j.proposal_report_id,
                    ru.id as req_id, ru.email as req_email, ru.display_name as req_name,
                    au.id as app_id, au.email as app_email, au.display_name as app_name
             from replay_jobs j
@@ -69,7 +69,8 @@ public class ReplayRepository {
                 rs.getLong("records_done"), rs.getObject("last_source_offset", Long.class),
                 new UserView(rs.getObject("req_id", UUID.class), rs.getString("req_email"), rs.getString("req_name")),
                 approver, instant(rs, "created_at"), instant(rs, "updated_at"), instant(rs, "expires_at"),
-                rs.getString("error"));
+                rs.getString("error"), rs.getObject("proposal_report_id", UUID.class) != null,
+                rs.getObject("proposal_report_id", UUID.class));
         return new Stored(job, rs.getObject("workspace_id", UUID.class), rs.getObject("source_cluster_id", UUID.class),
                 rs.getObject("target_cluster_id", UUID.class), rs.getBoolean("cancel_requested"),
                 rs.getString("lease_owner"), instant(rs, "lease_until"),
@@ -86,10 +87,11 @@ public class ReplayRepository {
     public void insert(UUID workspaceId, String key, Job job, UUID requestedBy) {
         jdbc.sql("""
                 insert into replay_jobs (id, workspace_id, idempotency_key, status, source, target, options, plan,
-                    source_cluster_id, target_cluster_id, records_done, requested_by, created_at, updated_at, expires_at)
+                    source_cluster_id, target_cluster_id, records_done, requested_by, created_at, updated_at, expires_at,
+                    proposal_report_id)
                 values (:id, :ws, :key, :status, cast(:source as jsonb), cast(:target as jsonb), cast(:options as jsonb),
                     cast(:plan as jsonb), :sourceCluster, :targetCluster, 0, :requestedBy, :createdAt, :createdAt,
-                    :expiresAt)
+                    :expiresAt, :proposalReport)
                 """)
                 .param("id", job.id()).param("ws", workspaceId).param("key", key).param("status", job.status())
                 .param("source", json.writeValueAsString(job.source()))
@@ -98,6 +100,7 @@ public class ReplayRepository {
                 .param("plan", json.writeValueAsString(job.plan()))
                 .param("sourceCluster", job.source().clusterId()).param("targetCluster", job.target().clusterId())
                 .param("requestedBy", requestedBy)
+                .param("proposalReport", job.proposalReportId(), java.sql.Types.OTHER)
                 .param("createdAt", Timestamp.from(job.createdAt())).param("expiresAt", Timestamp.from(job.expiresAt()))
                 .update();
         metrics.replayJob(job.status());

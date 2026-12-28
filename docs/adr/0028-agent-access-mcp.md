@@ -53,6 +53,11 @@ an outage. 2026 benchmarks put full root-cause accuracy of the best agents at ab
 - Proposals are off unless the workspace enables them, and are always off for workspaces marked production unless a
   second approver is required.
 
+Narrowed on 2026-12-28: the only action is a replay. StreamCore has no offset reset to map a proposal onto, and adding
+one is a write path into consumer groups with its own risks (members that are still running, lost or repeated records),
+so it needs its own ADR first. "Production" means what the replay flow means: a target cluster that is not a sandbox
+(there is no production flag on a workspace).
+
 ### Unchanged
 - The model stays off by default and its output stays labelled unverified.
 - Credentials, payloads, keys, headers and configs never reach a model or an MCP client.

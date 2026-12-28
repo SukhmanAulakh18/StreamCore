@@ -29,4 +29,31 @@ class ModelSectionTest {
 
         assertThat(section.hypotheses()).singleElement().extracting("category").isNull();
     }
+
+    private static DiagnosticReport.ModelSection proposing() {
+        return JsonMapper.builder().build().readValue("{\"used\":true,\"status\":\"OK\",\"summary\":\"s\",\"proposal\":"
+                + "{\"kind\":\"replay\",\"sourceTopic\":\"a.dlq\",\"targetTopic\":\"a\",\"sourcePartition\":0,"
+                + "\"fromOffset\":0,\"toOffset\":1,\"reason\":\"r\",\"status\":\"open\"}}",
+                DiagnosticReport.ModelSection.class);
+    }
+
+    @Test
+    void aWorkspaceWithoutModelProposalsKeepsNone() {
+        DiagnosticReport.ModelSection gated = proposing().underPolicy(false, true, true);
+
+        assertThat(gated.proposal()).isNull();
+        assertThat(gated.proposalDropped()).isEqualTo("disabled");
+        assertThat(gated.summary()).isEqualTo("s");
+        assertThat(gated.used()).isTrue();
+    }
+
+    @Test
+    void aProposalIntoProductionNeedsASecondApprover() {
+        DiagnosticReport.ModelSection refused = proposing().underPolicy(true, false, false);
+
+        assertThat(refused.proposal()).isNull();
+        assertThat(refused.proposalDropped()).isEqualTo("needs_second_approver");
+        assertThat(proposing().underPolicy(true, false, true).proposal()).isNotNull();
+        assertThat(proposing().underPolicy(true, true, false).proposal()).isNotNull();
+    }
 }

@@ -39,7 +39,13 @@ public final class ReplayDtos {
     public record Job(
             UUID id, String status, Source source, Target target, Options options, Plan plan, long recordsDone,
             Long lastSourceOffset, UserView requestedBy, UserView approvedBy, Instant createdAt, Instant updatedAt,
-            Instant expiresAt, String error) {}
+            Instant expiresAt, String error, boolean proposedByModel, UUID proposalReportId) {}
+
+    /**
+     * A replay a person plans from a model's proposal (ADR-0028). {@code link} runs with the new job's id in the
+     * transaction that stores the job; throwing there leaves no job behind.
+     */
+    public record ModelOrigin(UUID reportId, java.util.function.Consumer<UUID> link) {}
 
     public record Approve(String confirmTopic) {}
 

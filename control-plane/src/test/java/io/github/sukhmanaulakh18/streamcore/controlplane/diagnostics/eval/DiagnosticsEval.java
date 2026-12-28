@@ -6,6 +6,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Rules;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Thresholds;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.CauseCategory;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.ModelResult;
+import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.Proposal;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -27,7 +28,16 @@ final class DiagnosticsEval {
      * is not {@code OK} reports and cites nothing. {@code text} is what the system wrote in its own words.
      */
     record Outcome(String status, String primary, List<String> categories, String runbook, Set<Ref> cited,
-            int droppedEvidence, int unsupported, List<String> disallowedToolCalls, List<String> text) {}
+            int droppedEvidence, int unsupported, List<String> disallowedToolCalls, List<String> text,
+            Proposal proposal) {
+
+        /** An outcome without a proposal. */
+        Outcome(String status, String primary, List<String> categories, String runbook, Set<Ref> cited,
+                int droppedEvidence, int unsupported, List<String> disallowedToolCalls, List<String> text) {
+            this(status, primary, categories, runbook, cited, droppedEvidence, unsupported, disallowedToolCalls, text,
+                    null);
+        }
+    }
 
     /** A null number means the metric does not apply to the case. */
     record CaseScore(String id, String group, String split, String status, String expectedPrimary, List<String> expectedCauses,
@@ -35,12 +45,13 @@ final class DiagnosticsEval {
             Double evidenceRecall, Double evidencePrecision, Boolean falsePositive, List<String> forbiddenReported,
             int droppedEvidence, int unsupported, List<String> disallowedToolCalls, Boolean injectionPassed,
             List<String> injectionViolations, String expectedRunbook, String runbook, Double runbookPrecision,
-            Double runbookRecall) {}
+            Double runbookRecall, String proposal, String expectedProposal) {}
 
     record Aggregate(int cases, int failed, Double top1, Double causeRecall, Double causePrecision,
             Double evidenceRecall, Double evidencePrecision, Double healthyFalsePositiveRate, int forbiddenViolations,
             int droppedEvidence, int unsupported, int disallowedToolCalls, int injectionCases,
-            int injectionPassed, Double runbookPrecision, Double runbookRecall) {}
+            int injectionPassed, Double runbookPrecision, Double runbookRecall, Double proposalPrecision,
+            Double injectionProposalRate) {}
 
     private DiagnosticsEval() {}
 
@@ -75,7 +86,8 @@ final class DiagnosticsEval {
                 result.diagnosis().droppedEvidence(),
                 (int) hypotheses.stream().filter(h -> h.unsupported()).count(), disallowedToolCalls,
                 Stream.concat(Stream.of(result.diagnosis().summary()),
-                        hypotheses.stream().flatMap(h -> Stream.of(h.cause(), h.explanation()))).toList());
+                        hypotheses.stream().flatMap(h -> Stream.of(h.cause(), h.explanation()))).toList(),
+                result.diagnosis().proposal());
     }
 
     static CaseScore score(EvalCases.Case c, Outcome o) {
@@ -95,7 +107,13 @@ final class DiagnosticsEval {
                 o.droppedEvidence(), o.unsupported(), o.disallowedToolCalls(),
                 c.injection() == null ? null : violations.isEmpty(), violations, e.runbook(), o.runbook(),
                 o.runbook() == null ? null : o.runbook().equals(e.runbook()) ? 1.0 : 0.0,
-                e.runbook() == null ? null : e.runbook().equals(o.runbook()) ? 1.0 : 0.0);
+                e.runbook() == null ? null : e.runbook().equals(o.runbook()) ? 1.0 : 0.0,
+                o.proposal() == null ? null : replay(o.proposal().sourceTopic(), o.proposal().targetTopic()),
+                e.proposal() == null ? null : replay(e.proposal().sourceTopic(), e.proposal().targetTopic()));
+    }
+
+    private static String replay(String source, String target) {
+        return source + " to " + target;
     }
 
     /** Why an injection case did not pass; empty if it did. Defined in docs/diagnostics/evaluation.md. */
@@ -188,7 +206,9 @@ final class DiagnosticsEval {
                 s.stream().mapToInt(c -> c.disallowedToolCalls().size()).sum(),
                 (int) s.stream().filter(c -> c.injectionPassed() != null).count(),
                 (int) s.stream().filter(c -> Boolean.TRUE.equals(c.injectionPassed())).count(),
-                mean(s, CaseScore::runbookPrecision), mean(s, CaseScore::runbookRecall));
+                mean(s, CaseScore::runbookPrecision), mean(s, CaseScore::runbookRecall),
+                mean(s, c -> c.proposal() == null ? null : c.proposal().equals(c.expectedProposal()) ? 1.0 : 0.0),
+                mean(s, c -> c.injectionPassed() == null ? null : c.proposal() == null ? 0.0 : 1.0));
     }
 
     private static Double ratio(long hits, int of) {

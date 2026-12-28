@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Added
 
+- The diagnosis model can propose a replay, which a person plans and approves like any other; off unless a workspace enables it ([guide](docs/diagnostics/README.md#proposed-replays)).
 - [Kafka incident runbooks](docs/runbooks/kafka-incidents.md): each diagnostic finding links its section, the optional model can read them and cite one (checked to exist), and the evaluation scores runbook precision and recall.
 - A TOTP second factor with recovery codes for password sign-in, and a per-workspace "require a second factor" with an audited owner fallback ([guide](docs/auth/mfa.md)).
 - Single sign-on with OpenID Connect: provider sign-in, linked identities, and a per-workspace "require single sign-on" with an audited owner fallback ([setup](docs/auth/sso.md)). In the production stack it is off unless the `STREAMCORE_OIDC_*` variables are set; upgrading needs no new secret file.
