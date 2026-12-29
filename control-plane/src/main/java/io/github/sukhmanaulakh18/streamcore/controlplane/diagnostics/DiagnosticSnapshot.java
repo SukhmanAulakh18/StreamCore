@@ -14,7 +14,22 @@ public record DiagnosticSnapshot(
 
     public record ClusterPart(int brokerCount, Integer controllerId) {}
 
-    public record TopicPart(String name, boolean internal, boolean dlq, List<PartitionPart> partitions) {}
+    /**
+     * {@code recent} is read only for dead letter queues, and is null for other topics, when the broker did not answer,
+     * and in snapshots taken before it existed.
+     */
+    public record TopicPart(String name, boolean internal, boolean dlq, List<PartitionPart> partitions, Recent recent) {
+
+        public TopicPart(String name, boolean internal, boolean dlq, List<PartitionPart> partitions) {
+            this(name, internal, dlq, partitions, null);
+        }
+    }
+
+    /**
+     * Records written in the {@code seconds} before the second sample, counted from the broker's time index (record
+     * timestamps, which producers may set): catches a queue that grows more slowly than the sample window shows.
+     */
+    public record Recent(long seconds, long records) {}
 
     /**
      * {@code leader} is null when the partition has none. An end offset is -1 when it could not be read (no leader, or

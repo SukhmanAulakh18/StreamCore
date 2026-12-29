@@ -42,7 +42,7 @@ Rules judge the second sample and use the first only to see what changed. Proper
 | `lag-without-members` | warning | A group with no members has lag. | total lag above 0 |
 | `rebalancing` | warning | The group is rebalancing in both samples (`PREPARING_REBALANCE`, `COMPLETING_REBALANCE`, or `ASSIGNING` / `RECONCILING` of the new consumer protocol). | none |
 | `unassigned-partitions` | warning | A stable group with members has committed offsets on a partition no member owns. | none |
-| `dlq-inflow` | warning | A dead letter queue's end offsets grew during the window. | growth above 0 |
+| `dlq-inflow` | warning | A dead letter queue's end offsets grew during the window, or it received records in the 5 minutes before the second sample. | growth above 0, or recent records above 0 |
 | `dlq-inflow` | info | It did not grow but holds messages. | size above 0 |
 
 `stuck-consumer` leaves out a partition whose owning member is slow rather than stalled: on the partitions where that

@@ -11,6 +11,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.kafka.KafkaModels.Recor
 import io.github.sukhmanaulakh18.streamcore.controlplane.kafka.KafkaModels.ScanResult;
 import io.github.sukhmanaulakh18.streamcore.controlplane.kafka.KafkaModels.TopicMetadata;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -231,6 +232,16 @@ final class AdminKafkaSession implements KafkaSession {
         }
         Map<TopicPartition, OffsetSpec> spec = new LinkedHashMap<>();
         partitions.forEach(tp -> spec.put(tp, OffsetSpec.latest()));
+        return offsets(admin.listOffsets(spec), spec.keySet());
+    }
+
+    @Override
+    public Map<TopicPartition, Long> offsetsForTime(Collection<TopicPartition> partitions, Instant since) {
+        if (partitions.isEmpty()) {
+            return Map.of();
+        }
+        Map<TopicPartition, OffsetSpec> spec = new LinkedHashMap<>();
+        partitions.forEach(tp -> spec.put(tp, OffsetSpec.forTimestamp(since.toEpochMilli())));
         return offsets(admin.listOffsets(spec), spec.keySet());
     }
 

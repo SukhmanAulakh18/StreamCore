@@ -53,7 +53,8 @@
       "endOffset1": 987004,
       "endOffset2": 987031
      }
-    ]
+    ],
+    "recent": null
    },
    {
     "name": "failed-invoices",
@@ -77,7 +78,8 @@
       "endOffset1": 40,
       "endOffset2": 47
      }
-    ]
+    ],
+    "recent": null
    },
    {
     "name": "inventory-updates",
@@ -152,7 +154,8 @@
       "endOffset1": 40012,
       "endOffset2": 40062
      }
-    ]
+    ],
+    "recent": null
    },
    {
     "name": "invoices",
@@ -210,7 +213,8 @@
       "endOffset1": 9000,
       "endOffset2": 9310
      }
-    ]
+    ],
+    "recent": null
    },
    {
     "name": "payments",
@@ -268,7 +272,8 @@
       "endOffset1": 181020,
       "endOffset2": 181224
      }
-    ]
+    ],
+    "recent": null
    },
    {
     "name": "payments.dlq",
@@ -292,7 +297,8 @@
       "endOffset1": 0,
       "endOffset2": 0
      }
-    ]
+    ],
+    "recent": null
    }
   ],
   "groups": [

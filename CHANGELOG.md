@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Fixed
+
+- A dead letter queue that grows more slowly than the 15-second sample window (one message every 20 seconds, as in the demo) was reported as "holds messages" and not growing. The diagnosis now also counts the queue's records of the last 5 minutes from the broker's time index (no record is read) and reports it as receiving messages.
+
 ### Added
 
 - GitHub Codespaces setup (`.devcontainer/`): starts the 0.2.0 release images with Kafka and the demo producer, a key and setup token made for that codespace, and Secure cookies ([docs/deploy/codespaces.md](docs/deploy/codespaces.md)).

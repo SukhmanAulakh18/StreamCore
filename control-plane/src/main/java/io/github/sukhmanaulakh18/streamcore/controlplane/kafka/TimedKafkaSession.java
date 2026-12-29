@@ -8,6 +8,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.kafka.KafkaModels.Topic
 import io.github.sukhmanaulakh18.streamcore.controlplane.observability.StreamcoreMetrics;
 import io.github.sukhmanaulakh18.streamcore.controlplane.observability.StreamcoreMetrics.Operation;
 import io.github.sukhmanaulakh18.streamcore.controlplane.observability.StreamcoreMetrics.Outcome;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -98,6 +99,11 @@ final class TimedKafkaSession implements KafkaSession {
     @Override
     public Map<TopicPartition, Long> endOffsets(Collection<TopicPartition> partitions) {
         return timed(Operation.END_OFFSETS, () -> delegate.endOffsets(partitions));
+    }
+
+    @Override
+    public Map<TopicPartition, Long> offsetsForTime(Collection<TopicPartition> partitions, Instant since) {
+        return timed(Operation.OFFSETS_FOR_TIME, () -> delegate.offsetsForTime(partitions, since));
     }
 
     @Override

@@ -53,7 +53,8 @@
         "startOffset" : 0,
         "endOffset1" : 437,
         "endOffset2" : 682
-      } ]
+      } ],
+      "recent" : null
     }, {
       "name" : "lab-00000000-0000-0000-0000-000000000004-orders-dlq",
       "internal" : false,
@@ -66,7 +67,8 @@
         "startOffset" : 0,
         "endOffset1" : 232,
         "endOffset2" : 384
-      } ]
+      } ],
+      "recent" : null
     } ],
     "groups" : [ {
       "id" : "lab-00000000-0000-0000-0000-000000000004-processor",

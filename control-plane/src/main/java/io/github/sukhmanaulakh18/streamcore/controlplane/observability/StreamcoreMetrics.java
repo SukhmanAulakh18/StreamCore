@@ -42,7 +42,7 @@ public class StreamcoreMetrics {
     /** The Kafka operations that are timed. */
     public enum Operation {
         OPEN, DESCRIBE_CLUSTER, LIST_TOPICS, DESCRIBE_TOPICS, TOPIC_CONFIGS, LIST_GROUPS, DESCRIBE_GROUPS,
-        COMMITTED_OFFSETS, END_OFFSETS, SCAN
+        COMMITTED_OFFSETS, END_OFFSETS, OFFSETS_FOR_TIME, SCAN
     }
 
     /** How a Kafka operation ended. */

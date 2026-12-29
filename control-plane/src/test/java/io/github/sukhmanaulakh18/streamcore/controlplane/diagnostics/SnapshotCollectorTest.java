@@ -47,6 +47,8 @@ class SnapshotCollectorTest {
         List<String> topics = List.of("__consumer_offsets", "c", "b.dlq", "a", "marked");
         List<String> groups = List.of("z", "a", "m");
         boolean offline;
+        boolean timeIndexFails;
+        Instant askedSince;
 
         FakeSession(FakeTime time) {
             this.time = time;
@@ -86,6 +88,16 @@ class SnapshotCollectorTest {
             return partitions.stream().collect(Collectors.toMap(tp -> tp, tp -> later() ? 110L : 100L));
         }
 
+        /** "b.dlq" got its last 6 records recently (ends at 110); nothing else did. */
+        @Override
+        public Map<TopicPartition, Long> offsetsForTime(Collection<TopicPartition> partitions, Instant since) {
+            if (timeIndexFails) {
+                throw new IllegalStateException("broker does not answer");
+            }
+            askedSince = since;
+            return partitions.stream().collect(Collectors.toMap(tp -> tp, tp -> tp.topic().equals("b.dlq") ? 104L : -1L));
+        }
+
         @Override
         public ScanResult scan(String t, int p, long from, long end, int max, RecordSink sink) {
             throw new AssertionError("records are never read");
@@ -122,6 +134,22 @@ class SnapshotCollectorTest {
         assertThat(s.groups().get(0).partitions()).containsExactly(
                 new DiagnosticSnapshot.GroupPartition("a", 0, 50L, 55L, 100L, 110L, "member-a"));
         assertThat(s.limits()).isEqualTo(new DiagnosticSnapshot.Limits(500, 200, false, false));
+    }
+
+    @Test
+    void deadLetterQueuesCountTheirRecentRecordsFromTheTimeIndex() throws InterruptedException {
+        DiagnosticSnapshot s = collect(500, 200);
+        assertThat(session.askedSince).isEqualTo(s.secondAt().minus(Duration.ofMinutes(5)));
+        assertThat(s.topics()).extracting(DiagnosticSnapshot.TopicPart::recent).containsExactly(
+                null, new DiagnosticSnapshot.Recent(300, 6), null, new DiagnosticSnapshot.Recent(300, 0));
+    }
+
+    @Test
+    void aTimeIndexThatDoesNotAnswerLeavesTheCountUnknown() throws InterruptedException {
+        session.timeIndexFails = true;
+        DiagnosticSnapshot s = collect(500, 200);
+        assertThat(s.topics()).extracting(DiagnosticSnapshot.TopicPart::recent).containsOnlyNulls();
+        assertThat(s.topics()).extracting(DiagnosticSnapshot.TopicPart::dlq).containsExactly(false, true, false, true);
     }
 
     @Test

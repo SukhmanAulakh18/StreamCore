@@ -168,6 +168,18 @@ public final class Rules {
                                 topic(topic.name(), "messages-per-second", decimal(rate), "> 0")),
                         "Browse the newest events of the queue and their failure headers.",
                         "Check the logs of the consumer that writes to this queue."));
+            } else if (topic.recent() != null && topic.recent().records() > 0) {
+                long minutes = Math.max(1, topic.recent().seconds() / 60);
+                out.add(finding("dlq-inflow", Severity.WARNING,
+                        "Dead letter queue " + topic.name() + " is receiving messages",
+                        topic.recent().records() + (topic.recent().records() == 1 ? " message" : " messages")
+                                + " arrived in this dead letter queue in the last " + minutes
+                                + " minutes, by their record timestamps, though none arrived during the window. Some "
+                                + "processing is still failing.",
+                        List.of(topic(topic.name(), "records-last-" + minutes + "-minutes",
+                                Long.toString(topic.recent().records()), "> 0")),
+                        "Browse the newest events of the queue and their failure headers.",
+                        "Check the logs of the consumer that writes to this queue."));
             } else if (size > 0) {
                 out.add(finding("dlq-inflow", Severity.INFO,
                         "Dead letter queue " + topic.name() + " holds messages",

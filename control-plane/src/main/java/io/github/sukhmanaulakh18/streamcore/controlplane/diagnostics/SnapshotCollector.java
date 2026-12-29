@@ -5,6 +5,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticS
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticSnapshot.GroupPartition;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticSnapshot.Limits;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticSnapshot.PartitionPart;
+import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticSnapshot.Recent;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticSnapshot.TopicPart;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.DlqRules;
 import io.github.sukhmanaulakh18.streamcore.controlplane.kafka.KafkaModels.ClusterInfo;
@@ -32,6 +33,9 @@ import org.apache.kafka.common.TopicPartition;
  * read is decided in the first sample (sorted by name, the first N), so both samples cover the same set.
  */
 final class SnapshotCollector {
+
+    /** How far back a dead letter queue's recent records are counted. */
+    static final Duration RECENT = Duration.ofMinutes(5);
 
     private final Duration window;
     private final int maxTopics;
@@ -71,7 +75,7 @@ final class SnapshotCollector {
         return new DiagnosticSnapshot(
                 clusterId, first.at(), second.at(), elapsed > 0 ? elapsed : window.toMillis(),
                 new ClusterPart(info.brokerCount(), info.controllerId()),
-                topics(first, second, dlqMarks), groups(groupIds, first, second),
+                withRecent(session, topics(first, second, dlqMarks), second.at()), groups(groupIds, first, second),
                 new Limits(maxTopics, maxGroups, allTopics.size() > maxTopics, allGroups.size() > maxGroups));
     }
 
@@ -107,6 +111,43 @@ final class SnapshotCollector {
                 .map(t -> new TopicPart(t.name(), false, !DlqRules.NO.equals(DlqRules.status(t.name(), dlqMarks.get(t.name()))),
                         t.partitions().stream().map(p -> partition(t.name(), p, first)).toList()))
                 .toList();
+    }
+
+    /**
+     * How many records each dead letter queue received in the {@link #RECENT} before {@code at}. A queue that gains a
+     * message every 20 seconds often shows no growth in a 15-second window; the time index shows it.
+     */
+    private static List<TopicPart> withRecent(KafkaSession session, List<TopicPart> topics, Instant at) {
+        Set<TopicPartition> dlqs = new HashSet<>();
+        topics.stream().filter(TopicPart::dlq).forEach(t -> t.partitions().stream()
+                .filter(p -> p.endOffset2() >= 0).forEach(p -> dlqs.add(new TopicPartition(t.name(), p.partition()))));
+        if (dlqs.isEmpty()) {
+            return topics;
+        }
+        Map<TopicPartition, Long> since;
+        try {
+            since = session.offsetsForTime(dlqs, at.minus(RECENT));
+        } catch (RuntimeException e) {
+            return topics; // optional: the two samples still judge the queue
+        }
+        return topics.stream().map(t -> {
+            if (!t.dlq()) {
+                return t;
+            }
+            long records = 0;
+            for (PartitionPart p : t.partitions()) {
+                Long offset = since.get(new TopicPartition(t.name(), p.partition()));
+                if (offset == null) {
+                    if (p.endOffset2() >= 0) {
+                        return t; // not answered for a readable partition: leave the count unknown
+                    }
+                    continue;
+                }
+                records += offset < 0 ? 0 : Math.max(0, p.endOffset2() - Math.max(offset, p.startOffset()));
+            }
+            return new TopicPart(t.name(), t.internal(), t.dlq(), t.partitions(),
+                    new Recent(RECENT.toSeconds(), records));
+        }).toList();
     }
 
     private static PartitionPart partition(String topic, PartitionMetadata p, Sample first) {

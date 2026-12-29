@@ -2,6 +2,7 @@ package io.github.sukhmanaulakh18.streamcore.controlplane;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticSnapshot;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -11,7 +12,9 @@ import java.util.stream.IntStream;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 class DiagnosticsApiTest extends IntegrationTestBase {
 
@@ -19,6 +22,11 @@ class DiagnosticsApiTest extends IntegrationTestBase {
     private static final String KEY = "DIAG-SECRET-KEY-7f3a91";
     private static final String TOPIC = "diag-orders-" + UUID.randomUUID().toString().substring(0, 8);
     private static final String GROUP = TOPIC + "-group";
+    /** Gets its messages before the report starts, so neither sample sees it grow. */
+    private static final String DLQ = TOPIC + ".dlq";
+
+    @Autowired
+    private JsonMapper appJson;
 
     @BeforeAll
     static void lagBehindAStoppedGroup() {
@@ -34,6 +42,8 @@ class DiagnosticsApiTest extends IntegrationTestBase {
             consumer.commitSync();
         }
         KafkaFixture.produce(TOPIC, IntStream.range(0, 7).mapToObj(i -> KafkaFixture.Rec.of(KEY, VALUE + i)).toList());
+        KafkaFixture.createTopic(DLQ, 1);
+        KafkaFixture.produce(DLQ, IntStream.range(0, 3).mapToObj(i -> KafkaFixture.Rec.of(KEY, VALUE + i)).toList());
     }
 
     private String diagnostics(String cluster) {
@@ -88,6 +98,16 @@ class DiagnosticsApiTest extends IntegrationTestBase {
                 .contains("\"metric\":\"total-lag\",\"value\":\"7\"")
                 .contains("\"topic\":\"" + TOPIC + "\",\"partition\":0");
 
+        JsonNode dlq = null;
+        for (JsonNode f : report.get("findings")) {
+            if (f.get("ruleId").asString().equals("dlq-inflow") && f.get("title").asString().contains(DLQ)) {
+                dlq = f;
+            }
+        }
+        assertThat(dlq).as(report.get("findings").toString()).isNotNull();
+        assertThat(dlq.get("severity").asString()).isEqualTo("WARNING");
+        assertThat(dlq.get("evidence").toString()).contains("\"metric\":\"records-last-5-minutes\",\"value\":\"3\"");
+
         String stored = ownerTx(workspaceId("local"), j -> j.sql("select snapshot::text || findings::text"
                         + " from diagnostic_reports where id = :id").param("id", UUID.fromString(id))
                 .query(String.class).single());
@@ -101,6 +121,21 @@ class DiagnosticsApiTest extends IntegrationTestBase {
         List<String> actions = ownerTx(workspaceId("local"), j -> j.sql(
                 "select action from audit_events where target = :id order by id").param("id", id).query(String.class).list());
         assertThat(actions).containsExactly("diagnostics.started", "diagnostics.finished");
+    }
+
+    /** Reports saved before the recent count existed have no "recent" field and must still open. */
+    @Test
+    void aSnapshotSavedWithoutTheRecentCountStillReads() {
+        String old = """
+                {"clusterId":"c","firstAt":"2026-12-01T00:00:00Z","secondAt":"2026-12-01T00:00:15Z","windowMillis":15000,
+                 "cluster":{"brokerCount":1,"controllerId":1},
+                 "topics":[{"name":"orders.dlq","internal":false,"dlq":true,"partitions":[{"partition":0,"leader":1,
+                   "replicas":[1],"isr":[1],"startOffset":0,"endOffset1":21,"endOffset2":21}]}],
+                 "groups":[],"limits":{"maxTopics":500,"maxGroups":200,"topicsCapped":false,"groupsCapped":false}}
+                """;
+        DiagnosticSnapshot s = appJson.readValue(old, DiagnosticSnapshot.class);
+        assertThat(s.topics().get(0).recent()).isNull();
+        assertThat(s.topics().get(0).partitions().get(0).endOffset2()).isEqualTo(21);
     }
 
     @Test

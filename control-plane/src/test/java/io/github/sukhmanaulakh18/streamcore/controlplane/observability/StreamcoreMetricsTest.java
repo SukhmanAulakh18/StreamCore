@@ -60,7 +60,8 @@ class StreamcoreMetricsTest {
         assertThat(registry.find("streamcore.kafka.admin").meters().stream()
                 .map(m -> m.getId().getTag("operation")).distinct())
                 .containsExactlyInAnyOrderElementsOf(List.of("open", "describe_cluster", "list_topics", "describe_topics",
-                        "topic_configs", "list_groups", "describe_groups", "committed_offsets", "end_offsets", "scan"));
+                        "topic_configs", "list_groups", "describe_groups", "committed_offsets", "end_offsets",
+                        "offsets_for_time", "scan"));
         assertThat(registry.timer("streamcore.kafka.admin", "operation", "scan", "outcome", "timeout").count()).isOne();
     }
 

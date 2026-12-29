@@ -10,9 +10,11 @@ import static io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Snap
 import static io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Snapshots.topics;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticSnapshot.GroupPart;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticSnapshot.PartitionPart;
+import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticSnapshot.TopicPart;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Finding.Evidence;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Finding.Severity;
 import java.util.List;
@@ -238,6 +240,23 @@ class RulesTest {
                 .satisfies(f -> assertThat(f.severity()).isEqualTo(Severity.INFO));
         assertThat(run(Rules.DLQ_INFLOW, topics(dlq("orders.dlq", partition(0, 0, 0))))).isEmpty();
         assertThat(run(Rules.DLQ_INFLOW, topics(topic("orders", partition(0, 10, 20))))).isEmpty();
+    }
+
+    /** One failure every 20 seconds often adds nothing in a 15-second window; the recent count still shows it. */
+    @Test
+    void aSlowlyGrowingDeadLetterQueueIsStillReceiving() {
+        TopicPart slow = new TopicPart("orders.dlq", false, true, List.of(partition(0, 21, 21)),
+                new DiagnosticSnapshot.Recent(300, 15));
+        assertThat(run(Rules.DLQ_INFLOW, topics(slow))).singleElement().satisfies(f -> {
+            assertThat(f.severity()).isEqualTo(Severity.WARNING);
+            assertThat(f.title()).isEqualTo("Dead letter queue orders.dlq is receiving messages");
+            assertThat(f.evidence()).extracting(Evidence::metric, Evidence::value)
+                    .containsExactly(tuple("records-last-5-minutes", "15"));
+        });
+        TopicPart quiet = new TopicPart("orders.dlq", false, true, List.of(partition(0, 21, 21)),
+                new DiagnosticSnapshot.Recent(300, 0));
+        assertThat(run(Rules.DLQ_INFLOW, topics(quiet))).singleElement()
+                .satisfies(f -> assertThat(f.severity()).isEqualTo(Severity.INFO));
     }
 
     @Test

@@ -2627,6 +2627,17 @@ components:
         internal: { type: boolean }
         dlq: { type: boolean }
         partitions: { type: array, items: { $ref: "#/components/schemas/DiagnosticPartitionPart" } }
+        recent:
+          description: >-
+            Dead letter queues only: records written in the `seconds` before the second sample, counted from the
+            broker's time index (record timestamps, which producers set). Null for other topics, when the broker did not
+            answer, and in reports made before 0.3.
+          type: [object, "null"]
+          additionalProperties: false
+          required: [seconds, records]
+          properties:
+            seconds: { type: integer, format: int64 }
+            records: { type: integer, format: int64 }
     DiagnosticPartitionPart:
       type: object
       description: An end offset is -1 when it could not be read.

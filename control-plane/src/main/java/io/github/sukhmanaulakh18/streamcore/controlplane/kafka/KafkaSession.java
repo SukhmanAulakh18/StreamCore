@@ -5,6 +5,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.kafka.KafkaModels.Group
 import io.github.sukhmanaulakh18.streamcore.controlplane.kafka.KafkaModels.RecordSink;
 import io.github.sukhmanaulakh18.streamcore.controlplane.kafka.KafkaModels.ScanResult;
 import io.github.sukhmanaulakh18.streamcore.controlplane.kafka.KafkaModels.TopicMetadata;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +39,12 @@ public interface KafkaSession extends AutoCloseable {
 
     /** Latest offsets; partitions of topics that no longer exist are left out. */
     Map<TopicPartition, Long> endOffsets(Collection<TopicPartition> partitions);
+
+    /**
+     * The first offset whose record timestamp is at or after {@code since}, from the broker's time index (no record is
+     * read); -1 when no record is that recent. Partitions of topics that no longer exist are left out.
+     */
+    Map<TopicPartition, Long> offsetsForTime(Collection<TopicPartition> partitions, Instant since);
 
     /**
      * Reads records of one partition from {@code fromOffset} (already clamped by the caller) up to {@code endOffset}
