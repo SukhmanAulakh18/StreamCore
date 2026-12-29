@@ -23,6 +23,7 @@ One version covers the repository. The tag is `vMAJOR.MINOR.PATCH`; a suffix suc
    git tag -s vX.Y.Z -m "StreamCore X.Y.Z"    # or -a without a signing key
    git push origin vX.Y.Z
    ```
+   Without Git: on GitHub, open **Releases**, then **Draft a new release**. Type `vX.Y.Z` as the tag and pick **Create new tag on publish**, target `main` (it must be the commit CI passed on), and choose **Publish release**. The new tag starts the workflow, which then adds the files and notes to that release.
 7. **After the first release only:** the new packages on ghcr.io (`streamcore-control-plane` and, from the first release that publishes it, `streamcore-demo-producer`) are private. In each package's settings on GitHub, make it public and check that it is linked to the repository. The [public demo](runbooks/public-demo.md) pulls both without signing in.
 8. Verify it as below, then set `gradle.properties` to the next `-SNAPSHOT` version.
 

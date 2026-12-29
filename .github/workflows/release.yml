@@ -203,5 +203,11 @@ jobs:
           NOTES
           flags=()
           if [[ $version == *-* ]]; then flags+=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "StreamCore $version" \
-            --notes-file notes.md "${flags[@]}"
+          # A release published on GitHub's website creates the tag that starts this workflow, so the release may exist.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+            gh release edit "$GITHUB_REF_NAME" --title "StreamCore $version" --notes-file notes.md "${flags[@]}"
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "StreamCore $version" \
+              --notes-file notes.md "${flags[@]}"
+          fi
