@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-29
+
 ### Public demo on AWS
 
 - `cloudshell-deploy.sh` puts a demo online from AWS CloudShell: Terraform, the stack over SSM, the URL and the one-time setup token ([runbook](docs/runbooks/public-demo.md), ADR-0036). Not yet run against AWS.
@@ -107,5 +109,6 @@ Before trying it, read the [known limitations](https://github.com/SukhmanAulakh1
 - Every Gradle dependency is pinned by its SHA-256 checksum, and CodeQL scans the Java and TypeScript code.
 - An OWASP ZAP baseline and API scan in CI, and a [threat-model review](https://github.com/SukhmanAulakh18/StreamCore/blob/main/docs/security/review-2026-12.md) that lists five gaps.
 
-[Unreleased]: https://github.com/SukhmanAulakh18/StreamCore/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/SukhmanAulakh18/StreamCore/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/SukhmanAulakh18/StreamCore/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/SukhmanAulakh18/StreamCore/releases/tag/v0.1.0
