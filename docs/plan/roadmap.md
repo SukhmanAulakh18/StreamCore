@@ -97,21 +97,27 @@ External testers (goal: 5, then 50), feedback loop, documented known limitations
 
 - **Design:** [ADR-0025](../adr/0025-public-release.md).
 - **M10.1, release artifacts:** one version from the Git tag, a changelog, and a release workflow that publishes multi-arch images by digest with build provenance and an SBOM, plus the CLI jar and checksums. Only the maintainer tags.
-- **M10.2, quickstart:** one page from `git clone` to topics and consumer lag, whose commands CI runs from a clean checkout. Status: [the page](../quickstart.md) and its CI job (`scripts/quickstart-check.sh`) are written; the check passed in a development sandbox with prebuilt images, and the job has not yet run in CI.
+  - Status: done on 2026-12-29. [0.2.0](https://github.com/SukhmanAulakh18/StreamCore/releases/tag/v0.2.0) is the first release: both images for amd64 and arm64 with provenance, SBOMs, the CLI jar and `SHA256SUMS`, published from the commit CI passed. 0.1.0 was prepared but never tagged.
+- **M10.2, quickstart:** one page from `git clone` to topics and consumer lag, whose commands CI runs from a clean checkout. Status: [the page](../quickstart.md) and its CI job (`scripts/quickstart-check.sh`) are written; the `quickstart` CI job runs it from a fresh clone on every push, and passes. Status: done.
 - **M10.3, feedback loop:** issue forms (bug, quickstart report, feature), a code of conduct, a support page and a triage guide. No telemetry.
+  - Status: done. Three issue forms, [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md), [SUPPORT.md](../../SUPPORT.md) and the [triage guide](../triage.md). No report has come in yet.
 - **M10.4, known limitations:** one page with everything recorded as not done or not verified, linked from the README, the quickstart and the release notes.
-- **M10.5, tester rounds:** 5 testers, then 50. Results are published only from real reports. The phase is done when v0.1.0 is released and 5 reports are recorded, with the 15-minute onboarding measure reported from them.
+  - Status: done. [The page](../known-limitations.md) is linked from all three.
+- **M10.5, tester rounds:** 5 testers, then 50. Results are published only from real reports. The phase is done when a release is out and 5 reports are recorded, with the 15-minute onboarding measure reported from them.
+  - Status: not started. 0.2.0 is out and can be tried without installing anything in [GitHub Codespaces](../deploy/codespaces.md); no tester report has been recorded.
 
 ## Phase 11: AI engineering 🟡
 Measure the optional diagnosis model, make its path observable and bounded, and guard it with a regression gate.
 
 - **Design:** [ADR-0027](../adr/0027-ai-engineering.md).
 - **M11.1, baseline:** case set v2 against the default model, scored on its held-out split, three runs per case, with scores next to the rules', tokens, cost and latency. The cost of one case is measured and approved before the full run.
+  - Status: not started. The `Model evaluation` workflow is ready, but has never run: the repository has no `ANTHROPIC_API_KEY` secret. Order: one case to measure its cost, then the held-out split with 3 runs, then commit `model-baseline.json` for M11.4.
 - **M11.2, evaluation set v2:** cases from real lab runs, at least ten injection cases across every text the model reads, and a held-out split for the published score.
   - Status: done on 2026-12-27. 45 cases (6 captured from real lab runs, 11 injection cases), a fixed held-out split of 13, and an injection metric for any system. The rules pass all 11 injection cases; the lab cases exposed two real rule misses, recorded in [the evaluation](../diagnostics/evaluation.md).
 - **M11.3, observable model path:** prompt caching checked by cached-token counts, per-report tokens, latency and cost in the console, GenAI metrics and traces with alerts, and an optional daily token budget per workspace.
   - Status: done on 2026-12-27. Prompt caching with a byte-stable prefix, per-report tokens, latency and estimated cost in the API and console, GenAI spans and metrics with two alerts, and an optional daily token budget. Whether caching takes effect is measured only by M11.1.
 - **M11.4, regression gate:** a workflow that runs the model evaluation weekly and on prompt or model changes, with a bounded cost, and fails on a score drop beyond the measured variance or on any failed injection case.
+  - Status: built on 2026-12-29, not yet running. The `gate` job runs weekly and on pushes that change the model path, rules, runbooks, cases or scoring, capped at 30 cases; it fails on a drop beyond each score's tolerance, a failed injection case or a case without an answer ([how it works](../diagnostics/evaluation.md#model-regression-gate-m114)). Tested with a fake model. Until M11.1 commits a baseline it skips and costs nothing.
 - **Agent access:** [ADR-0028](../adr/0028-agent-access-mcp.md), from the [research note](../research/enterprise-and-ai-2026.md).
 - **M11.5, MCP server:** a read-only, stateless MCP endpoint behind personal access tokens, with the token's workspace and role, no payloads or credentials, every call audited.
   - Status: done on 2026-12-28. `POST /mcp` serves seven tools over MCP 2026-07-28 and the older initialize-based revisions to personal access tokens, with audit, metrics, a per-instance rate limit and a client config in the console; it is tested with the SDK clients, and no third-party assistant has been tried by hand.
