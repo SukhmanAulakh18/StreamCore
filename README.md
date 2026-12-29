@@ -268,6 +268,8 @@ docker compose up -d --build --wait
 
 Open <http://localhost:8080> and register. The first account owns the workspace `local`, where a demo cluster with topics, consumer groups and lag is already registered.
 
+No Docker? [GitHub Codespaces](docs/deploy/codespaces.md) runs the same stack in the browser from the release images, with nothing to install.
+
 The [quickstart](docs/quickstart.md) has the full path: what you need, what to expect at each step, connecting your own cluster and troubleshooting.
 
 ### Build and run the engine
@@ -316,7 +318,7 @@ docker-compose.yml  local stack: Kafka, PostgreSQL, control plane, demo producer
 | Control plane and console | [Control plane](docs/control-plane/README.md), [OpenAPI](docs/api/openapi.yaml), [console](docs/console/README.md), [Docker Compose](docs/deploy/compose.md), [demo producer](demo-producer/README.md) |
 | Reliability lab | [Lab guide](docs/lab/README.md) |
 | Diagnostics | [Rules and API](docs/diagnostics/README.md), [evaluation](docs/diagnostics/evaluation.md) |
-| Deploy and operate | [Production stack](docs/deploy/production.md), [observability](docs/deploy/observability.md), [AWS](docs/deploy/aws.md), [public demo on AWS](docs/runbooks/public-demo.md), [runbooks](docs/runbooks/README.md) |
+| Deploy and operate | [Production stack](docs/deploy/production.md), [observability](docs/deploy/observability.md), [AWS](docs/deploy/aws.md), [Codespaces](docs/deploy/codespaces.md), [public demo on AWS](docs/runbooks/public-demo.md), [runbooks](docs/runbooks/README.md) |
 | API and CLI | [API reference](docs/api/README.md) (the running app serves its OpenAPI file at `/openapi.yaml`), [CLI](docs/cli/README.md) |
 | Benchmarks | [Method](docs/benchmarks/README.md), [all results](docs/benchmarks/results.md) |
 | Security | [Threat model](docs/security/threat-model.md), [review 2026-12](docs/security/review-2026-12.md), [scan results](docs/security/scan-results.md), [SECURITY.md](SECURITY.md) |

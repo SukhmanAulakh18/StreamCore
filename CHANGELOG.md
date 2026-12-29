@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+
+- GitHub Codespaces setup (`.devcontainer/`): starts the 0.2.0 release images with Kafka and the demo producer, a key and setup token made for that codespace, and Secure cookies ([docs/deploy/codespaces.md](docs/deploy/codespaces.md)).
+
 ## [0.2.0] - 2026-12-29
 
 ### Public demo on AWS

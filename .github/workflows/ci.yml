@@ -141,6 +141,10 @@ jobs:
         run: scripts/cloudshell-deploy-test.sh
       - name: Production Compose file
         run: STREAMCORE_DOMAIN=localhost docker compose -f deploy/production/compose.yaml --profile observability config -q
+      - name: Codespaces Compose overlay
+        run: >-
+          STREAMCORE_KEYRING=ci-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= STREAMCORE_SETUP_TOKEN=ci
+          docker compose -f docker-compose.yml -f .devcontainer/compose.codespaces.yaml config -q
       - name: Caddy configuration
         run: >-
           docker run --rm -e STREAMCORE_DOMAIN=localhost -v "$PWD/deploy/production/caddy:/etc/caddy:ro"

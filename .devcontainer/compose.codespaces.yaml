@@ -1,0 +1,12 @@
+# Overlay for GitHub Codespaces (docs/deploy/codespaces.md): the published 0.2.0 images, a keyring and a setup token
+# made for this codespace by .devcontainer/setup.sh, and secure cookies, since the forwarded address is HTTPS.
+services:
+  app:
+    image: ghcr.io/sukhmanaulakh18/streamcore-control-plane:0.2.0@sha256:b0db91384dd732410f31ec397c0f6c6c1fc3573eb2f91e862b5440d2f4420ba6
+    environment:
+      STREAMCORE_KEYRING: ${STREAMCORE_KEYRING:?run bash .devcontainer/setup.sh first}
+      STREAMCORE_SETUP_TOKEN: ${STREAMCORE_SETUP_TOKEN:?run bash .devcontainer/setup.sh first}
+      STREAMCORE_AUTH_REGISTRATION: first-user-only
+      STREAMCORE_AUTH_SECURE_COOKIE: "true"
+  demo-producer:
+    image: ghcr.io/sukhmanaulakh18/streamcore-demo-producer:0.2.0@sha256:b59f3e05c1b4067d647d6211b38f4cf399ef21929be3343f0569de599a6a295f

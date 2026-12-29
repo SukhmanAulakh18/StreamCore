@@ -1,0 +1,17 @@
+{
+  // Runs the StreamCore demo in GitHub Codespaces from the published release images (docs/deploy/codespaces.md).
+  "name": "StreamCore demo",
+  "image": "mcr.microsoft.com/devcontainers/base:2-ubuntu-24.04@sha256:d94c97dd9cacf183d0a6fd12a8e87b526e9e928307674ae9c94139139c0c6eae",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker@sha256:25b9f05705ffba7dbe503230ac76081419306f8c8bc88e0ce78c4ecd99a0c78c": {}
+  },
+  "hostRequirements": { "cpus": 2, "memory": "8gb" },
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "postStartCommand": "bash .devcontainer/start.sh",
+  "forwardPorts": [8080],
+  "portsAttributes": {
+    "8080": { "label": "StreamCore console", "onAutoForward": "notify" }
+  },
+  // Kafka, Postgres and the rest stay unforwarded.
+  "otherPortsAttributes": { "onAutoForward": "ignore" }
+}
