@@ -1,0 +1,97 @@
+# Public demo overlay (docs/runbooks/public-demo.md): a single-node Kafka and the demo producer next to the production
+# stack, so topics, lag, dead letters and diagnosis show data at once. It is not a place for real data.
+# Use it with compose.yaml, for example in .env:  COMPOSE_FILE=compose.yaml:demo.compose.yaml
+#
+# Kafka publishes no port and sits on a network with no route in or out; only the app and the producer join it.
+services:
+  app:
+    environment:
+      # The demo broker, plus whatever STREAMCORE_ALLOWED_HOSTS names in .env.
+      STREAMCORE_ALLOWED_HOSTS: kafka${STREAMCORE_ALLOWED_HOSTS:+,${STREAMCORE_ALLOWED_HOSTS}}
+      # Registered in workspace 'local', which the first account (the setup token) owns. Sandbox: it may be written to.
+      STREAMCORE_SEEDCLUSTERS_0_NAME: demo-kafka
+      STREAMCORE_SEEDCLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+      STREAMCORE_SEEDCLUSTERS_0_SANDBOX: "true"
+    networks:
+      - demo
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  kafka:
+    image: apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
+    restart: unless-stopped
+    init: true
+    mem_limit: 768m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      # Bounded memory: the demo sends about 20 records a second.
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx384m
+      # Bounded disk: a partition keeps at most about 64 MiB plus one segment (16 MiB), and no segment older than a
+      # day. The offsets topic is compacted with small segments.
+      KAFKA_LOG_RETENTION_HOURS: "24"
+      KAFKA_LOG_ROLL_HOURS: "6"
+      KAFKA_LOG_RETENTION_BYTES: "67108864"
+      KAFKA_LOG_SEGMENT_BYTES: "16777216"
+      KAFKA_OFFSETS_TOPIC_NUM_PARTITIONS: "3"
+      KAFKA_OFFSETS_TOPIC_SEGMENT_BYTES: "16777216"
+    networks:
+      - demo
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      # The check is its own JVM inside the same memory limit, so it gets a small heap.
+      test: ["CMD-SHELL", "KAFKA_HEAP_OPTS=-Xmx64m /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092"]
+      interval: 30s
+      timeout: 20s
+      retries: 6
+      start_period: 60s
+      start_interval: 5s
+
+  demo-producer:
+    image: ${STREAMCORE_DEMO_IMAGE:-streamcore/demo-producer:local}
+    build:
+      context: ../..
+      dockerfile: demo-producer/Dockerfile
+    restart: unless-stopped
+    init: true
+    mem_limit: 256m
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      JAVA_OPTS: -Xmx96m
+    networks:
+      - demo
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+networks:
+  demo:
+    internal: true
+
+volumes:
+  kafka-data:

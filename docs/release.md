@@ -23,7 +23,7 @@ One version covers the repository. The tag is `vMAJOR.MINOR.PATCH`; a suffix suc
    git tag -s vX.Y.Z -m "StreamCore X.Y.Z"    # or -a without a signing key
    git push origin vX.Y.Z
    ```
-7. **After the first release only:** the new package on ghcr.io is private. In its settings on GitHub, make it public and check that it is linked to the repository.
+7. **After the first release only:** the new packages on ghcr.io (`streamcore-control-plane` and, from the first release that publishes it, `streamcore-demo-producer`) are private. In each package's settings on GitHub, make it public and check that it is linked to the repository. The [public demo](runbooks/public-demo.md) pulls both without signing in.
 8. Verify it as below, then set `gradle.properties` to the next `-SNAPSHOT` version.
 
 ## Upgrades
@@ -39,10 +39,10 @@ It covers the dev Compose stack with one instance, not rolling upgrades, downgra
 [`release.yml`](../.github/workflows/release.yml) runs on the pushed tag:
 
 1. **verify:** checks the versions and the changelog section, that CI passed on the commit, lints the workflows and release scripts, runs the console tests and `./gradlew build`, and produces `streamcore-cli-X.Y.Z.jar`, the CycloneDX SBOM of the control plane jar and `SHA256SUMS`.
-2. **image:** builds `linux/amd64` and `linux/arm64` images, pushes `ghcr.io/sukhmanaulakh18/streamcore-control-plane:X.Y.Z`, and attests the build provenance and the SBOM for the image digest, signed with the workflow's OIDC identity (no stored signing key).
+2. **image:** builds `linux/amd64` and `linux/arm64` images, pushes `ghcr.io/sukhmanaulakh18/streamcore-control-plane:X.Y.Z`, and attests the build provenance and the SBOM for the image digest, signed with the workflow's OIDC identity (no stored signing key). The demo producer is published and attested the same way as `ghcr.io/sukhmanaulakh18/streamcore-demo-producer:X.Y.Z`.
 3. **release:** creates the GitHub release with the notes, the image digest and the three files; a pre-release tag is marked as one.
 
-The SBOM lists the Java dependencies of the control plane jar, not the packages of the base image. `SHA256SUMS` detects a damaged download; it is not itself signed.
+Each SBOM lists the Java dependencies of its image, not the packages of the base image. `SHA256SUMS` detects a damaged download; it is not itself signed.
 
 ## Verify a release
 

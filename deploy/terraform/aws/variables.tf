@@ -30,6 +30,12 @@ variable "instance_type" {
   }
 }
 
+variable "demo" {
+  description = "Prepare the host for the public demo (a Kafka broker and a producer next to the stack) with a 2 GiB swap file on first boot. The default instance_type is enough for it; deploy/production/demo.compose.yaml starts the demo."
+  type        = bool
+  default     = false
+}
+
 variable "root_volume_gb" {
   description = "Size of the encrypted gp3 root volume in GiB. It holds the OS, images and the database."
   type        = number
@@ -42,11 +48,12 @@ variable "root_volume_gb" {
 }
 
 variable "domain_name" {
-  description = "DNS name that Caddy serves over HTTPS. Terraform does not create the record: point it at the Elastic IP yourself."
+  description = "DNS name that Caddy serves over HTTPS. Terraform does not create the record: point it at the Elastic IP yourself. Null uses <Elastic IP with hyphens>.sslip.io, a third-party DNS name that needs no record."
   type        = string
+  default     = null
 
   validation {
-    condition     = can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", var.domain_name))
+    condition     = var.domain_name == null || can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", var.domain_name))
     error_message = "domain_name must be a lowercase fully qualified name, for example streamcore.example.com."
   }
 }

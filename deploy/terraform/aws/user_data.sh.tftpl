@@ -49,6 +49,18 @@ if [ "$(/usr/local/bin/age --version 2>/dev/null)" != v1.4.0 ]; then
 fi
 /usr/local/bin/age --version
 
+%{ if demo ~}
+# Headroom for the demo's Kafka broker on a 2 GiB host (docs/runbooks/public-demo.md).
+if [ ! -e /swapfile ]; then
+  dd if=/dev/zero of=/swapfile.new bs=1M count=2048
+  chmod 600 /swapfile.new
+  mkswap /swapfile.new
+  mv /swapfile.new /swapfile
+fi
+grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >>/etc/fstab
+swapon -a
+
+%{ endif ~}
 install -d -m 0750 /opt/streamcore /opt/streamcore/app
 install -d -m 0700 /opt/streamcore/secrets /opt/streamcore/backups /opt/streamcore/anchors
 

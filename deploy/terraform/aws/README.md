@@ -27,7 +27,7 @@ Design notes:
 
 - Terraform 1.9 or newer (checked with 1.17.3). S3 state locking with `use_lockfile` needs 1.11 or newer.
 - An AWS account and credentials allowed to manage VPC, EC2, IAM, S3 and Budgets resources.
-- A domain name you control.
+- A domain name you control, or none: without `domain_name` the name is `<Elastic IP with hyphens>.sslip.io` ([public demo](../../../docs/runbooks/public-demo.md), which runs all of this from CloudShell).
 - For shell access: the AWS CLI and its Session Manager plugin.
 
 ## Apply
@@ -43,11 +43,12 @@ terraform apply tfplan
 | Variable | Default | Meaning |
 |---|---|---|
 | `region` | none | AWS region |
-| `domain_name` | none | Name Caddy will serve |
+| `domain_name` | `null` | Name Caddy will serve; `null` uses `<Elastic IP with hyphens>.sslip.io` |
 | `budget_monthly_usd` | none | Monthly budget in USD |
 | `budget_alert_emails` | none | 1 to 10 alert recipients |
 | `name` | `streamcore` | Resource name prefix |
 | `instance_type` | `t4g.small` | Graviton types only |
+| `demo` | `false` | Adds a 2 GiB swap file on first boot, for the [public demo](../../../docs/runbooks/public-demo.md#sizing) |
 | `root_volume_gb` | `20` | Root volume size |
 | `backup_retention_days` | `30` | Days before a backup object expires |
 | `backup_noncurrent_days` | `30` | Days an expired or overwritten version is kept |
@@ -56,7 +57,7 @@ terraform apply tfplan
 | `allowed_ingress_cidrs` | `["0.0.0.0/0"]` | Who may reach 80 and 443 |
 | `tags` | `{}` | Extra tags |
 
-Then create a DNS `A` record for `domain_name` pointing at the `public_ip` output. If you narrow `allowed_ingress_cidrs`, Caddy's HTTP and TLS certificate challenges will fail unless the certificate authority can still reach the host; you then need another way to get a certificate.
+If you set `domain_name`, create a DNS `A` record for it pointing at the `public_ip` output. The `url` output is the console's address. If you narrow `allowed_ingress_cidrs`, Caddy's HTTP and TLS certificate challenges will fail unless the certificate authority can still reach the host; you then need another way to get a certificate.
 
 Whether 2 GiB of memory (`t4g.small`) is enough for the production stack, with or without the observability profile, has not been measured.
 
@@ -144,6 +145,8 @@ Not in the total, because they depend on use:
 | S3 GET and other requests | $0.004 per 10,000 |
 | Data transfer out to the internet, first 10 TB, beyond the free tier | $0.09 per GB |
 | T4g surplus CPU credits (T4g runs in unlimited mode by default) | $0.04 per vCPU-hour |
+
+A `t4g.medium` ($0.0336 per hour, read 2026-12-29) makes the fixed total $29.78.
 
 Data transfer to your Kafka cluster, KMS (if used) and any Session Manager logging are not estimated.
 

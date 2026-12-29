@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Public demo on AWS
+
+- `cloudshell-deploy.sh` puts a demo online from AWS CloudShell: Terraform, the stack over SSM, the URL and the one-time setup token ([runbook](docs/runbooks/public-demo.md), ADR-0036). Not yet run against AWS.
+- `deploy/production/demo.compose.yaml` adds a private single-node Kafka and the demo producer to the production stack; CI starts it.
+- Terraform: `domain_name` is optional (`<Elastic IP>.sslip.io`), new `demo` variable and `url` output; the Elastic IP is attached by an association.
+- Releases also publish the demo producer image (amd64 and arm64) with provenance and SBOM attestations.
+
 ### Walkthrough fixes: console and audit log
 
 - Console: on narrow screens, lists with actions (clusters, members, invites, API keys, access tokens, webhooks, SCIM groups, audit) show one card per row, so no action is off the side.

@@ -1,3 +1,8 @@
+locals {
+  # sslip.io resolves a-b-c-d.sslip.io to a.b.c.d, so no DNS record is needed (ADR-0036).
+  site_name = var.domain_name != null ? var.domain_name : "${replace(aws_eip.host.public_ip, ".", "-")}.sslip.io"
+}
+
 # Latest Amazon Linux 2023 arm64 AMI, published by AWS as a public SSM parameter.
 data "aws_ssm_parameter" "al2023" {
   name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"
@@ -34,12 +39,13 @@ resource "aws_instance" "host" {
   }
 
   user_data = templatefile("${path.module}/user_data.sh.tftpl", {
-    domain_name   = var.domain_name
+    domain_name   = local.site_name
     region        = var.region
     backup_bucket = aws_s3_bucket.backups.bucket
     backup_prefix = local.backup_prefix
     anchor_bucket = aws_s3_bucket.anchors.bucket
     anchor_prefix = local.anchor_prefix
+    demo          = var.demo
   })
 
   tags = { Name = var.name }
@@ -59,11 +65,17 @@ resource "aws_instance" "host" {
   ]
 }
 
+# The address comes first and is associated afterwards: the instance's user data names the site, which may be derived
+# from the address, so the address must not depend on the instance.
 resource "aws_eip" "host" {
-  domain   = "vpc"
-  instance = aws_instance.host.id
+  domain = "vpc"
 
   tags = { Name = var.name }
 
   depends_on = [aws_internet_gateway.this]
+}
+
+resource "aws_eip_association" "host" {
+  instance_id   = aws_instance.host.id
+  allocation_id = aws_eip.host.id
 }

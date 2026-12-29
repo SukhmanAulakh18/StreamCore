@@ -13,6 +13,7 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/sukhmanaulakh18/streamcore-control-plane
+  DEMO_IMAGE: ghcr.io/sukhmanaulakh18/streamcore-demo-producer
 
 jobs:
   verify:
@@ -61,13 +62,15 @@ jobs:
           cache-disabled: true # release outputs are built from the sources, not from a cache
       - name: Build, test, CLI jar and SBOM
         run: |
-          ./gradlew build :cli:releaseJar :control-plane:cyclonedxDirectBom -Pversion="${GITHUB_REF_NAME#v}" --no-daemon
+          ./gradlew build :cli:releaseJar :control-plane:cyclonedxDirectBom :demo-producer:cyclonedxDirectBom \
+            -Pversion="${GITHUB_REF_NAME#v}" --no-daemon
       - name: Release files and checksums
         run: |
           version=${GITHUB_REF_NAME#v}
           mkdir dist
           cp "cli/build/libs/streamcore-cli-$version.jar" dist/
           cp control-plane/build/reports/cyclonedx-direct/bom.json "dist/streamcore-control-plane-$version.cdx.json"
+          cp demo-producer/build/reports/cyclonedx-direct/bom.json "dist/streamcore-demo-producer-$version.cdx.json"
           cd dist
           sha256sum -- * > SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -87,6 +90,7 @@ jobs:
       attestations: write
     outputs:
       digest: ${{ steps.build.outputs.digest }}
+      demo-digest: ${{ steps.demo.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -134,6 +138,36 @@ jobs:
           sbom-path: dist/streamcore-control-plane-${{ env.VERSION }}.cdx.json
           push-to-registry: true
 
+      # The demo producer (deploy/production/demo.compose.yaml) gets the same platforms and attestations.
+      - name: Build and push the multi-arch demo producer image
+        id: demo
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: demo-producer/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.DEMO_IMAGE }}:${{ env.VERSION }}
+          build-args: VERSION=${{ env.VERSION }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.licenses=Apache-2.0
+      - name: Attest the demo producer build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.DEMO_IMAGE }}
+          subject-digest: ${{ steps.demo.outputs.digest }}
+          push-to-registry: true
+      - name: Attest the demo producer SBOM
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-name: ${{ env.DEMO_IMAGE }}
+          subject-digest: ${{ steps.demo.outputs.digest }}
+          sbom-path: dist/streamcore-demo-producer-${{ env.VERSION }}.cdx.json
+          push-to-registry: true
+
   release:
     needs: [verify, image]
     runs-on: ubuntu-latest
@@ -150,6 +184,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DIGEST: ${{ needs.image.outputs.digest }}
+          DEMO_DIGEST: ${{ needs.image.outputs.demo-digest }}
         run: |
           version=${GITHUB_REF_NAME#v}
           (cd dist && sha256sum -c SHA256SUMS)
@@ -161,6 +196,8 @@ jobs:
           \`$IMAGE@$DIGEST\`
 
           Verify it: \`gh attestation verify oci://$IMAGE@$DIGEST --owner SukhmanAulakh18\`
+
+          Demo producer (public demo only): \`$DEMO_IMAGE@$DEMO_DIGEST\`
 
           [Known limitations]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/known-limitations.md)
           NOTES

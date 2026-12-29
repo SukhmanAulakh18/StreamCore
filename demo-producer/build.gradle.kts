@@ -1,5 +1,6 @@
 plugins {
     application
+    alias(libs.plugins.cyclonedx)
 }
 
 java {
@@ -44,4 +45,9 @@ tasks.register("resolveDependencies") {
         cfg.get().incoming.artifactView { componentFilter { it is org.gradle.api.artifacts.component.ModuleComponentIdentifier } }.files
     }
     doLast { external.forEach { it.files } }
+}
+
+// SBOM of what the image ships (./gradlew :demo-producer:cyclonedxDirectBom, run by the release workflow).
+tasks.cyclonedxDirectBom {
+    includeConfigs.set(listOf("runtimeClasspath"))
 }

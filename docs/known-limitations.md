@@ -72,7 +72,7 @@ Contents: [Experimental engine](#experimental-engine) · [Control plane and cons
 
 ## Deploy and operations
 
-- Nothing has been applied in a real AWS account: `plan`, `apply`, the first-boot script, Session Manager, the IAM permissions, budget emails and certificate issuance are not verified. Affects testers: no. Source: [what was checked](../deploy/terraform/aws/README.md#what-was-checked).
+- Nothing has been applied in a real AWS account: `plan`, `apply`, the first-boot script, Session Manager, the IAM permissions, budget emails and certificate issuance are not verified. The same holds for the [public demo script](runbooks/public-demo.md#not-verified) (CloudShell, Run Command, the image pull, `sslip.io`). Affects testers: no. Source: [what was checked](../deploy/terraform/aws/README.md#what-was-checked).
 - No certificate has been requested from a public certificate authority; only the test-only internal CA ran. Affects testers: no. Source: [certificates runbook](runbooks/certificates.md#not-verified), [what was exercised](deploy/production.md#what-was-exercised).
 - The production stack was exercised locally on amd64 only. arm64, the S3 upload and download, the systemd timer on a host and building the image through the Compose file were not exercised. Affects testers: no. Source: [what was exercised](deploy/production.md#what-was-exercised), [backup runbook](runbooks/backup-and-restore.md#not-verified).
 - A full run of the local Compose stack on ARM machines (for example Apple Silicon) has not been tested. Affects testers: yes. Source: [troubleshooting](deploy/compose.md#troubleshooting).
@@ -111,6 +111,7 @@ Contents: [Experimental engine](#experimental-engine) · [Control plane and cons
 - The diagnostics model was not run against a real model in the security review. Affects testers: no. Source: [review](security/review-2026-12.md).
 - The dynamic scan does not cover session-only operations, attaches no Kafka broker and does not scan the observability profile. Affects testers: no. Source: [scope limits](security/scan-results.md#scope-limits).
 - The dynamic scan accepts some Low and Informational findings; no High or Medium finding appeared. Affects testers: no. Source: [accepted findings](security/scan-results.md#accepted-findings).
+- The public demo trusts the third-party DNS service `sslip.io` for its name, has no backups and runs one Kafka broker. Affects testers: no. Source: [ADR-0036](adr/0036-public-demo-on-aws.md), T-37.
 - The AWS controls (open ports, IAM, instance metadata) are checked statically only, and budget alert delivery is not verified. Affects testers: no. Source: [AWS threats](security/threat-model.md#aws-environment-m93).
 - Egress from the AWS host is open and OS patching is the operator's job. A host-network container or host process can still get instance role credentials. Affects testers: no. Source: [AWS threats](security/threat-model.md#aws-environment-m93).
 - A compromised host OS, malicious operators of a self-hosted install and side-channel attacks are out of scope. Affects testers: no. Source: [out of scope](security/threat-model.md#out-of-scope-for-now).
@@ -124,7 +125,7 @@ Contents: [Experimental engine](#experimental-engine) · [Control plane and cons
 - Not measured: more than one partition or topic under load, or record sizes other than 1 KiB in the load generator. Affects testers: no. Source: [never measured](benchmarks/results.md#never-measured).
 - Throughput and latency of the replicated engine were not measured; the fault soak is not a benchmark. Affects testers: no. Source: [never measured](benchmarks/results.md#never-measured).
 - Latency and load of the control plane, its API and the console were not measured. Affects testers: yes. Source: [never measured](benchmarks/results.md#never-measured).
-- Nothing was measured on real hardware or a cloud instance, including whether a `t4g.small` has enough memory for the production stack. Affects testers: no. Source: [never measured](benchmarks/results.md#never-measured), [AWS](../deploy/terraform/aws/README.md#install-the-stack).
+- Nothing was measured on real hardware or a cloud instance, including whether a `t4g.small` has enough memory for the production stack (the [public demo](runbooks/public-demo.md#sizing) was sized from a local amd64 measurement). Affects testers: no. Source: [never measured](benchmarks/results.md#never-measured), [AWS](../deploy/terraform/aws/README.md#install-the-stack).
 - There is no comparison with Kafka or any other system. Affects testers: no. Source: [never measured](benchmarks/results.md#never-measured).
 - async-profiler was not run (the sandbox kernel blocks perf events), fsync-policy load runs were not done, and the cause of a pause of about 40 ms seen in every load run is not known. Affects testers: no. Source: [roadmap, Phase 6](plan/roadmap.md#phase-6-benchmarks-profiling-measured-optimisation-).
 

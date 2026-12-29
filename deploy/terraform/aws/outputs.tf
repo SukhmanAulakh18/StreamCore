@@ -4,13 +4,18 @@ output "instance_id" {
 }
 
 output "public_ip" {
-  description = "Elastic IP of the host. Point the domain_name A record here."
+  description = "Elastic IP of the host. Point the domain_name A record here, if you set domain_name."
   value       = aws_eip.host.public_ip
 }
 
 output "domain_name" {
   description = "DNS name the production stack is meant to serve."
-  value       = var.domain_name
+  value       = local.site_name
+}
+
+output "url" {
+  description = "Address of the console once the stack is installed."
+  value       = "https://${local.site_name}"
 }
 
 output "backup_bucket" {

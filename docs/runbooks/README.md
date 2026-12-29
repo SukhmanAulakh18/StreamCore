@@ -12,6 +12,7 @@ Each runbook for the StreamCore host ends with what has not been exercised. None
 
 | Runbook | Come here when |
 |---|---|
+| [public-demo.md](public-demo.md) | Putting a public demo on AWS from CloudShell, updating it or tearing it down |
 | [install.md](install.md) | Setting up a new host |
 | [upgrade.md](upgrade.md) | Moving to a new version |
 | [backup-and-restore.md](backup-and-restore.md) | Setting up backups, a failed `streamcore-backup` unit, data loss, a restore drill |

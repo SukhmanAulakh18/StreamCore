@@ -137,6 +137,8 @@ jobs:
         run: |
           pipx install shellcheck-py==0.12.0.1
           git ls-files -z '*.sh' | xargs -0 shellcheck -x -P SCRIPTDIR
+      - name: CloudShell deploy script arguments
+        run: scripts/cloudshell-deploy-test.sh
       - name: Production Compose file
         run: STREAMCORE_DOMAIN=localhost docker compose -f deploy/production/compose.yaml --profile observability config -q
       - name: Caddy configuration
@@ -148,24 +150,30 @@ jobs:
   security:
     needs: [build, console]
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Build the control plane image
+      - name: Build the control plane and demo producer images
         # Bake resolves build contexts from the repository root, so build from the dev compose file: same Dockerfile, same tag.
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
         with:
           source: .
           files: docker-compose.yml
-          targets: app
+          targets: app,demo-producer
           load: true
           set: |
             app.cache-from=type=gha,scope=app
+            demo-producer.cache-from=type=gha,scope=demo-producer
       - name: OWASP ZAP baseline and API scan against the production stack
         env:
           STREAMCORE_IMAGE: streamcore/control-plane:local
         run: scripts/security-scan.sh
+      - name: The production stack with the public demo starts and sees its cluster
+        env:
+          STREAMCORE_IMAGE: streamcore/control-plane:local
+          STREAMCORE_DEMO_IMAGE: streamcore/demo-producer:local
+        run: scripts/demo-stack-check.sh
       - name: Upload the scan reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
