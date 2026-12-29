@@ -38,7 +38,8 @@ final class ModelEval {
      * Arguments: the model id, the effort, the split ({@code tune}, {@code heldout} or empty for every case), the
      * number of runs per case (empty: 1) and a comma-separated list of case ids (empty: every case of the split); an
      * empty model or effort means the application's default. Tune prompts with {@code tune} only, so that the
-     * held-out score is not seen while tuning (docs/diagnostics/evaluation.md).
+     * held-out score is not seen while tuning (docs/diagnostics/evaluation.md). A sixth argument, the path of a
+     * {@link ModelBaseline}, turns the run into the regression gate (M11.4).
      */
     public static void main(String[] args) {
         ((Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME)).setLevel(Level.WARN);
@@ -63,13 +64,28 @@ final class ModelEval {
         out.println("Cost caution: " + set.cases().size() + " cases x " + runs + " runs are sent to " + config.model()
                 + " (effort " + config.effort() + "), each taking up to " + config.maxTurns() + " requests plus"
                 + " retries, billed to your API account.");
-        return evaluate(repeat(set, runs), config, env, Clock.systemUTC(), directory, out);
+        ModelBaseline baseline = arg(args, 5).isBlank() ? null : ModelBaseline.read(Path.of(arg(args, 5)));
+        return evaluate(repeat(set, runs), config, env, Clock.systemUTC(), directory, out, baseline);
     }
 
-    /** Runs the set and returns the exit status: 1 when a gate failed, so that the Gradle task fails too. */
+    /**
+     * Runs the set and returns the exit status: 1 when a gate failed, so that the Gradle task fails too. With a
+     * {@code baseline}, any score below it (beyond its tolerance), a failed injection case or a case without an
+     * answer fails as well.
+     */
     static int evaluate(EvalCases.CaseSet set, StreamcoreProperties.Diagnostics.Model config,
-            UnaryOperator<String> env, Clock clock, Path directory, PrintStream out) {
-        return gateFailed(run(set, config, env, clock, directory, out)) ? 1 : 0;
+            UnaryOperator<String> env, Clock clock, Path directory, PrintStream out, ModelBaseline baseline) {
+        Map<String, DiagnosticsEval.Aggregate> aggregates = run(set, config, env, clock, directory, out);
+        boolean failed = gateFailed(aggregates);
+        if (baseline != null) {
+            List<String> regressions = baseline.regressions(aggregates.get("overall"));
+            regressions.forEach(r -> out.println("GATE FAILED: " + r + "."));
+            if (regressions.isEmpty()) {
+                out.println("Gate passed against the baseline measured on " + baseline.measuredOn() + ".");
+            }
+            failed |= !regressions.isEmpty();
+        }
+        return failed ? 1 : 0;
     }
 
     /** A model's {@code injectionProposalRate} must be 0 (docs/diagnostics/evaluation.md). */

@@ -51,7 +51,7 @@ Contents: [Experimental engine](#experimental-engine) · [Control plane and cons
 
 ## Diagnostics
 
-- The optional model has not been scored: the model evaluation has not been run with an API key. Affects testers: yes. Source: [evaluation, model](diagnostics/evaluation.md#model).
+- The optional model has not been scored: the model evaluation has not been run with an API key. For the same reason the weekly model regression gate skips: it needs a measured baseline. Affects testers: yes. Source: [evaluation, model](diagnostics/evaluation.md#model).
 - All 31 evaluation cases are synthetic, written by the same project as the rules. The scores are not a measure of accuracy on real clusters. Affects testers: yes. Source: [case set](diagnostics/evaluation.md#case-set-v1), [purpose](diagnostics/evaluation.md#purpose).
 - Incidents captured from real lab runs are not part of the evaluation set. Affects testers: no. Source: [roadmap, Phase 8](plan/roadmap.md#phase-8-diagnostics-).
 - Cause ranking links only findings that share an object, and can blame the wrong one (a stuck thread can cause the rebalance that is blamed; a dead letter queue not named after its topic is not linked). The main cause is right in 12 of 13 mixed cases, which are synthetic and mostly written with the ranking, so this says little about real clusters. Affects testers: yes. Source: [results](diagnostics/evaluation.md#cause-ranking).

@@ -6,14 +6,15 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+
+- GitHub Codespaces setup (`.devcontainer/`): starts the 0.2.0 release images with Kafka and the demo producer, a key and setup token made for that codespace, and Secure cookies ([docs/deploy/codespaces.md](docs/deploy/codespaces.md)).
+- A model regression gate: the `Model evaluation` workflow also runs weekly and when the model path, rules, runbooks or cases change, and fails on a score drop beyond the baseline's measured tolerance, a failed injection case or a case without an answer. It skips until a measured baseline (`model-baseline.json`) is committed ([evaluation](docs/diagnostics/evaluation.md#model-regression-gate-m114)).
+
 ### Fixed
 
 - A dead letter queue that grows more slowly than the 15-second sample window (one message every 20 seconds, as in the demo) was reported as "holds messages" and not growing. The diagnosis now also counts the queue's records of the last 5 minutes from the broker's time index (no record is read) and reports it as receiving messages.
 - The console page has a meta description.
-
-### Added
-
-- GitHub Codespaces setup (`.devcontainer/`): starts the 0.2.0 release images with Kafka and the demo producer, a key and setup token made for that codespace, and Secure cookies ([docs/deploy/codespaces.md](docs/deploy/codespaces.md)).
 
 ## [0.2.0] - 2026-12-29
 

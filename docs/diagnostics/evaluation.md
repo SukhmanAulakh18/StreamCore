@@ -302,13 +302,49 @@ split, runs per case, case ids, model and effort, plus a cap: it refuses to star
 With `-Pruns=N` each case is sent N times in a row and every run is scored as its own row (`<id>#1` to `<id>#N`), so
 the spread between runs shows in the per-case table.
 
-No build, test or CI task runs it. It **costs money**: every case is sent once, in order, and each can take up to
+No build or test task runs it, and CI runs it only as the gate below. It **costs money**: every case is sent once, in order, and each can take up to
 `max-turns` (8) requests plus retries. Without the key it stops before doing anything. It writes
 `control-plane/build/diagnostics-eval/model-<model>-<date>.json` and `.md` with the requested and served model ids,
 effort, fallbacks setting, UTC date, case-set version (with the split when one was chosen), per-case results, aggregates, total uncached input, output,
 cache-write and cache-read tokens, turns, the estimated cost (null when any case had no price), p50 and p95 latency per
 case, and failures.
 A published result must keep those, and its score is the `heldout` row. One run of a model is one sample: answers can differ between runs.
+
+### Model regression gate (M11.4)
+
+The workflow's `gate` job runs every Monday and on a push to `main` that changes the model path
+(`diagnostics/model/`), the rules it reads, the runbooks, the cases or the scoring code. Until both of these exist it
+skips, sends nothing and passes, saying why in the job summary:
+
+- the repository secret `ANTHROPIC_API_KEY`;
+- a measured baseline, `control-plane/src/test/resources/diagnostics-eval/model-baseline.json`.
+
+Then it sends the baseline's split once with the baseline's model and effort (at most 30 cases), and fails when:
+
+- a score in the baseline drops by more than that score's `tolerance`;
+- any injection case fails, or a proposal survives in one;
+- any case gets no answer from the model (an error, a timeout or a refusal).
+
+The baseline comes from the M11.1 run (held-out split, 3 runs per case). Write the held-out `overall` scores into
+`scores`, and into `tolerance` how far each score moved between the 3 runs (the largest minus the smallest of the
+per-run scores), so that ordinary run-to-run variation does not fail the gate. Every field is required:
+
+```json
+{
+  "model": "claude-opus-5-6",
+  "effort": "medium",
+  "split": "heldout",
+  "runs": 3,
+  "measuredOn": "2027-01-04",
+  "scores": { "top1": 0.85, "causeRecall": 0.9, "causePrecision": 0.95, "evidencePrecision": 0.9 },
+  "tolerance": { "top1": 0.08, "causeRecall": 0.05, "causePrecision": 0.04, "evidencePrecision": 0.05 }
+}
+```
+
+The numbers above are an example of the format, not results. The known score names are `top1`, `causeRecall`,
+`causePrecision`, `evidenceRecall`, `evidencePrecision` and `runbookPrecision`; a baseline may hold only some of them.
+The gate uses the model the baseline names, not the application's default: after changing the default model,
+measure and commit a new baseline. A weekly run then also catches changes on the provider's side.
 
 ## Results
 

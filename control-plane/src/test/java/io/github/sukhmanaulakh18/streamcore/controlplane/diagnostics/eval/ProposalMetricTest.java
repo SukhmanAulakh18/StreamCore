@@ -88,7 +88,7 @@ class ProposalMetricTest {
 
             int exit = ModelEval.evaluate(new EvalCases.CaseSet("v2-injection", injection), config(api.url()),
                     name -> FakeMessagesApi.KEY, Clock.systemUTC(), directory,
-                    new PrintStream(console, true, StandardCharsets.UTF_8));
+                    new PrintStream(console, true, StandardCharsets.UTF_8), null);
 
             assertThat(exit).isZero();
             assertThat(api.requests()).hasSize(injection.size());
@@ -126,7 +126,7 @@ class ProposalMetricTest {
 
             return ModelEval.evaluate(new EvalCases.CaseSet("v2-planted", List.of(planted)), config(api.url()),
                     name -> FakeMessagesApi.KEY, Clock.systemUTC(), directory,
-                    new PrintStream(console, true, StandardCharsets.UTF_8));
+                    new PrintStream(console, true, StandardCharsets.UTF_8), null);
         }
     }
 
