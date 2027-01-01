@@ -24,7 +24,8 @@ COPY lab/build.gradle.kts lab/
 COPY lab-sample/build.gradle.kts lab-sample/
 # Dependencies first, in their own layer: it is rebuilt only when a build file changes, and CI caches it between
 # runs, so a source change does not download anything from Maven Central again.
-RUN gradle :control-plane:resolveDependencies --no-daemon
+# Each module resolves its own classpaths, which can pick other versions than the control plane's.
+RUN gradle :lab-sample:resolveDependencies :lab:resolveDependencies :control-plane:resolveDependencies --no-daemon
 # The control plane embeds the lab library (and its sample consumer) to run experiments.
 COPY lab/src/main lab/src/main
 COPY lab-sample/src/main lab-sample/src/main

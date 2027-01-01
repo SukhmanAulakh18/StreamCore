@@ -37,3 +37,11 @@ tasks.test {
     useJUnitPlatform()
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
+
+// Fetches every external dependency, for the control plane image's dependency layer (control-plane/Dockerfile).
+tasks.register("resolveDependencies") {
+    val external = listOf(configurations.compileClasspath, configurations.runtimeClasspath).map { cfg ->
+        cfg.get().incoming.artifactView { componentFilter { it is org.gradle.api.artifacts.component.ModuleComponentIdentifier } }.files
+    }
+    doLast { external.forEach { it.files } }
+}
