@@ -40,3 +40,5 @@ One file per decision, never edited after it is accepted (supersede it with a ne
 | [0034](0034-value-pattern-masking.md) | Personal data is masked by value as well as by field name | Accepted |
 | [0035](0035-audit-log-reading.md) | Reading the audit log: action prefixes and names resolved at read time | Accepted |
 | [0036](0036-public-demo-on-aws.md) | A public demo on AWS, deployed from CloudShell | Accepted |
+| [0037](0037-passkeys-as-a-second-factor.md) | Passkeys as a second factor | Accepted |
+| [0038](0038-consumer-group-offset-reset.md) | Resetting consumer group offsets, by request and approval | Accepted |
