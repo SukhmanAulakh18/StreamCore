@@ -86,6 +86,10 @@ streamcore:
     # first-user-only (default) or open
     registration: ${STREAMCORE_AUTH_REGISTRATION:first-user-only}
     secure-cookie: ${STREAMCORE_AUTH_SECURE_COOKIE:true}
+    # Passkeys as a second factor (ADR-0037): off until both are set. Origins are comma separated.
+    passkeys:
+      rp-id: ${STREAMCORE_AUTH_PASSKEYS_RP_ID:}
+      origins: ${STREAMCORE_AUTH_PASSKEYS_ORIGINS:}
     # One-time token that the very first registration must present. Unset: no token (docs/deploy/production.md).
     setup-token: ${STREAMCORE_SETUP_TOKEN:}
   clusters:

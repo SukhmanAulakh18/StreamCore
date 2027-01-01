@@ -52,6 +52,9 @@ The `app` service logs JSON (`STREAMCORE_LOG_FORMAT=json`); set it to `text` for
 
 Both published ports bind to `127.0.0.1` on purpose. The control plane now has accounts, sessions and roles, but the stack speaks plain HTTP on loopback, so the committed file sets `STREAMCORE_AUTH_SECURE_COOKIE: "false"` (the `Secure` flag adds nothing on loopback and Safari would refuse the cookie). Every other deployment keeps the default `true`. Before exposing it beyond loopback, put TLS in front of it (a reverse proxy), remove that override so `STREAMCORE_AUTH_SECURE_COOKIE` is `true` again, set strong passwords below, and read the registration and rate-limit notes in the control-plane README (behind a proxy, client addresses need `server.forward-headers-strategy` to be configured; it is not trusted by default). Inside the container the app listens on `0.0.0.0` (`SERVER_ADDRESS`), which is safe only because the container network is private and the host mapping is loopback.
 
+Passkeys are off. To try them on this machine, set `STREAMCORE_AUTH_PASSKEYS_RP_ID=localhost` and
+`STREAMCORE_AUTH_PASSKEYS_ORIGINS=http://localhost:8080` before `docker compose up` ([passkeys](../auth/mfa.md#passkeys)).
+
 ## Volumes and credentials
 
 - `kafka-data` and `postgres-data` are named volumes. `down -v` removes them.

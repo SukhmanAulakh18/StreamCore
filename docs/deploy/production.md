@@ -92,6 +92,13 @@ The control plane only connects out to hosts that the operator lists in `.env`. 
 
 After a change, run `docker compose up -d`.
 
+## Passkeys
+
+Off by default. To offer [passkeys](../auth/mfa.md#passkeys) as a second factor, set both in `.env`:
+`STREAMCORE_AUTH_PASSKEYS_RP_ID` (the domain, for example `streamcore.example.com`) and
+`STREAMCORE_AUTH_PASSKEYS_ORIGINS` (the address people open, for example `https://streamcore.example.com`; comma
+separated for more than one). Changing the domain later stops existing passkeys from working.
+
 ## Retention and account recovery
 
 `STREAMCORE_DIAGNOSTICS_RETENTION` in `.env` sets how long diagnostic reports are kept (default `30d`). A forgotten password or a lost authenticator is reset on the host with the [operator command](../auth/mfa.md#operator-reset).

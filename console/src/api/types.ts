@@ -261,6 +261,7 @@ export interface RegisterRequest {
 export interface SetupStatus {
   setupTokenRequired: boolean;
   registrationOpen: boolean;
+  passkeys: { available: boolean };
 }
 
 export interface LoginRequest {
@@ -793,6 +794,44 @@ export type WebhookDeliveryPage = Page<WebhookDelivery>;
 /** A right password for an account with a second factor: nobody is signed in yet. */
 export interface SecondFactorNeeded {
   secondFactorRequired: true;
+  /** Passkeys are configured and this account has one. */
+  passkey: boolean;
+}
+export interface Passkey {
+  id: string;
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+export interface PasskeyCreationOptions {
+  challenge: string;
+  rp: { id: string; name: string };
+  user: { id: string; name: string; displayName: string };
+  pubKeyCredParams: { type: "public-key"; alg: number }[];
+  excludeCredentials: { type: "public-key"; id: string }[];
+  authenticatorSelection: { residentKey: "preferred"; userVerification: "required" };
+  attestation: "none";
+  timeout: number;
+}
+export interface PasskeyRequestOptions {
+  challenge: string;
+  rpId: string;
+  allowCredentials: { type: "public-key"; id: string }[];
+  userVerification: "required";
+  timeout: number;
+}
+/** What navigator.credentials returned, binary fields as base64url. */
+export interface PasskeyCredential {
+  id: string;
+  rawId: string;
+  type: "public-key";
+  response: {
+    clientDataJSON: string;
+    attestationObject?: string;
+    authenticatorData?: string;
+    signature?: string;
+    userHandle?: string;
+  };
 }
 export interface TotpStatus {
   enabled: boolean;

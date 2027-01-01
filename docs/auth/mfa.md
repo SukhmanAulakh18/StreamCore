@@ -1,7 +1,8 @@
-# Second factor (TOTP)
+# Second factor (TOTP and passkeys)
 
 A user can protect password sign-in with a time-based one-time password (RFC 6238) from any authenticator app. Design:
-[ADR-0029](../adr/0029-enterprise-identity-and-integrations.md). Passkeys are not implemented.
+[ADR-0029](../adr/0029-enterprise-identity-and-integrations.md). On top of it, a user can add
+[passkeys](#passkeys) ([ADR-0037](../adr/0037-passkeys-as-a-second-factor.md)).
 
 It needs the encryption keyring (`STREAMCORE_KEYRING` or `STREAMCORE_KEYRING_FILE`,
 [ADR-0017](../adr/0017-cluster-credentials.md)): secrets are stored envelope-encrypted, are part of the startup keyring
@@ -26,12 +27,58 @@ recovery codes, **shown once**: keep them somewhere the authenticator is not.
 ## Signing in
 
 A right password alone does not sign in. `POST /api/v1/auth/login` answers `202` with
-`{"secondFactorRequired": true}`, and `POST /api/v1/auth/login/totp` with `{"code": "..."}` or
+`{"secondFactorRequired": true, "passkey": false}` (`passkey` is true when a [passkey](#passkeys) can be used), and `POST /api/v1/auth/login/totp` with `{"code": "..."}` or
 `{"recoveryCode": "..."}` (and the CSRF header) creates the session. The pending login is bound to the browser, ends
 after five minutes or five failures, and ends if the password changes. Wrong codes count against the same
 per-account and per-address limiter as wrong passwords, and a right password does not reset that count.
 
 Single sign-on does not ask for this code: the second factor is the identity provider's job there.
+
+## Passkeys
+
+A passkey (WebAuthn) is an extra way to pass the second step, after the password. It is not a replacement for the
+password, and there is no sign-in without one. A passkey answers only to the site it was made for, so a look-alike
+site gets nothing from it. A code from the app can still be typed into such a site: requiring passkeys only is not
+offered.
+
+### Configuration
+
+Passkeys are off until both of these are set (there is no default, and the origin is never taken from the request):
+
+| Variable | Property | Example |
+|---|---|---|
+| `STREAMCORE_AUTH_PASSKEYS_RP_ID` | `streamcore.auth.passkeys.rp-id` | `streamcore.example.com` |
+| `STREAMCORE_AUTH_PASSKEYS_ORIGINS` | `streamcore.auth.passkeys.origins` | `https://streamcore.example.com` |
+
+The relying party id is a domain, without scheme or port, equal to or a parent of the domain of every origin. Origins
+are comma separated and include the scheme and any port. Browsers offer passkeys only over HTTPS, or on
+`http://localhost`. `streamcore.auth.passkeys.rp-name` (default `StreamCore`) is the name the browser shows. While off,
+the passkey endpoints answer `404`, the console hides passkeys, and `GET /api/v1/auth/setup` reports
+`"passkeys": {"available": false}` (the console reads that).
+
+**Changing the site's address breaks existing passkeys.** They are bound to the relying party id; after a change,
+people sign in with a code and add new passkeys.
+
+### Adding, using and removing
+
+- Passkeys can be added only while TOTP is on, so every such account also has recovery codes. On the Account page,
+  give the passkey a name and a current code from the app (one not used yet).
+- At the second step the console offers "Use a passkey". The endpoints are
+  `POST /api/v1/auth/login/passkey/options` and then `POST /api/v1/auth/login/passkey`, both for the pending login bound
+  to the browser. A failed passkey counts like a wrong code: the same five attempts and the same limiter.
+- Removing one takes a code from the app or a recovery code. Turning the second factor off, including by the
+  [operator reset](#operator-reset), removes all passkeys in the same transaction.
+- A workspace that requires a second factor accepts a passkey.
+
+### What is checked
+
+The challenge is 32 random bytes, stored on the server, used once and good for five minutes. The response must match
+it, one of the configured origins and the relying party id, with user verification (PIN or biometrics). Attestation is
+not asked for or verified, so any authenticator is accepted. A signature counter that does not go up from a value above
+zero rejects the sign-in and is audited as `auth.passkey_counter_regressed`, a sign of a cloned authenticator (many
+synced passkeys always report zero, which is accepted).
+
+Passkeys are tested with a software authenticator (webauthn4j-test), **not with a real device or browser**.
 
 ## Require a second factor in a workspace
 
@@ -40,7 +87,7 @@ An owner can turn on "Require a second factor" (Settings page, Guardrails; or
 otherwise the answer is `409`.
 
 While it is on, a member's session without a second factor gets `403` with problem type `mfa-required` on that
-workspace's paths. A session satisfies it when it was opened with a TOTP or recovery code, when it confirmed an
+workspace's paths. A session satisfies it when it was opened with a TOTP or recovery code or a passkey, when it confirmed an
 enrolment, or when it started through a configured single sign-on provider (StreamCore does not check which
 authentication methods the provider used; enforce a second factor there).
 
@@ -62,7 +109,7 @@ docker compose run --rm --no-deps app operator reset-second-factor ada@example.c
 ```
 
 In the [production stack](../deploy/production.md) the service is called `app`. The command turns the factor off,
-deletes the recovery codes, ends every session of that user and writes `auth.second_factor_reset` (with `--by`, which
+deletes the recovery codes and passkeys, ends every session of that user and writes `auth.second_factor_reset` (with `--by`, which
 is what the operator says, not something verified) to the audit log. Access tokens and API keys keep working. Check
 who is asking by some other channel first. Steps: [lost authenticator](../runbooks/lost-second-factor.md).
 
@@ -87,10 +134,14 @@ account that signs in only with single sign-on has no password and gets no link.
 
 `auth.totp_enrolment_started`, `auth.totp_enabled`, `auth.totp_disabled`, `auth.recovery_codes_regenerated`,
 `auth.recovery_code_used`, `auth.second_factor_failed`, `auth.second_factor_reset`, `auth.password_reset_link_created`,
-`auth.password_reset` and `auth.login` (with `mfa`). No secret, code or reset token is recorded.
+`auth.password_reset`, `auth.passkey_added`, `auth.passkey_removed`, `auth.passkey_counter_regressed` and `auth.login`
+(with `mfa`: `totp`, `recovery` or `passkey`). No secret, code, key material or reset token is recorded.
 
 ## Storage
 
 The TOTP secret and a random per-user key are in one envelope (AES-256-GCM, bound to the user). Recovery codes are 80
 random bits each and stored as HMAC-SHA256 under that per-user key, so a copy of the database cannot be used to test
 guesses, and rotating the keyring does not invalidate codes. A slow hash would add nothing at that entropy.
+
+For each passkey the database holds the credential id, the public key (COSE), the signature counter, the name the user
+gave and the creation and last-use times. None of it is secret.

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { api } from "@/api/client";
 import type { TotpSecret } from "@/api/types";
+import { PasskeysSection } from "@/components/PasskeysSection";
 import { QrCode } from "@/components/QrCode";
 import { Field, FormError, toApiError } from "@/components/form";
 import { ShowOnce } from "@/components/ShowOnce";
@@ -121,6 +122,7 @@ export function TotpSection({ hasPassword }: { hasPassword: boolean }) {
               </div>
             </form>
           )}
+          <PasskeysSection />
         </>
       ) : status.data ? (
         <>

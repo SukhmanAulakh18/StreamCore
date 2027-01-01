@@ -92,7 +92,8 @@ public class WorkspaceAccessInterceptor implements HandlerInterceptor {
     /** A TOTP or recovery code, or a single sign-on session, whose second factor is the provider's job. */
     private boolean secondFactor(HttpSession session) {
         String mfa = sessions.mfaOf(session);
-        return mfa.equals(SessionService.TOTP) || mfa.equals(SessionService.RECOVERY) || throughProvider(session);
+        return mfa.equals(SessionService.TOTP) || mfa.equals(SessionService.RECOVERY)
+                || mfa.equals(SessionService.PASSKEY) || throughProvider(session);
     }
 
     /**

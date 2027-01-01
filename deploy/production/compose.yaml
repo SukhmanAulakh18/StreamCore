@@ -85,6 +85,9 @@ services:
       # Webhook receivers (docs/webhooks.md). Empty: no webhook can be added. Not used for Kafka clusters.
       STREAMCORE_WEBHOOK_ALLOWED_HOSTS: ${STREAMCORE_WEBHOOK_ALLOWED_HOSTS:-}
       STREAMCORE_AUTH_REGISTRATION: ${STREAMCORE_AUTH_REGISTRATION:-first-user-only}
+      # Passkeys (docs/auth/mfa.md#passkeys): off until both are set in .env.
+      STREAMCORE_AUTH_PASSKEYS_RP_ID: ${STREAMCORE_AUTH_PASSKEYS_RP_ID:-}
+      STREAMCORE_AUTH_PASSKEYS_ORIGINS: ${STREAMCORE_AUTH_PASSKEYS_ORIGINS:-}
       # One OpenID Connect provider (docs/auth/sso.md). All empty: single sign-on is off. To turn it on, also point
       # STREAMCORE_OIDC_CLIENT_SECRET_FILE at the client secret file.
       STREAMCORE_AUTH_OIDC_PROVIDERS_0_ID: ${STREAMCORE_OIDC_ID:-}

@@ -66,7 +66,8 @@ public record StreamcoreProperties(
             @DefaultValue("true") boolean secureCookie,
             @DefaultValue Session session,
             @DefaultValue RateLimit rateLimit,
-            String setupToken) {
+            String setupToken,
+            @DefaultValue Passkeys passkeys) {
 
         /** Never print the setup token. */
         @Override
@@ -80,6 +81,12 @@ public record StreamcoreProperties(
         }
 
         public enum Registration { FIRST_USER_ONLY, OPEN }
+
+        /**
+         * Passkeys as a second factor (ADR-0037): on only when both {@code rpId} and {@code origins} are set. The
+         * origin is never taken from a request.
+         */
+        public record Passkeys(String rpId, List<String> origins, @DefaultValue("StreamCore") String rpName) {}
 
         public record Session(
                 @DefaultValue("12h") Duration idleTimeout,

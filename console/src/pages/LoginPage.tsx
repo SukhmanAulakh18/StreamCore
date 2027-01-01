@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { api } from "@/api/client";
 import type { Me } from "@/api/types";
 import { safeNext, ssoMessage, ssoStartPath } from "@/api/session";
+import { browserPasskeyError, getPasskey } from "@/lib/webauthn";
 import { Field, FormError, toApiError } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { AuthLayout } from "./AuthLayout";
@@ -20,6 +21,8 @@ export function LoginPage() {
 
   const [step, setStep] = useState<"password" | "code" | "recovery">("password");
   const [code, setCode] = useState("");
+  const [passkey, setPasskey] = useState(false);
+  const [passkeyFailure, setPasskeyFailure] = useState<string | null>(null);
   const sso = params.get("sso");
   const providers = useQuery({ queryKey: ["sso-providers"], queryFn: ({ signal }) => api.listSsoProviders(signal), retry: false });
 
@@ -42,6 +45,8 @@ export function LoginPage() {
       setPassword("");
       if ("secondFactorRequired" in r) {
         setCode("");
+        setPasskey(r.passkey === true);
+        setPasskeyFailure(null);
         setStep("code");
         setBusy(false);
       } else {
@@ -55,6 +60,7 @@ export function LoginPage() {
   const submitCode = async (e: FormEvent) => {
     e.preventDefault();
     setErr(null);
+    setPasskeyFailure(null);
     setBusy(true);
     try {
       signedIn(await api.loginSecondFactor(step === "code" ? { code: code.trim() } : { recoveryCode: code.trim() }));
@@ -64,6 +70,30 @@ export function LoginPage() {
       setCode("");
       setBusy(false);
       if (problem.type?.endsWith("/login-expired")) setStep("password");
+    }
+  };
+  const usePasskey = async () => {
+    setErr(null);
+    setPasskeyFailure(null);
+    setBusy(true);
+    try {
+      signedIn(await api.loginPasskey(await getPasskey(await api.getPasskeyLoginOptions())));
+    } catch (e2) {
+      setBusy(false);
+      const browser = browserPasskeyError(e2);
+      if (browser) {
+        setPasskeyFailure(browser);
+        return;
+      }
+      const problem = toApiError(e2);
+      if (problem.type?.endsWith("/login-expired")) {
+        setErr(problem);
+        setStep("password");
+      } else if (problem.type?.endsWith("/invalid-passkey")) {
+        setPasskeyFailure("That passkey was not accepted.");
+      } else {
+        setErr(problem);
+      }
     }
   };
   const failure = err as ReturnType<typeof toApiError> | null;
@@ -97,6 +127,18 @@ export function LoginPage() {
             {busy ? "Checking…" : "Verify"}
           </Button>
         </form>
+        {passkey ? (
+          <div className="mt-4 space-y-2">
+            <Button type="button" className="w-full" disabled={busy} onClick={() => void usePasskey()}>
+              Use a passkey
+            </Button>
+            {passkeyFailure ? (
+              <p role="alert" className="text-sm text-danger">
+                {passkeyFailure}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
         <p className="mt-4 text-sm">
           <button
             type="button"

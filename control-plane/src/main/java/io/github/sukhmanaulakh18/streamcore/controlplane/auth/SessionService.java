@@ -30,6 +30,7 @@ public class SessionService {
     public static final String NONE = "none";
     public static final String TOTP = "totp";
     public static final String RECOVERY = "recovery";
+    public static final String PASSKEY = "passkey";
     public static final String SSO = "sso";
 
     private final FindByIndexNameSessionRepository<? extends Session> repository;

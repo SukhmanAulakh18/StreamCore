@@ -54,7 +54,7 @@ class SetupTokenTest extends IntegrationTestBase {
 
     @Test
     void theFirstAccountNeedsTheTokenAndAfterItTheTokenDoesNothing() {
-        assertThat(status()).isEqualTo("{\"setupTokenRequired\":true,\"registrationOpen\":true}");
+        assertThat(status()).isEqualTo("{\"setupTokenRequired\":true,\"registrationOpen\":true,\"passkeys\":{\"available\":false}}");
 
         Response missing = register(newClient(), "first@example.test", null);
         Response wrong = register(newClient(), "first@example.test", TOKEN + "x");
@@ -67,7 +67,7 @@ class SetupTokenTest extends IntegrationTestBase {
         Response first = register(owner, "first@example.test", TOKEN);
         assertThat(first.status()).as(first.body()).isEqualTo(201);
         first.json().get("workspaces").forEach(m -> assertThat(m.get("role").asString()).isEqualTo("owner"));
-        assertThat(status()).isEqualTo("{\"setupTokenRequired\":false,\"registrationOpen\":false}");
+        assertThat(status()).isEqualTo("{\"setupTokenRequired\":false,\"registrationOpen\":false,\"passkeys\":{\"available\":false}}");
 
         // The token cannot open a second account: registration is closed, with or without it.
         assertThat(register(newClient(), "second@example.test", TOKEN).status()).isEqualTo(403);

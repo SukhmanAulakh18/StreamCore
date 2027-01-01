@@ -136,7 +136,7 @@ Single sign-on, a second factor, provisioning and outbound notifications, so a c
 - **M12.1, OIDC single sign-on:** providers in configuration, the same server-side session, users matched by issuer and subject, allowed domains, and a per-workspace "require single sign-on" with an owner fallback.
   - Status: done on 2026-12-28. Tested against an in-test provider, not against a real one by hand ([single sign-on](../auth/sso.md)).
 - **M12.2, second factor:** TOTP with hashed recovery codes and a per-workspace requirement; passkeys after.
-  - Status: TOTP done on 2026-12-28 ([second factor](../auth/mfa.md)); passkeys not yet. Tested against the RFC 6238 vectors, not against an authenticator app by hand.
+  - Status: TOTP done on 2026-12-28 ([second factor](../auth/mfa.md)); passkeys done on 2027-01-01 ([ADR-0037](../adr/0037-passkeys-as-a-second-factor.md)). TOTP is tested against the RFC 6238 vectors, not against an authenticator app by hand. Passkeys: Tested with a software authenticator, not with a real device.
 - **M12.3, SCIM 2.0:** users and groups per workspace; deprovisioning revokes sessions, tokens and keys in one transaction.
   - Status: done on 2026-12-28. Tested with Entra ID and Okta request shapes written from memory, not against either provider ([SCIM](../auth/scim.md)).
 - **M12.4, signed webhooks:** HMAC-signed events from a Postgres outbox with retries, Slack and PagerDuty formats, and the cluster address checks on every target.

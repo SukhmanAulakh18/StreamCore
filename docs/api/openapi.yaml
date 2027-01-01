@@ -163,7 +163,7 @@ paths:
     get:
       tags: [auth]
       operationId: getSetupStatus
-      summary: What a signed-out client needs to know to offer the registration form.
+      summary: What a client needs to know to offer the registration form, and which optional features are configured.
       security: []
       responses:
         "200":
@@ -192,15 +192,17 @@ paths:
         "202":
           description: >-
             The password is right and the account has a second factor. Nobody is signed in yet: the `SC_SESSION`
-            cookie only binds a pending login to this browser. Finish with `POST /api/v1/auth/login/totp` within
-            five minutes, sending the `XSRF-TOKEN` cookie value as `X-XSRF-TOKEN`.
+            cookie only binds a pending login to this browser. Finish with `POST /api/v1/auth/login/totp`, or when
+            `passkey` is true with `POST /api/v1/auth/login/passkey`, within five minutes, sending the `XSRF-TOKEN`
+            cookie value as `X-XSRF-TOKEN`.
           content:
             application/json:
               schema:
                 type: object
-                required: [secondFactorRequired]
+                required: [secondFactorRequired, passkey]
                 properties:
                   secondFactorRequired: { type: boolean }
+                  passkey: { type: boolean, description: "Passkeys are configured and this account has one." }
         "400": { $ref: "#/components/responses/Problem" }
         "401":
           description: Wrong email or password. The same response whether or not the email exists.
@@ -261,6 +263,218 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+        "429":
+          description: Too many failed attempts for this email or client address.
+          headers:
+            Retry-After:
+              schema: { type: integer }
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /api/v1/auth/login/passkey/options:
+    post:
+      tags: [auth]
+      operationId: getPasskeyLoginOptions
+      summary: The options to pass to `navigator.credentials.get` for a pending login.
+      description: >-
+        Uses the pending login bound to the `SC_SESSION` cookie. The challenge works once, for five minutes. 404 when
+        passkeys are not configured.
+      security: []
+      responses:
+        "200":
+          description: A `PublicKeyCredentialRequestOptions` in its JSON form, binary fields as base64url.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [challenge, rpId, allowCredentials, userVerification, timeout]
+                properties:
+                  challenge: { type: string }
+                  rpId: { type: string }
+                  allowCredentials:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        type: { type: string }
+                        id: { type: string }
+                  userVerification: { type: string }
+                  timeout: { type: integer, description: Milliseconds. }
+        "401":
+          description: >-
+            `login-expired`: there is no pending login, or the account has no passkey.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/auth/login/passkey:
+    post:
+      tags: [auth]
+      operationId: loginWithPasskey
+      summary: Finish a pending login with a passkey. A failure counts like a wrong code.
+      description: >-
+        Uses the pending login bound to the `SC_SESSION` cookie. Five failed attempts end it. 404 when passkeys are
+        not configured.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [credential]
+              properties:
+                credential: { $ref: "#/components/schemas/PasskeyCredential" }
+      responses:
+        "200":
+          description: Signed in; a new `SC_SESSION` id.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401":
+          description: >-
+            `invalid-passkey` (try again) or `login-expired` (start again with the password).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "429":
+          description: Too many failed attempts for this email or client address.
+          headers:
+            Retry-After:
+              schema: { type: integer }
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /api/v1/me/second-factor/passkeys/options:
+    post:
+      tags: [auth]
+      operationId: getPasskeyCreationOptions
+      summary: The options to pass to `navigator.credentials.create`.
+      description: >-
+        Session only. Needs the TOTP second factor (409 without it). 404 when passkeys are not configured.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: A `PublicKeyCredentialCreationOptions` in its JSON form, binary fields as base64url.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [challenge, rp, user, pubKeyCredParams, excludeCredentials, authenticatorSelection, attestation, timeout]
+                properties:
+                  challenge: { type: string }
+                  rp: { type: object }
+                  user: { type: object }
+                  pubKeyCredParams: { type: array, items: { type: object } }
+                  excludeCredentials: { type: array, items: { type: object } }
+                  authenticatorSelection: { type: object }
+                  attestation: { type: string }
+                  timeout: { type: integer, description: Milliseconds. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/me/second-factor/passkeys:
+    get:
+      tags: [auth]
+      operationId: listPasskeys
+      summary: Your passkeys.
+      description: >-
+        Session only. 404 when passkeys are not configured.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: Oldest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Passkey" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [auth]
+      operationId: addPasskey
+      summary: Add a passkey made with the creation options.
+      description: >-
+        Session only. Needs a current, unused TOTP code. 404 when passkeys are not configured.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, credential, code]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 64 }
+                credential: { $ref: "#/components/schemas/PasskeyCredential" }
+                code: { type: string, maxLength: 40 }
+      responses:
+        "201":
+          description: Added.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Passkey" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "429":
+          description: Too many failed attempts for this email or client address.
+          headers:
+            Retry-After:
+              schema: { type: integer }
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /api/v1/me/second-factor/passkeys/{id}:
+    delete:
+      tags: [auth]
+      operationId: removePasskey
+      summary: Remove one of your passkeys.
+      description: >-
+        Session only. Needs a current TOTP code or an unused recovery code. 404 when passkeys are not configured.
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code: { type: string, maxLength: 40 }
+      responses:
+        "204": { description: Removed. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
         "429":
           description: Too many failed attempts for this email or client address.
           headers:
@@ -3196,10 +3410,43 @@ components:
     SetupStatus:
       type: object
       additionalProperties: false
-      required: [setupTokenRequired, registrationOpen]
+      required: [setupTokenRequired, registrationOpen, passkeys]
       properties:
         setupTokenRequired: { type: boolean }
         registrationOpen: { type: boolean, description: "Whether someone without an invite can register: open mode, or no account exists yet." }
+        passkeys:
+          type: object
+          required: [available]
+          properties:
+            available: { type: boolean, description: "Whether passkeys are configured; without them the passkey endpoints answer 404." }
+    Passkey:
+      type: object
+      additionalProperties: false
+      required: [id, name, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, maxLength: 64 }
+        createdAt: { type: string, format: date-time }
+        lastUsedAt: { type: [string, "null"], format: date-time }
+    PasskeyCredential:
+      type: object
+      description: >-
+        What `navigator.credentials` returned, with binary fields as unpadded base64url. Registration needs
+        `clientDataJSON` and `attestationObject`; sign-in needs `clientDataJSON`, `authenticatorData` and `signature`.
+      required: [rawId, type, response]
+      properties:
+        id: { type: string }
+        rawId: { type: string }
+        type: { type: string, const: public-key }
+        response:
+          type: object
+          required: [clientDataJSON]
+          properties:
+            clientDataJSON: { type: string }
+            attestationObject: { type: string }
+            authenticatorData: { type: string }
+            signature: { type: string }
+            userHandle: { type: [string, "null"] }
     LoginRequest:
       type: object
       additionalProperties: false

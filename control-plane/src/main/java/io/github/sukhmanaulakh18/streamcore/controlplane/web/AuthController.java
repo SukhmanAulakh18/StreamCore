@@ -4,6 +4,7 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.auth.PasswordResetServi
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.AuthService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Caller;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.CallerAuthentication;
+import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Passkeys;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.SecondFactorService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.SessionService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.auth.UserRepository;
@@ -15,6 +16,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -38,8 +40,13 @@ public class AuthController {
 
     public record SecondFactorRequest(String code, String recoveryCode) {}
 
-    /** The password was right but nobody is signed in yet: send the code to {@code /auth/login/totp}. */
-    public record SecondFactorNeeded(boolean secondFactorRequired) {}
+    /**
+     * The password was right but nobody is signed in yet: send the code to {@code /auth/login/totp}, or, when
+     * {@code passkey} is true, an assertion to {@code /auth/login/passkey}.
+     */
+    public record SecondFactorNeeded(boolean secondFactorRequired, boolean passkey) {}
+
+    public record PasskeyLoginRequest(Passkeys.CredentialJson credential) {}
 
     public record PasswordRequest(String currentPassword, String newPassword) {}
 
@@ -48,8 +55,10 @@ public class AuthController {
     /** {@code null} leaves a field as it is; {@code currentPassword} is needed only for a new email. */
     public record AccountRequest(String displayName, String email, String currentPassword) {}
 
-    /** What a signed-out client needs to know to show the registration form. */
-    public record SetupStatus(boolean setupTokenRequired, boolean registrationOpen) {}
+    /** What a client needs to know to show the registration form, and which optional features are configured. */
+    public record SetupStatus(boolean setupTokenRequired, boolean registrationOpen, Feature passkeys) {}
+
+    public record Feature(boolean available) {}
 
     public record Me(UserView user, List<Membership> workspaces) {}
 
@@ -60,9 +69,12 @@ public class AuthController {
     private final UserRepository users;
     private final SecondFactorService secondFactor;
     private final PasswordResetService passwordReset;
+    private final Passkeys passkeys;
 
     public AuthController(AuthService auth, SessionService sessions, WorkspaceService workspaces,
-            CookieCsrfTokenRepository csrf, UserRepository users, SecondFactorService secondFactor, PasswordResetService passwordReset) {
+            CookieCsrfTokenRepository csrf, UserRepository users, SecondFactorService secondFactor,
+            PasswordResetService passwordReset, Passkeys passkeys) {
+        this.passkeys = passkeys;
         this.passwordReset = passwordReset;
         this.secondFactor = secondFactor;
         this.auth = auth;
@@ -75,7 +87,7 @@ public class AuthController {
     /** Public. */
     @GetMapping("/auth/setup")
     public SetupStatus setup() {
-        return new SetupStatus(auth.setupTokenRequired(), auth.registrationOpen());
+        return new SetupStatus(auth.setupTokenRequired(), auth.registrationOpen(), new Feature(passkeys.enabled()));
     }
 
     @PostMapping("/auth/register")
@@ -100,7 +112,7 @@ public class AuthController {
         if (login.secondFactorRequired()) {
             UUID userId = login.account().id();
             sessions.startPending(request, userId, secondFactor.challenge(userId), SecondFactorService.CHALLENGE_TTL);
-            return ResponseEntity.status(HttpStatus.ACCEPTED).body(new SecondFactorNeeded(true));
+            return ResponseEntity.status(HttpStatus.ACCEPTED).body(new SecondFactorNeeded(true, secondFactor.passkeyAvailable(userId)));
         }
         return ResponseEntity.ok(signIn(login.account(), SessionService.NONE, request, response));
     }
@@ -110,6 +122,21 @@ public class AuthController {
             HttpServletResponse response) {
         SecondFactorService.SignedIn done = secondFactor.finishLogin(
                 sessions.pendingChallenge(request.getSession(false)).orElse(null), body.code(), body.recoveryCode(),
+                request.getRemoteAddr());
+        return signIn(done.account(), done.mfa(), request, response);
+    }
+
+    @PostMapping("/auth/login/passkey/options")
+    public Map<String, Object> passkeyLoginOptions(HttpServletRequest request) {
+        return secondFactor.passkeyLoginOptions(
+                sessions.pendingChallenge(request.getSession(false)).orElse(null));
+    }
+
+    @PostMapping("/auth/login/passkey")
+    public Me loginPasskey(@RequestBody PasskeyLoginRequest body, HttpServletRequest request,
+            HttpServletResponse response) {
+        SecondFactorService.SignedIn done = secondFactor.finishPasskeyLogin(
+                sessions.pendingChallenge(request.getSession(false)).orElse(null), body.credential(),
                 request.getRemoteAddr());
         return signIn(done.account(), done.mfa(), request, response);
     }

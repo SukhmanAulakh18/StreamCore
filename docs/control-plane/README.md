@@ -172,6 +172,9 @@ Spring Boot's usual relaxed binding applies: `streamcore.events.preview-bytes` c
 | `streamcore.scim.requests-per-minute` | `600` | SCIM requests per token per minute, per instance ([SCIM](../auth/scim.md)). |
 | `streamcore.auth.registration` / `STREAMCORE_AUTH_REGISTRATION` | `first-user-only` | `first-user-only` or `open`. |
 | `streamcore.auth.secure-cookie` / `STREAMCORE_AUTH_SECURE_COOKIE` | `true` | `Secure` flag of the session and CSRF cookies. Browsers send it over plain `http://` only for localhost (not Safari); set `false` only for plain-HTTP development. The committed `docker-compose.yml` sets it to `false` for the loopback-only local stack; every other deployment keeps `true`. |
+| `streamcore.auth.passkeys.rp-id` / `STREAMCORE_AUTH_PASSKEYS_RP_ID` | unset | Relying party id (a domain) for [passkeys](../auth/mfa.md#passkeys). Passkeys are off until this and the origins are set. |
+| `streamcore.auth.passkeys.origins` / `STREAMCORE_AUTH_PASSKEYS_ORIGINS` | unset | Allowed console origins, comma separated. Never taken from a request. |
+| `streamcore.auth.passkeys.rp-name` | `StreamCore` | Name the browser shows. |
 | `streamcore.auth.setup-token` / `STREAMCORE_SETUP_TOKEN` (or `STREAMCORE_SETUP_TOKEN_FILE`) | unset | While no account exists, registering needs this value as `setupToken`; afterwards it is ignored. `GET /api/v1/auth/setup` says whether it is needed. Required (32+ characters) in production with `first-user-only`. |
 | `streamcore.auth.session.idle-timeout` / `.absolute-timeout` | `12h` / `7d` | Session lifetimes. |
 | `streamcore.auth.rate-limit.max-failures` / `.window` / `.max-backoff` / `.max-keys` | `5` / `15m` / `15m` / `10000` | Login rate limiter. |

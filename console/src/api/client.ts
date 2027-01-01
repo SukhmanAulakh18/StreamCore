@@ -32,6 +32,10 @@ import type {
   Me,
   SecondFactorNeeded,
   TotpStatus,
+  Passkey,
+  PasskeyCreationOptions,
+  PasskeyCredential,
+  PasskeyRequestOptions,
   TotpSecret,
   RecoveryCodes,
   SsoIdentity,
@@ -210,6 +214,15 @@ export const api = {
   login: (body: LoginRequest) => request<Me | SecondFactorNeeded>(`${API}/auth/login`, { method: "POST", body, noAuthRedirect: true }),
   loginSecondFactor: (body: { code: string } | { recoveryCode: string }) =>
     request<Me>(`${API}/auth/login/totp`, { method: "POST", body, noAuthRedirect: true }),
+  getPasskeyLoginOptions: () => request<PasskeyRequestOptions>(`${API}/auth/login/passkey/options`, { method: "POST", noAuthRedirect: true }),
+  loginPasskey: (credential: PasskeyCredential) =>
+    request<Me>(`${API}/auth/login/passkey`, { method: "POST", body: { credential }, noAuthRedirect: true }),
+  listPasskeys: (signal?: AbortSignal) => request<Passkey[]>(`${API}/me/second-factor/passkeys`, sig(signal)),
+  getPasskeyCreationOptions: () => request<PasskeyCreationOptions>(`${API}/me/second-factor/passkeys/options`, { method: "POST" }),
+  addPasskey: (body: { name: string; credential: PasskeyCredential; code: string }) =>
+    request<Passkey>(`${API}/me/second-factor/passkeys`, { method: "POST", body }),
+  removePasskey: (id: string, code: string) =>
+    request<void>(`${API}/me/second-factor/passkeys/${encodeURIComponent(id)}`, { method: "DELETE", body: { code } }),
   getTotp: (signal?: AbortSignal) => request<TotpStatus>(`${API}/auth/totp`, sig(signal)),
   enrolTotp: (body: { code?: string }) => request<TotpSecret>(`${API}/auth/totp/enrolment`, { method: "POST", body }),
   confirmTotp: (code: string) => request<RecoveryCodes>(`${API}/auth/totp/enrolment/confirm`, { method: "POST", body: { code } }),

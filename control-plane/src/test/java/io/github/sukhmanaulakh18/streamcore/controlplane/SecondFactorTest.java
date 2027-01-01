@@ -192,6 +192,25 @@ class SecondFactorTest extends IntegrationTestBase {
         });
     }
 
+    @Test
+    void passkeyEndpointsDoNotExistUntilPasskeysAreConfigured() {
+        Client user = signedUp(uniqueEmail());
+        Factor f = enrol(user);
+        String passkeys = "/api/v1/me/second-factor/passkeys";
+        String credential = body("credential", Map.of("rawId", "AA", "response", Map.of()));
+
+        assertThat(user.get("/api/v1/auth/setup").json().get("passkeys").get("available").asBoolean()).isFalse();
+        assertThat(user.get(passkeys).status()).isEqualTo(404);
+        assertThat(user.post(passkeys + "/options", "{}").status()).isEqualTo(404);
+        assertThat(user.post(passkeys, body("name", "x", "code", "000000")).status()).isEqualTo(404);
+        assertThat(user.send("DELETE", passkeys + "/" + java.util.UUID.randomUUID(), body("code", "000000")).status())
+                .isEqualTo(404);
+        Client browser = passwordStep(user.email);
+        assertThat(browser.post("/api/v1/auth/login/passkey/options", "{}").status()).isEqualTo(404);
+        assertThat(browser.post("/api/v1/auth/login/passkey", credential).status()).isEqualTo(404);
+        assertThat(second(browser, "recoveryCode", f.recoveryCodes().get(0)).status()).isEqualTo(200);
+    }
+
     // ---- enrolment -------------------------------------------------------------------------------------------
 
     @Test

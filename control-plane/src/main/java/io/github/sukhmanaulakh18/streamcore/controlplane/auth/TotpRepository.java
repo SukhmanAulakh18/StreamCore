@@ -58,10 +58,19 @@ public class TotpRepository {
                 .param("u", userId).param("step", step).update() > 0;
     }
 
+    /** Turns the second factor off: the user's passkeys go with it (ADR-0037). */
     void delete(UUID userId) {
+        jdbc.sql("delete from webauthn_challenges where user_id = :u").param("u", userId).update();
+        jdbc.sql("delete from webauthn_credentials where user_id = :u").param("u", userId).update();
         jdbc.sql("delete from totp_recovery_codes where user_id = :u").param("u", userId).update();
         jdbc.sql("delete from user_totp where user_id = :u").param("u", userId).update();
         jdbc.sql("delete from login_challenges where user_id = :u").param("u", userId).update();
+    }
+
+    /** Holds the row against a concurrent turn-off until the transaction ends; false when the factor is off. */
+    boolean lockActive(UUID userId) {
+        return jdbc.sql("select user_id from user_totp where user_id = :u and secret_ciphertext is not null for update")
+                .param("u", userId).query(UUID.class).optional().isPresent();
     }
 
     void replaceRecoveryCodes(UUID userId, List<byte[]> hashes) {

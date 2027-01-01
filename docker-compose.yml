@@ -87,6 +87,9 @@ services:
       # The local stack is plain HTTP on loopback, where the Secure cookie flag adds nothing and Safari would refuse the
       # cookie. Every other deployment keeps the default (true).
       STREAMCORE_AUTH_SECURE_COOKIE: "false"
+      # Passkeys (docs/auth/mfa.md#passkeys): off unless both are set, e.g. localhost and http://localhost:8080.
+      STREAMCORE_AUTH_PASSKEYS_RP_ID: ${STREAMCORE_AUTH_PASSKEYS_RP_ID:-}
+      STREAMCORE_AUTH_PASSKEYS_ORIGINS: ${STREAMCORE_AUTH_PASSKEYS_ORIGINS:-}
       # Key-encryption key for stored cluster credentials (ADR-0017), as id:base64key (first entry = primary).
       # The default below is a PUBLIC, LOCAL-ONLY example: anyone who reads this file can decrypt a database dump that was
       # protected with it. Generate your own with `openssl rand -base64 32`, put it in an untracked .env file as
