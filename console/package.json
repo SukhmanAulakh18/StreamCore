@@ -21,7 +21,7 @@
     "@visx/shape": "4.0.0",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
-    "lucide-react": "1.95.0",
+    "lucide-react": "1.96.0",
     "qrcode-generator": "2.0.4",
     "radix-ui": "1.9.1",
     "react": "19.3.1",
@@ -42,7 +42,7 @@
     "jsdom": "31.3.0",
     "tailwindcss": "4.3.5",
     "typescript": "7.1.2",
-    "vite": "8.4.5",
+    "vite": "8.4.6",
     "vitest": "5.1.2"
   }
 }
