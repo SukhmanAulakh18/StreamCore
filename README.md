@@ -40,11 +40,11 @@ StreamCore addresses each one in a single self-hosted tool. It is a console and 
 | Capability | What it does |
 |---|---|
 | **Inspect** | Browse topics, partitions and configuration. Read events with sensitive fields redacted. Watch consumer group lag live. |
-| **Recover** | Find failed events in dead letter queues. Replay them with a dry run, an approval step and an audit entry. |
+| **Recover** | Find failed events in dead letter queues. Replay them with a dry run, an approval step and an audit entry. Reset a stopped consumer group's offsets the same way. |
 | **Diagnose** | Ask why a cluster is unhealthy. Rules report each finding with the offsets and metadata behind it. An optional model, off by default, adds hypotheses labelled as unverified. |
 | **Prove** | Run 9 fault experiments against a sample consumer and get a report of invariants passed or failed, with the evidence behind each. |
 | **Self-host** | Run on one host behind HTTPS with file secrets, encrypted backups and a tested restore, metrics, traces and alerts. Script it with access tokens, the CLI or the Java client. Terraform for AWS is included, checked but never applied by the project. |
-| **Secure by default** | Read-only inspection of your Kafka clusters (writes only to create a topic, replay or run a sandbox lab, on request), tenant isolation, encrypted cluster credentials and a hash-chained audit log. |
+| **Secure by default** | Read-only inspection of your Kafka clusters (writes only to create a topic, replay, reset offsets or run a sandbox lab, on request), tenant isolation, encrypted cluster credentials and a hash-chained audit log. |
 | **Learn** | An experimental engine built from first principles: durable log, partitions, group commit, wire protocol. Benchmarks are published with their environment. |
 
 ## Who it is for
@@ -58,7 +58,7 @@ StreamCore addresses each one in a single self-hosted tool. It is a console and 
 
 ## How it is different
 
-1. **Safe by default.** Inspection is read-only; StreamCore writes to Kafka only to create a topic, run an approved replay or run a sandbox lab experiment, when you ask. Replay targets sandbox clusters first. A production replay needs an admin and the exact topic name typed in.
+1. **Safe by default.** Inspection is read-only; StreamCore writes to Kafka only to create a topic, run an approved replay or offset reset, or run a sandbox lab experiment, when you ask. Replay targets sandbox clusters first. A production replay needs an admin and the exact topic name typed in.
 2. **Evidence over claims.** The lab judges invariants from the effects a run recorded, not from what the consumer says about itself. Every benchmark publishes its hardware, JVM flags and method.
 3. **Self-hosted and open.** Apache-2.0, started with `docker compose up`. Your data stays in your infrastructure.
 

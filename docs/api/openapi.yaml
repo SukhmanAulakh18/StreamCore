@@ -13,8 +13,9 @@ info:
     Each workspace operation declares `x-streamcore-min-role` (`viewer` < `operator` < `admin`
     < `owner`); a member below it gets 403, and a non-member gets 404 for the whole workspace
     so that workspace slugs cannot be probed (threat T-1). All Kafka access is read-only
-    (ADR-0014) except three writes: creating a topic on request (ADR-0032), replay (ADR-0019),
-    which writes only after a dry run and an approval, and the lab (ADR-0020), which runs only
+    (ADR-0014) except four writes: creating a topic on request (ADR-0032), replay (ADR-0019),
+    which writes only after a dry run and an approval, consumer group offset resets (ADR-0038),
+    which are planned, approved and applied only to an empty group, and the lab (ADR-0020), which runs only
     against sandbox clusters. This description is served by the app itself at `/openapi.yaml`.
 
     Conventions:
@@ -26,7 +27,7 @@ info:
     Personal access tokens (`sct_...`) work only on the workspace they were created in (403
     elsewhere) and on `GET /api/v1/workspaces`, with the lower of the token's role and the
     user's current role. They are refused (403) by the auth, account, token, API-key and
-    member-management operations, by approval of a production replay, and when they would set a
+    member-management operations, by approval of a production replay or offset reset, and when they would set a
     cluster's sandbox flag or repoint a sandbox cluster. After repeated bad bearer credentials an
     address gets 429.
 
@@ -68,6 +69,8 @@ tags:
     description: Dead letter queues (ADR-0019).
   - name: replay
     description: Planned, approved and audited replays (ADR-0019).
+  - name: offset-resets
+    description: Requested, approved and audited consumer group offset resets (ADR-0038).
   - name: lab
     description: Reliability experiments against sandbox clusters (ADR-0020).
   - name: clusters
@@ -1997,6 +2000,166 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
 
+  /api/v1/workspaces/{ws}/offset-resets:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+    get:
+      tags: [offset-resets]
+      operationId: listOffsetResets
+      summary: Offset reset requests, newest first.
+      x-streamcore-min-role: viewer
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/OffsetResetStatus" }
+      responses:
+        "200":
+          description: A page of requests.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OffsetResetPage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [offset-resets]
+      operationId: createOffsetReset
+      summary: Request an offset reset. Computes the plan and changes nothing in Kafka.
+      description: |
+        The request starts in `pending` with its plan: per partition the committed offset, the new offset and the
+        records that would be skipped or read again. Offsets are changed only on approval. A repeated
+        `Idempotency-Key` returns the existing request with 200.
+      x-streamcore-min-role: operator
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 8, maxLength: 100 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OffsetResetCreate" }
+      responses:
+        "200":
+          description: A request with this idempotency key already exists.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OffsetReset" }
+        "201":
+          description: Requested.
+          headers:
+            Location:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OffsetReset" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "502": { $ref: "#/components/responses/KafkaUnavailable" }
+
+  /api/v1/workspaces/{ws}/offset-resets/{offsetResetId}:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/OffsetResetId"
+    get:
+      tags: [offset-resets]
+      operationId: getOffsetReset
+      summary: One offset reset request with its plan and outcome.
+      x-streamcore-min-role: viewer
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OffsetReset" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/workspaces/{ws}/offset-resets/{offsetResetId}/approve:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/OffsetResetId"
+    post:
+      tags: [offset-resets]
+      operationId: approveOffsetReset
+      summary: Approve a pending request and apply it.
+      description: |
+        Approval has the rules of a replay approval: an operator may approve on a sandbox cluster; a production
+        request (non-sandbox cluster) needs a signed-in admin (not a personal access token or API key) and
+        `confirmGroup` equal to the group id, and with `requireSecondApprover` on, not the person who made it.
+        The offsets are applied at once. The response is the request as `applied`, or `failed` with `error` when the
+        group has active members or Kafka refuses (nothing is changed then). If the committed offsets changed since
+        the plan, or a planned offset is no longer in its partition, 409 and the request stays `pending`.
+      x-streamcore-min-role: operator
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                confirmGroup: { type: string, maxLength: 255 }
+      responses:
+        "200":
+          description: Approved, then applied or failed (see `status`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OffsetReset" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/workspaces/{ws}/offset-resets/{offsetResetId}/reject:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/OffsetResetId"
+    post:
+      tags: [offset-resets]
+      operationId: rejectOffsetReset
+      summary: Reject a pending request.
+      x-streamcore-min-role: operator
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OffsetReset" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
+  /api/v1/workspaces/{ws}/offset-resets/{offsetResetId}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/OffsetResetId"
+    post:
+      tags: [offset-resets]
+      operationId: cancelOffsetReset
+      summary: Withdraw a pending request.
+      x-streamcore-min-role: operator
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OffsetReset" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
   /api/v1/workspaces/{ws}/clusters/{clusterId}/diagnostics:
     parameters:
       - $ref: "#/components/parameters/Workspace"
@@ -2086,6 +2249,35 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ReplayJob" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "502": { $ref: "#/components/responses/KafkaUnavailable" }
+
+  /api/v1/workspaces/{ws}/diagnostics/reports/{reportId}/proposal/offset-reset:
+    parameters:
+      - $ref: "#/components/parameters/Workspace"
+      - $ref: "#/components/parameters/ReportId"
+    post:
+      tags: [diagnostics]
+      operationId: planOffsetResetProposal
+      summary: Request the report's proposed offset reset, as its requester.
+      description: >-
+        Signed-in session only. Makes the same request as createOffsetReset, with the same checks, and it is approved
+        like any other. A proposal can be used once.
+      x-streamcore-min-role: operator
+      security:
+        - session: []
+      responses:
+        "201":
+          description: The pending offset reset.
+          headers:
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OffsetReset" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Problem" }
@@ -2289,6 +2481,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    OffsetResetId:
+      name: offsetResetId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     ReportId:
       name: reportId
       in: path
@@ -2359,7 +2556,7 @@ components:
   schemas:
     WebhookEvent:
       type: string
-      enum: [diagnostics.finding, lab.run_finished, replay.approval_needed]
+      enum: [diagnostics.finding, lab.run_finished, replay.approval_needed, offset_reset.approval_needed]
     Webhook:
       type: object
       required: [id, name, url, format, events, enabled, createdAt, lastDeliveryStatus]
@@ -2512,25 +2709,33 @@ components:
         proposalDropped:
           type: [string, "null"]
           enum: [disabled, needs_second_approver, malformed, bad_kind, unknown_topic, source_not_dlq, origin-unknown,
-                 target-not-origin, internal_target, bad_range, bad_reason, null]
+                 target-not-origin, internal_target, bad_range, bad_reason, unknown_group, group_not_consuming,
+                 bad_offset_target, null]
           description: Why the model's proposal was not kept.
     DiagnosticProposal:
       type: object
       description: >-
-        A replay the model proposed, checked against the snapshot. Model-generated and unverified. Nothing runs until a
-        person plans it and the replay is approved.
+        A replay or consumer group offset reset the model proposed, checked against the snapshot. Model-generated and
+        unverified. Nothing runs until a person turns it into a request and the request is approved. `kind: replay`
+        carries the topics, partition and offsets; `kind: offset-reset` carries the group, topic and target.
       additionalProperties: false
-      required: [kind, sourceTopic, targetTopic, sourcePartition, fromOffset, toOffset, reason, status, replayId]
+      required: [kind, reason, status, replayId]
       properties:
-        kind: { type: string, enum: [replay] }
+        kind: { type: string, enum: [replay, offset-reset] }
         sourceTopic: { type: string, description: A dead letter queue the rules flagged. }
         targetTopic: { type: string }
         sourcePartition: { type: integer }
         fromOffset: { type: integer, format: int64 }
         toOffset: { type: integer, format: int64 }
+        group: { type: string, description: A consumer group of the snapshot that consumes `topic`. }
+        topic: { type: string }
+        offsetTarget: { type: string, enum: [earliest, latest, timestamp, shift] }
+        timestamp: { type: string, format: date-time }
+        shift: { type: integer, format: int64 }
         reason: { type: string, maxLength: 500, description: Plain text. }
         status: { type: string, enum: [open, planned, dismissed] }
         replayId: { type: [string, "null"], format: uuid, description: The replay planned from it. }
+        offsetResetId: { type: string, format: uuid, description: The offset reset requested from it. }
     DiagnosticHypothesis:
       type: object
       additionalProperties: false
@@ -3349,6 +3554,88 @@ components:
       required: [items, nextCursor]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/ReplayJob" } }
+        nextCursor: { type: [string, "null"] }
+    OffsetResetStatus:
+      type: string
+      enum: [pending, approved, applied, failed, rejected, cancelled, expired]
+      description: >-
+        `approved` lasts only while the offsets are being written.
+    OffsetResetTarget:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      description: >-
+        Only the field of the kind is used. Every new offset is clamped to the partition's start and end offsets.
+        `timestamp` means the first offset at or after it (the end offset if there is none).
+      properties:
+        kind: { type: string, enum: [earliest, latest, timestamp, offset, shift] }
+        timestamp: { type: string, format: date-time }
+        offsets:
+          type: object
+          description: Partition number to offset, for kind `offset`.
+          additionalProperties: { type: integer, format: int64, minimum: 0 }
+        shift: { type: integer, format: int64, description: Records to move; negative reads again. Not 0. }
+    OffsetResetCreate:
+      type: object
+      additionalProperties: false
+      required: [clusterId, group, topic, target, reason]
+      properties:
+        clusterId: { type: string, format: uuid }
+        group: { type: string, minLength: 1, maxLength: 255 }
+        topic: { type: string, maxLength: 249 }
+        partitions:
+          type: array
+          description: Empty or absent means all partitions (for kind `offset`, those in `offsets`).
+          items: { type: integer, minimum: 0 }
+        target: { $ref: "#/components/schemas/OffsetResetTarget" }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    OffsetResetPartition:
+      type: object
+      additionalProperties: false
+      required: [partition, currentOffset, newOffset, skipped, reread]
+      properties:
+        partition: { type: integer }
+        currentOffset: { type: [integer, "null"], format: int64, description: Committed offset; null if none. }
+        newOffset: { type: integer, format: int64 }
+        skipped: { type: integer, format: int64 }
+        reread: { type: integer, format: int64 }
+    OffsetResetPlan:
+      type: object
+      additionalProperties: false
+      required: [production, partitions, skipped, reread]
+      properties:
+        production: { type: boolean }
+        partitions: { type: array, items: { $ref: "#/components/schemas/OffsetResetPartition" } }
+        skipped: { type: integer, format: int64 }
+        reread: { type: integer, format: int64 }
+    OffsetReset:
+      type: object
+      additionalProperties: false
+      required: [id, status, clusterId, group, topic, target, reason, plan, requestedBy, approvedBy, createdAt,
+                 updatedAt, expiresAt, error, proposedByModel, proposalReportId]
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/OffsetResetStatus" }
+        clusterId: { type: string, format: uuid }
+        clusterName: { type: string, description: Set only once the cluster has been deleted. }
+        group: { type: string }
+        topic: { type: string }
+        target: { $ref: "#/components/schemas/OffsetResetTarget" }
+        reason: { type: string }
+        plan: { $ref: "#/components/schemas/OffsetResetPlan" }
+        requestedBy: { $ref: "#/components/schemas/User" }
+        approvedBy: { oneOf: [{ $ref: "#/components/schemas/User" }, { type: "null" }] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        error: { type: [string, "null"] }
+        proposedByModel: { type: boolean }
+        proposalReportId: { type: [string, "null"], format: uuid }
+    OffsetResetPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/OffsetReset" } }
         nextCursor: { type: [string, "null"] }
     Invariant:
       type: string

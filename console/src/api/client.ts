@@ -46,6 +46,10 @@ import type {
   RegisterRequest,
   SetupStatus,
   ReplayCreate,
+  OffsetReset,
+  OffsetResetCreate,
+  OffsetResetPage,
+  OffsetResetStatus,
   ReplayJob,
   ReplayJobPage,
   ReplayStatus,
@@ -304,6 +308,18 @@ export const api = {
     }),
   rejectReplay: (ws: string, id: string) => request<ReplayJob>(`${wsBase(ws)}/replays/${seg(id)}/reject`, { method: "POST" }),
   cancelReplay: (ws: string, id: string) => request<ReplayJob>(`${wsBase(ws)}/replays/${seg(id)}/cancel`, { method: "POST" }),
+  listOffsetResets: (ws: string, q: { cursor?: string; limit?: number; status?: OffsetResetStatus } = {}, signal?: AbortSignal) =>
+    request<OffsetResetPage>(`${wsBase(ws)}/offset-resets`, { query: q, ...sig(signal) }),
+  createOffsetReset: (ws: string, body: OffsetResetCreate, idempotencyKey: string) =>
+    request<OffsetReset>(`${wsBase(ws)}/offset-resets`, { method: "POST", body, headers: { "Idempotency-Key": idempotencyKey } }),
+  getOffsetReset: (ws: string, id: string, signal?: AbortSignal) => request<OffsetReset>(`${wsBase(ws)}/offset-resets/${seg(id)}`, sig(signal)),
+  approveOffsetReset: (ws: string, id: string, confirmGroup?: string) =>
+    request<OffsetReset>(`${wsBase(ws)}/offset-resets/${seg(id)}/approve`, {
+      method: "POST",
+      ...(confirmGroup !== undefined ? { body: { confirmGroup } } : {}),
+    }),
+  rejectOffsetReset: (ws: string, id: string) => request<OffsetReset>(`${wsBase(ws)}/offset-resets/${seg(id)}/reject`, { method: "POST" }),
+  cancelOffsetReset: (ws: string, id: string) => request<OffsetReset>(`${wsBase(ws)}/offset-resets/${seg(id)}/cancel`, { method: "POST" }),
   listExperiments: (ws: string, signal?: AbortSignal) => request<ExperimentCatalogue>(`${wsBase(ws)}/lab/experiments`, sig(signal)),
   listLabRuns: (ws: string, q: { cursor?: string; limit?: number } = {}, signal?: AbortSignal) =>
     request<LabRunPage>(`${wsBase(ws)}/lab/runs`, { query: q, ...sig(signal) }),
@@ -320,6 +336,8 @@ export const api = {
     request<DiagnosticReport>(`${wsBase(ws)}/clusters/${seg(id)}/diagnostics/${seg(reportId)}`, sig(signal)),
   planProposal: (ws: string, reportId: string) =>
     request<ReplayJob>(`${wsBase(ws)}/diagnostics/reports/${seg(reportId)}/proposal/plan`, { method: "POST" }),
+  planOffsetResetProposal: (ws: string, reportId: string) =>
+    request<OffsetReset>(`${wsBase(ws)}/diagnostics/reports/${seg(reportId)}/proposal/offset-reset`, { method: "POST" }),
   dismissProposal: (ws: string, reportId: string) =>
     request<void>(`${wsBase(ws)}/diagnostics/reports/${seg(reportId)}/proposal/dismiss`, { method: "POST" }),
 };

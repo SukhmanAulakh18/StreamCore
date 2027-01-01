@@ -4,6 +4,8 @@ import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticS
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Finding;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.Rules;
 import io.github.sukhmanaulakh18.streamcore.controlplane.inspect.DlqRules;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -79,14 +81,18 @@ final class DiagnosisValidator {
     }
 
     /**
-     * A replay out of a dead letter queue that a rule flagged, back into the topic its name says it belongs to, over
+     * An offset reset (see {@link #offsetReset}), or a replay out of a dead letter queue that a rule flagged, back into the topic its name says it belongs to, over
      * offsets the queue holds. What the model leaves out is filled in: the fullest partition and everything it holds.
      */
     private static Proposal proposal(JsonNode p, DiagnosticSnapshot snapshot, List<Finding> findings) {
         if (!p.isObject()) {
             throw new Refused("malformed");
         }
-        if (!Proposal.REPLAY.equals(p.path("kind").asString(""))) {
+        String kind = p.path("kind").asString("");
+        if (Proposal.OFFSET_RESET.equals(kind)) {
+            return offsetReset(p, snapshot);
+        }
+        if (!Proposal.REPLAY.equals(kind)) {
             throw new Refused("bad_kind");
         }
         String source = p.path("sourceTopic").asString("");
@@ -127,6 +133,54 @@ final class DiagnosisValidator {
         }
         return new Proposal(Proposal.REPLAY, source, target, partition.partition(), first, last, reason, Proposal.OPEN,
                 null);
+    }
+
+    /**
+     * A reset of a group that the snapshot shows consuming the topic, to one of the targets a model may name: never
+     * offsets per partition (ADR-0038).
+     */
+    private static Proposal offsetReset(JsonNode p, DiagnosticSnapshot snapshot) {
+        String group = p.path("group").asString("");
+        String topic = p.path("topic").asString("");
+        var consumer = snapshot.groups().stream().filter(g -> g.id().equals(group)).findFirst()
+                .orElseThrow(() -> new Refused("unknown_group"));
+        var consumed = snapshot.topics().stream().filter(t -> t.name().equals(topic)).findFirst()
+                .orElseThrow(() -> new Refused("unknown_topic"));
+        if (consumed.internal()) {
+            throw new Refused("internal_target");
+        }
+        if (consumer.partitions().stream().noneMatch(x -> x.topic().equals(topic))) {
+            throw new Refused("group_not_consuming");
+        }
+        String target = p.path("target").asString("");
+        String timestamp = null;
+        Long shift = null;
+        switch (target) {
+            case "earliest", "latest" -> { }
+            case "timestamp" -> {
+                try {
+                    Instant at = Instant.parse(p.path("timestamp").asString(""));
+                    if (at.isBefore(Instant.EPOCH)) {
+                        throw new Refused("bad_range");
+                    }
+                    timestamp = at.toString();
+                } catch (DateTimeParseException e) {
+                    throw new Refused("bad_range");
+                }
+            }
+            case "shift" -> {
+                shift = offset(p, "shift", 0);
+                if (shift == 0) {
+                    throw new Refused("bad_range");
+                }
+            }
+            default -> throw new Refused("bad_offset_target");
+        }
+        String reason = p.path("reason").asString("").strip();
+        if (!plainText(reason)) {
+            throw new Refused("bad_reason");
+        }
+        return Proposal.offsetReset(group, topic, target, timestamp, shift, reason);
     }
 
     private static Integer integer(JsonNode p, String field) {

@@ -84,6 +84,11 @@ class SnapshotCollectorTest {
         }
 
         @Override
+        public void alterCommittedOffsets(String groupId, Map<TopicPartition, Long> offsets) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public Map<TopicPartition, Long> endOffsets(Collection<TopicPartition> partitions) {
             return partitions.stream().collect(Collectors.toMap(tp -> tp, tp -> later() ? 110L : 100L));
         }

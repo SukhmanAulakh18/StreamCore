@@ -314,10 +314,4 @@ public class ReplayRepository {
                 .param("error", error, java.sql.Types.VARCHAR).param("ws", workspaceId).param("id", id)
                 .param("owner", owner).update() > 0, status);
     }
-
-    /** The user an API key's actions are attributed to: whoever created the key. */
-    public Optional<UUID> keyCreator(UUID workspaceId, UUID keyId) {
-        return jdbc.sql("select created_by from api_keys where workspace_id = :ws and id = :id")
-                .param("ws", workspaceId).param("id", keyId).query((rs, i) -> rs.getObject(1, UUID.class)).optional();
-    }
 }

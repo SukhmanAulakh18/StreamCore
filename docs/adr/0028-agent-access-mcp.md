@@ -57,6 +57,7 @@ Narrowed on 2026-12-28: the only action is a replay. StreamCore has no offset re
 one is a write path into consumer groups with its own risks (members that are still running, lost or repeated records),
 so it needs its own ADR first. "Production" means what the replay flow means: a target cluster that is not a sandbox
 (there is no production flag on a workspace).
+Extended on 2027-01-01 by ADR-0038: offset resets.
 
 ### Unchanged
 - The model stays off by default and its output stays labelled unverified.

@@ -9,8 +9,8 @@ import { fmtInt } from "@/lib/utils";
 import { useCan, useWs } from "@/lib/workspace";
 
 /**
- * A replay the model proposed (ADR-0028). Planning it opens the ordinary replay page, where it is reviewed and approved.
- * The server decides who may do either.
+ * A replay or offset reset the model proposed (ADR-0028, ADR-0038). Acting on it opens the ordinary page of that request,
+ * where it is reviewed and approved. The server decides who may do either.
  */
 export function ProposalCard({ proposal: p, reportId }: { proposal: DiagnosticProposal; reportId: string }) {
   const ws = useWs();
@@ -19,11 +19,15 @@ export function ProposalCard({ proposal: p, reportId }: { proposal: DiagnosticPr
   const qc = useQueryClient();
   const replays = `/w/${encodeURIComponent(ws)}/replays`;
   const refresh = () => qc.invalidateQueries({ queryKey: ["diagnostic-report", ws] });
+  const resets = `/w/${encodeURIComponent(ws)}/offset-resets`;
+  const reset = p.kind === "offset-reset";
+  const made = reset ? p.offsetResetId : p.replayId;
+  const madeAt = `${reset ? resets : replays}/`;
   const plan = useMutation({
-    mutationFn: () => api.planProposal(ws, reportId),
+    mutationFn: async (): Promise<{ id: string }> => (reset ? api.planOffsetResetProposal(ws, reportId) : api.planProposal(ws, reportId)),
     onSuccess: (job) => {
       void refresh();
-      void navigate(`${replays}/${encodeURIComponent(job.id)}`);
+      void navigate(`${madeAt}${encodeURIComponent(job.id)}`);
     },
     onError: () => void refresh(),
   });
@@ -36,18 +40,25 @@ export function ProposalCard({ proposal: p, reportId }: { proposal: DiagnosticPr
         <h3 className="text-base font-semibold">Proposed action: {p.kind}</h3>
         <Badge tone="warn">Proposed by the model (unverified)</Badge>
       </div>
-      <p>
-        From <code className="font-mono break-all">{p.sourceTopic}</code> (partition {p.sourcePartition}, offsets {fmtInt(p.fromOffset)} to {fmtInt(p.toOffset)}) into{" "}
-        <code className="font-mono break-all">{p.targetTopic}</code>
-      </p>
+      {p.kind === "offset-reset" ? (
+        <p>
+          Move group <code className="font-mono break-all">{p.group}</code> on <code className="font-mono break-all">{p.topic}</code> to{" "}
+          {p.offsetTarget === "timestamp" ? `the first offset at or after ${p.timestamp}` : p.offsetTarget === "shift" ? `${p.shift} records from where it is` : p.offsetTarget}
+        </p>
+      ) : (
+        <p>
+          From <code className="font-mono break-all">{p.sourceTopic}</code> (partition {p.sourcePartition}, offsets {fmtInt(p.fromOffset)} to {fmtInt(p.toOffset)}) into{" "}
+          <code className="font-mono break-all">{p.targetTopic}</code>
+        </p>
+      )}
       <p className="break-words">{p.reason}</p>
       {p.status === "open" ? (
         canOperate ? (
           <>
-            <p className="text-muted">Planning is a dry run that writes nothing. The replay still has to be approved.</p>
+            <p className="text-muted">Planning is a dry run that writes nothing. The {reset ? "offset reset" : "replay"} still has to be approved.</p>
             <div className="flex flex-wrap gap-2">
               <Button variant="primary" disabled={busy} onClick={() => plan.mutate()}>
-                {plan.isPending ? "Planning…" : "Plan this replay"}
+                {plan.isPending ? "Planning…" : reset ? "Request this reset" : "Plan this replay"}
               </Button>
               <Button disabled={busy} onClick={() => dismiss.mutate()}>
                 Dismiss
@@ -57,9 +68,9 @@ export function ProposalCard({ proposal: p, reportId }: { proposal: DiagnosticPr
         ) : (
           <p className="text-muted">An operator can plan or dismiss it.</p>
         )
-      ) : p.status === "planned" && p.replayId ? (
-        <Link to={`${replays}/${encodeURIComponent(p.replayId)}`} className="underline">
-          Open the planned replay
+      ) : p.status === "planned" && made ? (
+        <Link to={`${madeAt}${encodeURIComponent(made)}`} className="underline">
+          {reset ? "Open the offset reset" : "Open the planned replay"}
         </Link>
       ) : (
         <p className="text-muted">Dismissed.</p>

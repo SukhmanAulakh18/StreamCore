@@ -59,6 +59,10 @@ public class WorkspaceDeletionService {
             if (replays.contains("running")) {
                 throw ApiException.conflict("A replay is running. Cancel it or wait for it to finish.");
             }
+            if (jdbc.sql("select status from offset_resets where workspace_id = :ws for update")
+                    .param("ws", ws).query(String.class).list().contains("approved")) {
+                throw ApiException.conflict("An offset reset is being applied. Try again in a moment.");
+            }
             List<String> runs = jdbc.sql("select status from lab_runs where workspace_id = :ws for update")
                     .param("ws", ws).query(String.class).list();
             if (runs.contains("running")) {

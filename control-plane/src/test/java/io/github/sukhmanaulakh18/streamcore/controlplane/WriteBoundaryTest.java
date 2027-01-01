@@ -13,7 +13,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * ADR-0014 and ADR-0019 as a source scan: the only code that can write records to a user's Kafka cluster is in the
- * replay package, and the only Admin method in main sources that changes a cluster is the topic creation of ADR-0032. Like the SQL rule this is a
+ * replay package, and the only Admin methods in main sources that change a cluster are the topic creation of ADR-0032 and the
+ * offset reset of ADR-0038. Like the SQL rule this is a
  * scan, not a proof: it cannot see reflection or code loaded from elsewhere.
  */
 class WriteBoundaryTest {
@@ -25,10 +26,11 @@ class WriteBoundaryTest {
                     + "alterReplicaLogDirs|electLeaders|alterPartitionReassignments|removeMembersFromConsumerGroup)\\(");
 
     @Test
-    void onlyTheReplayPackageUsesAProducerAndOnlyTopicCreationWritesThroughAdmin() throws IOException {
+    void onlyTheReplayPackageUsesAProducerAndOnlyTwoThingsWriteThroughAdmin() throws IOException {
         Path root = Path.of(System.getProperty("user.dir"), "src/main/java");
         List<String> producerOutsideReplay = new ArrayList<>();
         List<String> adminWrites = new ArrayList<>();
+        List<String> offsetWriters = new ArrayList<>();
         int producerFiles = 0;
         int scanned = 0;
         try (Stream<Path> files = Files.walk(root)) {
@@ -43,6 +45,10 @@ class WriteBoundaryTest {
                         producerOutsideReplay.add(file.getFileName().toString());
                     }
                 }
+                // Calls only: the session and its timing wrapper declare and delegate it.
+                if (src.contains(".alterCommittedOffsets(") && !file.toString().contains("/controlplane/kafka/")) {
+                    offsetWriters.add(file.getFileName().toString());
+                }
                 if (ADMIN_WRITES.matcher(src).find()) {
                     adminWrites.add(file.getFileName().toString());
                 }
@@ -51,7 +57,13 @@ class WriteBoundaryTest {
         assertThat(scanned).isGreaterThan(50);
         assertThat(producerFiles).as("the replay package does use the producer").isGreaterThanOrEqualTo(1);
         assertThat(producerOutsideReplay).isEmpty();
-        assertThat(adminWrites).as("topic creation (ADR-0032) is the only Admin write").containsExactly("AdminTopicCreator.java");
+        assertThat(adminWrites).as("topic creation (ADR-0032) and the offset reset (ADR-0038) are the Admin writes")
+                .containsExactlyInAnyOrder("AdminTopicCreator.java", "AdminKafkaSession.java");
+        assertThat(ADMIN_WRITES.matcher(Files.readString(root.resolve(
+                "io/github/sukhmanaulakh18/streamcore/controlplane/kafka/AdminKafkaSession.java")))
+                .results().map(m -> m.group(1))).containsExactly("alterConsumerGroupOffsets");
+        assertThat(offsetWriters).as("only the approved offset reset writes offsets")
+                .containsExactly("OffsetResetService.java");
         String creator = Files.readString(root.resolve(
                 "io/github/sukhmanaulakh18/streamcore/controlplane/kafka/AdminTopicCreator.java"));
         assertThat(ADMIN_WRITES.matcher(creator).results().map(m -> m.group(1))).containsExactly("createTopics");

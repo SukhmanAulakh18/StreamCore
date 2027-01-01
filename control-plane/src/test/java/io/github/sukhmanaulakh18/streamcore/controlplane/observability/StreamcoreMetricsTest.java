@@ -26,6 +26,8 @@ class StreamcoreMetricsTest {
 
     @Test
     void everyCounterHasOneTagWithAFixedSetOfValues() {
+        assertThat(tags("streamcore.offset.resets")).containsExactlyInAnyOrder("state=pending", "state=approved",
+                "state=applied", "state=failed", "state=rejected", "state=cancelled", "state=expired");
         assertThat(tags("streamcore.replay.jobs")).containsExactlyInAnyOrder("state=planned", "state=approved",
                 "state=running", "state=succeeded", "state=failed", "state=cancelled", "state=rejected", "state=expired");
         assertThat(tags("streamcore.lab.runs"))
@@ -61,7 +63,7 @@ class StreamcoreMetricsTest {
                 .map(m -> m.getId().getTag("operation")).distinct())
                 .containsExactlyInAnyOrderElementsOf(List.of("open", "describe_cluster", "list_topics", "describe_topics",
                         "topic_configs", "list_groups", "describe_groups", "committed_offsets", "end_offsets",
-                        "offsets_for_time", "scan"));
+                        "offsets_for_time", "scan", "alter_group_offsets"));
         assertThat(registry.timer("streamcore.kafka.admin", "operation", "scan", "outcome", "timeout").count()).isOne();
     }
 

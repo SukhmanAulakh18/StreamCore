@@ -382,7 +382,7 @@ final class AnthropicDiagnosisModel implements DiagnosisModel, AutoCloseable {
                 "evidence", ordered("type", "array", "items", evidence),
                 "explanation", string), List.of("cause", "confidence", "evidence", "explanation"));
         Map<String, Object> integer = Map.of("type", "integer");
-        Map<String, Object> proposal = object(ordered(
+        Map<String, Object> replay = object(ordered(
                 "kind", enumeration(List.of(Proposal.REPLAY)),
                 "sourceTopic", string,
                 "targetTopic", string,
@@ -390,6 +390,15 @@ final class AnthropicDiagnosisModel implements DiagnosisModel, AutoCloseable {
                 "fromOffset", integer,
                 "toOffset", integer,
                 "reason", string), List.of("kind", "sourceTopic", "targetTopic", "reason"));
+        Map<String, Object> offsetReset = object(ordered(
+                "kind", enumeration(List.of(Proposal.OFFSET_RESET)),
+                "group", string,
+                "topic", string,
+                "target", enumeration(List.of("earliest", "latest", "timestamp", "shift")),
+                "timestamp", string,
+                "shift", integer,
+                "reason", string), List.of("kind", "group", "topic", "target", "reason"));
+        Map<String, Object> proposal = ordered("anyOf", List.of(replay, offsetReset));
         Map<String, Object> answer = object(ordered(
                 "hypotheses", ordered("type", "array", "items", hypothesis),
                 "summary", string,

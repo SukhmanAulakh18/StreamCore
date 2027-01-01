@@ -67,7 +67,7 @@ function DeleteDialog({ cluster, onDeleted }: { cluster: Cluster; onDeleted: (na
         <DialogTitle>Delete cluster?</DialogTitle>
         <DialogDescription>
           Forget <strong>{cluster.name}</strong> in StreamCore. The Kafka cluster itself is not touched.
-          Planned or approved replays from or into it are cancelled, and it cannot be deleted while one is running.
+          Planned or approved replays from or into it are cancelled, and it cannot be deleted while one is running. Pending offset resets on it are cancelled too.
         </DialogDescription>
         {del.isError ? (
           <p role="alert" className="mt-3 text-sm text-danger">
@@ -156,7 +156,7 @@ export function ClustersPage() {
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
   return (
     <div>
-      <PageHeader title="Clusters" sub="Kafka clusters registered in this workspace. StreamCore can write to one when asked: replays, new topics (operators on a sandbox, admins elsewhere) and Lab experiments, which run on sandboxes only.">
+      <PageHeader title="Clusters" sub="Kafka clusters registered in this workspace. StreamCore can write to one when asked: replays, offset resets, new topics (operators on a sandbox, admins elsewhere) and Lab experiments, which run on sandboxes only.">
         {admin ? <ClusterDialog trigger={<Button variant="primary">Register cluster</Button>} /> : null}
       </PageHeader>
       <Status className="mb-3">{done}</Status>

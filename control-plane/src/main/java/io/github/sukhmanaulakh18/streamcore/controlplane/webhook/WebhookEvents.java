@@ -22,9 +22,11 @@ public class WebhookEvents {
     public static final String DIAGNOSTICS_FINDING = "diagnostics.finding";
     public static final String LAB_RUN_FINISHED = "lab.run_finished";
     public static final String REPLAY_APPROVAL_NEEDED = "replay.approval_needed";
+    public static final String OFFSET_RESET_APPROVAL_NEEDED = "offset_reset.approval_needed";
     static final String TEST = "webhook.test";
     /** What an endpoint can subscribe to. */
-    static final List<String> ALL = List.of(DIAGNOSTICS_FINDING, LAB_RUN_FINISHED, REPLAY_APPROVAL_NEEDED);
+    static final List<String> ALL = List.of(DIAGNOSTICS_FINDING, LAB_RUN_FINISHED, REPLAY_APPROVAL_NEEDED,
+            OFFSET_RESET_APPROVAL_NEEDED);
 
     private final WebhookRepository repository;
     private final JsonMapper json;
@@ -79,6 +81,19 @@ public class WebhookEvents {
         enqueue(ws, REPLAY_APPROVAL_NEEDED, "warning",
                 "A replay into " + targetTopic + " on cluster " + cluster + " needs a second approver",
                 "/replays/" + replayId, "streamcore:" + REPLAY_APPROVAL_NEEDED + ":" + replayId, data);
+    }
+
+    public void offsetResetApprovalNeeded(UUID ws, UUID resetId, UUID clusterId, String group, String topic) {
+        String cluster = repository.clusterName(ws, clusterId);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("offsetResetId", resetId);
+        data.put("group", group);
+        data.put("topic", topic);
+        data.put("clusterId", clusterId);
+        data.put("clusterName", cluster);
+        enqueue(ws, OFFSET_RESET_APPROVAL_NEEDED, "warning",
+                "An offset reset of group " + group + " on cluster " + cluster + " needs a second approver",
+                "/offset-resets/" + resetId, "streamcore:" + OFFSET_RESET_APPROVAL_NEEDED + ":" + resetId, data);
     }
 
     private void enqueue(UUID ws, String event, String severity, String summary, String path, String dedupKey,

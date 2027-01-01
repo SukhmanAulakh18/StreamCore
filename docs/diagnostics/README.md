@@ -196,12 +196,15 @@ An evidence reference that does not exist in the snapshot is dropped and counted
 without any is kept and marked `unsupported`. Validation checks that references exist, not that the reasoning is right.
 The console labels the section "Model-generated, unverified" and shows it as plain text after the findings.
 
-### Proposed replays
+### Proposed actions
 
-With the workspace setting `modelProposals` on (owner only; off by default), the answer may hold one `proposal`:
-kind `replay`, `sourceTopic`, `targetTopic`, a `reason` and, optionally, `sourcePartition`, `fromOffset` and
-`toOffset`, the fields of a [replay plan request](../control-plane/README.md). There is no offset reset (ADR-0028,
-narrowed). The model proposes; it never runs anything.
+With the workspace setting `modelProposals` on (owner only; off by default), the answer may hold one `proposal`, a
+replay or an offset reset.
+
+#### Proposed replays
+
+Kind `replay`, `sourceTopic`, `targetTopic`, a `reason` and, optionally, `sourcePartition`, `fromOffset` and
+`toOffset`, the fields of a [replay plan request](../control-plane/README.md). The model proposes; it never runs anything.
 
 A proposal is kept on the report only if all of this holds; otherwise the diagnosis is stored without it and
 `model.proposalDropped` says why:
@@ -210,7 +213,7 @@ A proposal is kept on the report only if all of this holds; otherwise the diagno
 |---|---|
 | `disabled` | the workspace does not enable proposals |
 | `needs_second_approver` | targets a cluster that is not a sandbox while the workspace does not require a second approver |
-| `malformed`, `bad_kind` | is not an object, or is not a replay |
+| `malformed`, `bad_kind` | is not an object, or is neither a replay nor an offset reset |
 | `unknown_topic` | names a topic that is not in the snapshot |
 | `source_not_dlq` | starts from a topic without a `dlq-inflow` finding |
 | `origin-unknown` | starts from a queue whose name does not say where it came from, or names a topic the snapshot lacks |
@@ -238,6 +241,19 @@ log records `diagnosis.proposal_planned` and `diagnosis.proposal_dismissed`.
 The checks cannot tell whether a replay is a good idea: whether the failure is fixed, the records are valid, or the
 records really came from the topic the queue is named after. The person who plans and approves it decides that.
 
+#### Proposed offset resets
+
+Kind `offset-reset` ([ADR-0038](../adr/0038-consumer-group-offset-reset.md)): `group`, `topic`, `target` (`earliest`,
+`latest`, `timestamp` with an ISO 8601 `timestamp`, or `shift` with a non-zero `shift`; never offsets per partition)
+and a `reason`. It is kept only if the group and topic are in the snapshot and the group consumes the topic; otherwise
+`proposalDropped` is `unknown_group`, `unknown_topic`, `group_not_consuming`, `internal_target`, `bad_offset_target`,
+`bad_range` or `bad_reason` (or `disabled` or `needs_second_approver`, as for replays). It needs no finding.
+
+**Request this reset** (`POST .../proposal/offset-reset`, operator, session only) makes an ordinary
+[offset reset](../control-plane/README.md#consumer-group-offset-resets-adr-0038) over all partitions of the topic, with
+that person as its requester and marked `proposedByModel`; nothing changes until it is approved. A partition without a
+commit makes a `shift` proposal unusable (`422`); make that request by hand and choose partitions.
+
 ### When the model fails
 
 A model failure never fails the report: the findings are stored as `DONE` and `model.status` is `REFUSED` or `FAILED`,
@@ -256,6 +272,7 @@ needs an API key and has not been run.
 | `GET .../diagnostics` | viewer | Summaries, newest first, with counts by severity (`limit`, `cursor`). |
 | `GET .../diagnostics/{reportId}` | viewer | The report with its snapshot and findings. |
 | `POST /api/v1/workspaces/{ws}/diagnostics/reports/{reportId}/proposal/plan` | operator, session only | `201` with the planned replay. |
+| `POST .../proposal/offset-reset` | operator, session only | `201` with the pending offset reset. |
 | `POST .../proposal/dismiss` | operator, session only | `204`. |
 
 A report is `RUNNING`, then `DONE` or `FAILED`. A failed report carries only a fixed error text (authentication failed,

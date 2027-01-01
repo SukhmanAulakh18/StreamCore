@@ -137,6 +137,10 @@ export function Shell({ workspace, children }: { workspace?: { slug: string; rol
                 <IconReplay className="size-4" />
                 Replays
               </NavLink>
+              <NavLink to={`${base}/offset-resets`} className={navClass}>
+                <IconReplay className="size-4" />
+                Offset resets
+              </NavLink>
               <NavLink to={`${base}/lab`} className={navClass}>
                 <IconLab className="size-4" />
                 Lab

@@ -12,7 +12,7 @@ import java.util.Map;
 import org.apache.kafka.common.TopicPartition;
 
 /**
- * Read-only operations against one cluster. Failures surface as unchecked
+ * Operations against one cluster: reads, and the one write of an approved offset reset (ADR-0038). Failures surface as unchecked
  * {@link org.apache.kafka.common.KafkaException}s (timeouts, unreachable brokers, and so on).
  */
 public interface KafkaSession extends AutoCloseable {
@@ -36,6 +36,12 @@ public interface KafkaSession extends AutoCloseable {
 
     /** Committed offsets per group; groups without commits map to an empty map. */
     Map<String, Map<TopicPartition, Long>> committedOffsets(Collection<String> groupIds);
+
+    /**
+     * Sets the committed offsets of a group. The broker refuses a group with active members. Only the offset reset
+     * flow (ADR-0038) calls this.
+     */
+    void alterCommittedOffsets(String groupId, Map<TopicPartition, Long> offsets);
 
     /** Latest offsets; partitions of topics that no longer exist are left out. */
     Map<TopicPartition, Long> endOffsets(Collection<TopicPartition> partitions);

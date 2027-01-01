@@ -18,6 +18,7 @@ const EVENTS: { value: WebhookEvent; label: string }[] = [
   { value: "diagnostics.finding", label: "Diagnostics found a warning or worse" },
   { value: "lab.run_finished", label: "A lab run finished" },
   { value: "replay.approval_needed", label: "A replay needs a second approver" },
+  { value: "offset_reset.approval_needed", label: "An offset reset needs a second approver" },
 ];
 const FORMATS = [
   { value: "json", label: "Signed JSON" },

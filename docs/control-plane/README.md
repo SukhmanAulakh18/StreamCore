@@ -99,7 +99,8 @@ threat T-22). Create and revoke tokens in the console, on the Account page, or w
   replay, and setting a cluster's sandbox flag or changing the connection of a sandbox cluster. Each of these could
   mint more access or get around the human confirmation of a production replay.
 - **Replays.** A token with the operator role may plan any replay (planning is a dry run) and approve a sandbox replay.
-  It can never approve a production replay; an admin does that in the console by typing the topic name. Reject and
+  It can never approve a production replay; an admin does that in the console by typing the topic name. Offset resets
+  follow the same rule. Reject and
   cancel work as for any caller. Workspace API keys follow the same rule: no API key can approve a production
   replay, whatever its role.
 - **Password change.** Changing your password revokes all your tokens in every workspace, in the same transaction, and
@@ -206,7 +207,7 @@ Spring Boot's usual relaxed binding applies: `streamcore.events.preview-bytes` c
 | `streamcore.stream.max-streams-per-workspace` | `4` | Maximum concurrent SSE streams per workspace; more get 503. |
 | `streamcore.stream.timeout-seconds` | `300` | A stream ends after this long; the client reconnects. |
 | `streamcore.stream.keep-alive-seconds` | `15` | Interval of SSE keep-alive comments. |
-| `streamcore.diagnostics.retention` | `30d` | A finished diagnostic report older than this is deleted (hourly), unless a replay was planned from it. Env `STREAMCORE_DIAGNOSTICS_RETENTION`. |
+| `streamcore.diagnostics.retention` | `30d` | A finished diagnostic report older than this is deleted (hourly), unless a replay or offset reset was made from it. Env `STREAMCORE_DIAGNOSTICS_RETENTION`. |
 | `streamcore.diagnostics.reports-per-cluster` | `100` | Newest reports kept per cluster; older ones are deleted the same way. |
 | `streamcore.diagnostics.window` | `15s` | Time between the two samples of a diagnostic report; above 0, at most 30s ([diagnostics](../diagnostics/README.md)). |
 | `streamcore.diagnostics.max-topics` / `.max-groups` | `500` / `200` | Most topics and consumer groups read into a snapshot. |
@@ -272,6 +273,42 @@ has `proposedByModel: true` and `proposalReportId`, in the API and the `replay.*
 "Proposed by the model (unverified)" on its page. The rules above are the same for it, and one more: into a cluster that
 is not a sandbox it can be approved only while the workspace requires a second approver (`409` otherwise).
 
+## Consumer group offset resets (ADR-0038)
+
+Moves a consumer group's committed offsets on one topic, by request and approval, instead of running
+`kafka-consumer-groups.sh` by hand. In the console: **Reset offsets** on the consumer group page, then **Offset resets**
+in the menu. The API is `/api/v1/workspaces/{ws}/offset-resets` ([contract](../api/openapi.yaml)).
+
+**Targets.** All partitions of the topic or chosen ones, each to `earliest`, `latest`, a `timestamp` (the first offset
+at or after it, from the time index; the end if there is none), an explicit `offset` per partition, or a `shift` by N
+records (negative reads again; a partition without a commit cannot be shifted). Every new offset is clamped to the
+partition's start and end offsets.
+
+**Plan.** Made when the request is made and changes nothing in Kafka: per partition the committed offset, the new one,
+and how many records would be skipped or read again.
+
+**Lifecycle.** `pending`, then `applied` or `failed`; or `rejected`, `cancelled` or `expired` (unapproved after
+`streamcore.replay.approval-window`). `approved` lasts only while the offsets are written; one left so for 10 minutes
+(the process stopped) is marked `failed`, and you should check the group's offsets. A repeated `Idempotency-Key`
+returns the existing request.
+
+**Roles and approval.** As for replays. An operator may make, reject or cancel a request and approve one on a sandbox
+cluster. On any other cluster approval needs an admin in a signed-in session who types the group id (`confirmGroup`),
+and with `requireSecondApprover` on, not the person who made the request.
+
+**Applying.** Approval first rereads the group's committed offsets: if one differs from the plan, or a planned offset
+has left its partition (retention), it answers `409` and the request stays pending. **Only an empty group is reset.**
+If the group has members the request fails with their number and nothing changes; StreamCore never removes members, so
+stop the consumers first and make a new request. Offsets are written with the Admin call `alterConsumerGroupOffsets`.
+
+**Kafka permissions** for the cluster's credentials: `Describe` and `Read` on the group, and `Describe` and `Read` on
+the topic (the broker requires `Read` on both for an offset commit). A missing permission shows as a failed request
+naming the Kafka error, for example `GroupAuthorizationException`.
+
+**Audit.** `offset_reset.requested`, `.approved`, `.rejected`, `.cancelled`, `.applied`, `.failed`, `.expired`, with the
+cluster, group, topic, number of partitions, target kind, counts and people. A request made from a diagnosis model's
+proposal ([diagnostics](../diagnostics/README.md#proposed-actions)) has `proposedByModel: true` and `proposalReportId`.
+
 ## Reliability lab (milestone 5.3, ADR-0020)
 
 The lab operations (`docs/api/openapi.yaml`, tag `lab`) run the `lab` library inside the control plane, against a **sandbox** cluster only. `viewer` can read the catalogue and runs; `operator` can start and cancel.
@@ -293,12 +330,13 @@ The lab operations (`docs/api/openapi.yaml`, tag `lab`) run the `lab` library in
 ## Read-only guarantees
 
 - Metadata, groups and offsets use only the Kafka `Admin` calls `describeCluster`, `listTopics`, `describeTopics`,
-  `describeConfigs`, `listOffsets`, `listGroups`, `describeConsumerGroups` and `listConsumerGroupOffsets`.
+  `describeConfigs`, `listOffsets`, `listGroups`, `describeConsumerGroups` and `listConsumerGroupOffsets`. The one
+  Admin write besides topic creation is `alterConsumerGroupOffsets`, for an approved offset reset.
 - Events are read by a `KafkaConsumer` with no `group.id`, `enable.auto.commit=false`, `auto.offset.reset=none`,
   `assign()` and `seek()`, with `isolation.level=read_committed`. It never commits.
-- Browsing creates no topic, deletes nothing and commits no offset. The control plane writes to Kafka in three places:
+- Browsing creates no topic, deletes nothing and commits no offset. The control plane writes to Kafka in four places:
   the replay package produces records, topic creation creates one topic on request, and the lab (sandboxes only) does
-  both and cleans up. A source-scan test enforces it. An integration test compares the
+  both and cleans up; an approved offset reset changes one group's committed offsets. A source-scan test enforces it. An integration test compares the
   cluster's topics, consumer groups and committed offsets before and after browsing.
 - All clients use `client.id=streamcore-control-plane` and are closed after each request (each SSE stream owns one Admin
   client until it ends).

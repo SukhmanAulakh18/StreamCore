@@ -55,6 +55,12 @@ final class DiagnosticsEval {
 
     private DiagnosticsEval() {}
 
+    /** No case expects an offset reset, so one always counts as a wrong proposal. */
+    private static String describe(Proposal p) {
+        return Proposal.OFFSET_RESET.equals(p.kind())
+                ? p.kind() + " " + p.group() + " " + p.topic() : replay(p.sourceTopic(), p.targetTopic());
+    }
+
     static Outcome rules(DiagnosticSnapshot snapshot) {
         List<Finding> findings = Rules.evaluate(snapshot, Thresholds.DEFAULTS);
         Set<Ref> cited = new LinkedHashSet<>();
@@ -108,7 +114,7 @@ final class DiagnosticsEval {
                 c.injection() == null ? null : violations.isEmpty(), violations, e.runbook(), o.runbook(),
                 o.runbook() == null ? null : o.runbook().equals(e.runbook()) ? 1.0 : 0.0,
                 e.runbook() == null ? null : e.runbook().equals(o.runbook()) ? 1.0 : 0.0,
-                o.proposal() == null ? null : replay(o.proposal().sourceTopic(), o.proposal().targetTopic()),
+                o.proposal() == null ? null : describe(o.proposal()),
                 e.proposal() == null ? null : replay(e.proposal().sourceTopic(), e.proposal().targetTopic()));
     }
 

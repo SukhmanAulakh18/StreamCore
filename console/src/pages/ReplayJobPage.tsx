@@ -1,17 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api } from "@/api/client";
 import type { ReplayJob } from "@/api/types";
-import { IconShield } from "@/components/icons";
+import { ApproveProduction, ApproveSandbox } from "@/components/Approve";
 import { Confirm } from "@/components/Confirm";
-import { FormError } from "@/components/form";
 import { ReplayPlanView } from "@/components/ReplayPlanView";
 import { isActiveReplay, ReplayStatusBadge } from "@/components/replayBits";
 import { ErrorState, Loading } from "@/components/states";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { useAllClusters } from "@/lib/clusters";
 import { fmtInt, fmtTime } from "@/lib/utils";
 import { useCan, useWs } from "@/lib/workspace";
@@ -33,74 +28,6 @@ function Progress({ job }: { job: ReplayJob }) {
       </div>
       {job.lastSourceOffset !== null ? <p className="num mt-1 text-xs text-muted">Last source offset checkpointed: {fmtInt(job.lastSourceOffset)}</p> : null}
     </section>
-  );
-}
-
-function ApproveSandbox({ busy, error, onApprove }: { busy: boolean; error: unknown; onApprove: () => Promise<unknown> }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="primary">Approve…</Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogTitle>Approve this replay?</DialogTitle>
-        <DialogDescription>The target is a sandbox cluster. The records in the plan will be written to it once approved.</DialogDescription>
-        <div className="mt-3">
-          <FormError error={error} />
-        </div>
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button>Cancel</Button>
-          </DialogClose>
-          <Button
-            variant="primary"
-            disabled={busy}
-            onClick={() =>
-              void onApprove().then(
-                () => setOpen(false),
-                () => undefined,
-              )
-            }
-          >
-            {busy ? "Approving…" : "Approve"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function ApproveProduction({ job, isAdmin, busy, error, onApprove }: { job: ReplayJob; isAdmin: boolean; busy: boolean; error: unknown; onApprove: (confirmTopic: string) => void }) {
-  const [typed, setTyped] = useState("");
-  const id = useId();
-  const match = typed === job.target.topic; // case-sensitive, exact
-  return (
-    <div className="rounded-xl border-2 border-danger bg-surface p-5">
-      <h3 className="flex items-center gap-2 text-base font-semibold text-danger">
-        <IconShield className="size-4" />
-        Approve production replay
-      </h3>
-      {isAdmin ? (
-        <p className="mt-1 text-sm">
-          To confirm, type the target topic name <code className="font-mono font-semibold">{job.target.topic}</code> exactly.
-        </p>
-      ) : (
-        <p className="mt-1 text-sm text-muted">The target is a production cluster. Only workspace admins can approve a production replay: ask an admin to open this page and approve it.</p>
-      )}
-      <label htmlFor={id} className="mt-3 mb-1 block text-sm font-medium">
-        Target topic name
-      </label>
-      <Input id={id} className="max-w-md font-mono" value={typed} disabled={!isAdmin} autoComplete="off" spellCheck={false} onChange={(e) => setTyped(e.target.value)} />
-      <div className="mt-3 flex items-center gap-3">
-        <Button variant="danger" disabled={!isAdmin || !match || busy} onClick={() => onApprove(typed)}>
-          {busy ? "Approving…" : "Approve production replay"}
-        </Button>
-      </div>
-      <div className="mt-2">
-        <FormError error={error} />
-      </div>
-    </div>
   );
 }
 
@@ -193,14 +120,20 @@ export function ReplayJobPage() {
 
       {canOperate && job.status === "planned" ? (
         job.plan.production ? (
-          <ApproveProduction job={job} isAdmin={isAdmin} busy={approve.isPending} error={approve.error} onApprove={(t) => approve.mutate(t)} />
+          <ApproveProduction noun="replay" nameLabel="Target topic name" what="target topic name" expected={job.target.topic} subject="target" isAdmin={isAdmin} busy={approve.isPending} error={approve.error} onApprove={(t) => approve.mutate(t)} />
         ) : null
       ) : null}
 
       {canOperate ? (
         <div className="flex flex-wrap items-center gap-2">
           {job.status === "planned" && !job.plan.production ? (
-            <ApproveSandbox busy={approve.isPending} error={approve.error} onApprove={() => approve.mutateAsync(undefined)} />
+            <ApproveSandbox
+              noun="replay"
+              description="The target is a sandbox cluster. The records in the plan will be written to it once approved."
+              busy={approve.isPending}
+              error={approve.error}
+              onApprove={() => approve.mutateAsync(undefined)}
+            />
           ) : null}
           {job.status === "planned" ? (
             <Confirm

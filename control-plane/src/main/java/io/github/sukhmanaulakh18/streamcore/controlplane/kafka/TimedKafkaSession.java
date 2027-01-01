@@ -97,6 +97,14 @@ final class TimedKafkaSession implements KafkaSession {
     }
 
     @Override
+    public void alterCommittedOffsets(String groupId, Map<TopicPartition, Long> offsets) {
+        timed(Operation.ALTER_GROUP_OFFSETS, () -> {
+            delegate.alterCommittedOffsets(groupId, offsets);
+            return null;
+        });
+    }
+
+    @Override
     public Map<TopicPartition, Long> endOffsets(Collection<TopicPartition> partitions) {
         return timed(Operation.END_OFFSETS, () -> delegate.endOffsets(partitions));
     }

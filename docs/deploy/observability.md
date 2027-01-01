@@ -25,6 +25,7 @@ Besides the standard Spring Boot metrics (`http_server_requests_seconds`, `jvm_*
 |---|---|---|
 | `streamcore_diagnostics_reports_deleted_total` | counter | Diagnostic reports removed by retention. |
 | `streamcore_replay_jobs_total` | counter | `state`: planned, approved, running, succeeded, failed, cancelled, rejected, expired. Counts transitions; a resumed job does not count `running` again. |
+| `streamcore_offset_resets_total` | counter | `state`: pending, approved, applied, failed, rejected, cancelled, expired. Counts transitions of offset reset requests. |
 | `streamcore_lab_runs_total` | counter | `result`: passed, failed, error. Cancelled runs are not counted. |
 | `streamcore_diagnostics_reports_total` | counter | `status`: DONE, FAILED |
 | `streamcore_diagnostics_model_calls_total` | counter | `status`: OK, REFUSED, FAILED, SKIPPED, SKIPPED_BUDGET. SKIPPED includes every report made with no model configured. |
@@ -33,7 +34,7 @@ Besides the standard Spring Boot metrics (`http_server_requests_seconds`, `jvm_*
 | `gen_ai_client_operation_duration_seconds` | histogram | one observation per model request: `gen_ai_operation_name` (chat), `gen_ai_provider_name` (anthropic), `gen_ai_request_model`, `gen_ai_response_model`, `gen_ai_response_finish_reasons`, `error` (exception class or none). |
 | `gen_ai_client_token_usage` | summary (`_count`, `_sum`) | `gen_ai_token_type`: input, output, and the model tags above. `input` includes cached tokens. |
 | `streamcore_diagnostics_model_cache_tokens_total` | counter | `type`: creation, read. The cached part of the input tokens. |
-| `streamcore_kafka_admin_seconds` | histogram | `operation`: open, describe_cluster, list_topics, describe_topics, topic_configs, list_groups, describe_groups, committed_offsets, end_offsets, offsets_for_time (a dead letter queue's recent records, from the time index), scan (record reads). `outcome`: success, timeout, authentication, authorization, not_found, error. The replay producer is not timed. |
+| `streamcore_kafka_admin_seconds` | histogram | `operation`: open, describe_cluster, list_topics, describe_topics, topic_configs, list_groups, describe_groups, committed_offsets, end_offsets, offsets_for_time (a dead letter queue's recent records, and an offset reset to a timestamp, from the time index), scan (record reads), alter_group_offsets (an approved offset reset). `outcome`: success, timeout, authentication, authorization, not_found, error. The replay producer is not timed. |
 | `streamcore_mcp_tool_calls_total` | counter | `tool`: the seven MCP tools and `unknown`. `outcome`: ok, denied, error, invalid. |
 | `streamcore_audit_verify_total` | counter | `result`: ok, broken |
 

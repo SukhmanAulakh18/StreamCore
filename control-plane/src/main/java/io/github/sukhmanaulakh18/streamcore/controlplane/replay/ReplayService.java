@@ -1,9 +1,8 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.replay;
 
+import io.github.sukhmanaulakh18.streamcore.controlplane.approval.ApprovalRules;
 import io.github.sukhmanaulakh18.streamcore.controlplane.audit.AuditActor;
 import io.github.sukhmanaulakh18.streamcore.controlplane.audit.AuditLog;
-import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Caller;
-import io.github.sukhmanaulakh18.streamcore.controlplane.auth.Role;
 import io.github.sukhmanaulakh18.streamcore.controlplane.cluster.Cluster;
 import io.github.sukhmanaulakh18.streamcore.controlplane.cluster.ClusterService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.config.StreamcoreProperties;
@@ -52,8 +51,6 @@ import org.springframework.stereotype.Service;
 public class ReplayService {
 
     private static final Logger log = LoggerFactory.getLogger(ReplayService.class);
-    private static final int KEY_MIN = 8;
-    private static final int KEY_MAX = 100;
     static final int MAX_FILTER = 200;
 
     private final ClusterService clusters;
@@ -66,10 +63,12 @@ public class ReplayService {
     private final WorkspaceSettingsService settings;
     private final StreamcoreProperties properties;
     private final Clock clock;
+    private final ApprovalRules approvals;
 
     public ReplayService(ClusterService clusters, ReplayRepository repository, ReplayPlanner planner, SessionRunner runner,
             WorkspaceTx tx, AuditLog audit, WorkspaceSettingsService settings, StreamcoreProperties properties,
-            Clock clock, WebhookEvents webhooks) {
+            Clock clock, WebhookEvents webhooks, ApprovalRules approvals) {
+        this.approvals = approvals;
         this.webhooks = webhooks;
         this.clusters = clusters;
         this.repository = repository;
@@ -91,10 +90,7 @@ public class ReplayService {
     /** As {@link #create(WorkspaceContext, String, Create)}; {@code origin} is null unless a model proposed it. */
     public Created create(WorkspaceContext ctx, String idempotencyKey, Create body, ModelOrigin origin) {
         UUID ws = ctx.id();
-        if (idempotencyKey == null || idempotencyKey.length() < KEY_MIN || idempotencyKey.length() > KEY_MAX) {
-            throw ApiException.validation("Idempotency-Key", "Is required and must be " + KEY_MIN + " to " + KEY_MAX
-                    + " characters.");
-        }
+        ApprovalRules.requireIdempotencyKey(idempotencyKey);
         // A repeated key returns the job it created, whatever the body says now.
         Optional<Stored> existing = tx.inWorkspace(ws, () -> repository.findByKey(ws, idempotencyKey));
         if (existing.isPresent()) {
@@ -128,7 +124,7 @@ public class ReplayService {
         Job job = new Job(UUID.randomUUID(), Status.PLANNED, v.source(), v.target(), v.options(), plan, 0, null,
                 null, null, now, now, now.plus(properties.replay().approvalWindow()), null,
                 origin != null, origin == null ? null : origin.reportId());
-        UUID requestedBy = requester(ws, ctx.caller());
+        UUID requestedBy = approvals.userOf(ws, ctx.caller());
         // As in approve: a production replay in a workspace that wants a second admin (ADR-0026).
         boolean needsSecondApprover =
                 (plan.production() || !targetCluster.isSandbox()) && settings.requiresSecondApprover(ws);
@@ -155,15 +151,6 @@ public class ReplayService {
             // A concurrent request with the same key won.
             return new Created(tx.inWorkspace(ws, () -> repository.findByKey(ws, idempotencyKey)).orElseThrow().job(), true);
         }
-    }
-
-    private UUID requester(UUID ws, Caller caller) {
-        return switch (caller) {
-            case Caller.User u -> u.id();
-            case Caller.Token t -> t.userId();
-            case Caller.Key k -> tx.inWorkspace(ws, () -> repository.keyCreator(ws, k.id()))
-                    .orElseThrow(ApiException::unauthorized);
-        };
     }
 
     /** The request with defaults filled in. Cluster ids stay unchecked here. */
@@ -319,29 +306,12 @@ public class ReplayService {
         }
         boolean production = job.plan().production() || !target.isSandbox();
         if (production) {
-            if (ctx.caller() instanceof Caller.Token || ctx.caller() instanceof Caller.Key) {
-                // The typed confirmation is a human step (ADR-0024): an access token or a workspace API key may plan a
-                // production replay but never approve it.
-                throw ApiException.forbidden("A production replay cannot be approved with an access token or an API key; "
-                        + "an admin approves it in the console.");
-            }
-            if (!ctx.role().atLeast(Role.ADMIN)) {
-                throw ApiException.forbidden("A production replay (the target cluster is not a sandbox) needs an admin.");
-            }
-            if (confirmTopic == null || !confirmTopic.equals(job.target().topic())) {
-                throw ApiException.forbidden("A production replay needs confirmTopic equal to the target topic name.");
-            }
+            ApprovalRules.requireProductionApprover(ctx, "replay", "the target cluster is not a sandbox",
+                    "confirmTopic", job.target().topic(), "the target topic name", confirmTopic);
         }
-        UUID approver = requester(ws, ctx.caller());
-        if (production && approver.equals(job.requestedBy().id()) && settings.requiresSecondApprover(ws)) {
-            throw ApiException.forbidden("A second admin must approve this replay: you planned it.");
-        }
-        // A model's proposal is allowed into production only with a second approver (ADR-0028), still at approval.
-        if (production && job.proposedByModel() && !settings.requiresSecondApprover(ws)) {
-            throw ApiException.conflict("A model proposed this replay, so approving it into a production cluster needs "
-                    + "the workspace to require a second approver, which it no longer does. Plan the replay by hand "
-                    + "instead.");
-        }
+        UUID approver = approvals.userOf(ws, ctx.caller());
+        approvals.requireSecondApprover(ws, "replay", production, approver, job.requestedBy().id(),
+                job.proposedByModel());
         revalidate(ws, job);
 
         Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);

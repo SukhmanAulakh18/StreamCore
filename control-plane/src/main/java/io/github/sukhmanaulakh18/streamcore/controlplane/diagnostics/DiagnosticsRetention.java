@@ -86,7 +86,8 @@ public class DiagnosticsRetention {
             return 0;
         }
         return jdbc.sql("delete from diagnostic_reports d where d.workspace_id = :ws and d.id in (:ids)"
-                        + " and not exists (select 1 from replay_jobs j where j.proposal_report_id = d.id)")
+                        + " and not exists (select 1 from replay_jobs j where j.proposal_report_id = d.id)"
+                        + " and not exists (select 1 from offset_resets o where o.proposal_report_id = d.id)")
                 .param("ws", ws).param("ids", old).update();
     }
 }

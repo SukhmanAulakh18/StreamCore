@@ -108,12 +108,18 @@ public class DiagnosticsRepository {
      * wait, so only one of them sees it open.
      */
     boolean closeProposal(UUID ws, UUID id, String status, UUID replayId) {
+        return closeProposal(ws, id, status, "replayId", replayId);
+    }
+
+    /** As {@link #closeProposal(UUID, UUID, String, UUID)}; {@code field} names what the proposal became. */
+    boolean closeProposal(UUID ws, UUID id, String status, String field, UUID became) {
         return jdbc.sql("update diagnostic_reports set model = jsonb_set(jsonb_set(model, '{proposal,status}',"
-                        + " to_jsonb(cast(:status as text))), '{proposal,replayId}',"
+                        + " to_jsonb(cast(:status as text))), array['proposal', cast(:field as text)],"
                         + " coalesce(to_jsonb(cast(:replay as text)), cast('null' as jsonb)))"
                         + " where workspace_id = :ws and id = :id and model #>> '{proposal,status}' = 'open'")
                 .param("ws", ws).param("id", id).param("status", status)
-                .param("replay", replayId == null ? null : replayId.toString(), java.sql.Types.VARCHAR)
+                .param("field", field)
+                .param("replay", became == null ? null : became.toString(), java.sql.Types.VARCHAR)
                 .update() == 1;
     }
 

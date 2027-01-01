@@ -28,6 +28,8 @@ import { ApiKeysPage } from "@/pages/ApiKeysPage";
 import { AuditPage } from "@/pages/AuditPage";
 import { DlqsPage } from "@/pages/DlqsPage";
 import { ReplaysPage } from "@/pages/ReplaysPage";
+import { OffsetResetDetailPage } from "@/pages/OffsetResetDetailPage";
+import { OffsetResetsPage } from "@/pages/OffsetResetsPage";
 import { ReplayJobPage } from "@/pages/ReplayJobPage";
 import { LabPage } from "@/pages/LabPage";
 import { LabRunsPage } from "@/pages/LabRunsPage";
@@ -223,6 +225,8 @@ export function App() {
             </Route>
             <Route path="replays" element={<ReplaysPage />} />
             <Route path="replays/:replayId" element={<ReplayJobPage />} />
+            <Route path="offset-resets" element={<OffsetResetsPage />} />
+            <Route path="offset-resets/:offsetResetId" element={<OffsetResetDetailPage />} />
             <Route path="lab" element={<LabPage />} />
             <Route path="lab/runs" element={<LabRunsPage />} />
             <Route path="lab/runs/:runId" element={<LabRunPage />} />

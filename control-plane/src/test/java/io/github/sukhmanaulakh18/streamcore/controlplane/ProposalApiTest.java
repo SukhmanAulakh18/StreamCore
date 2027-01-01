@@ -307,4 +307,41 @@ class ProposalApiTest extends ReplayTestBase {
 
         assertThat(job(planned.json().get("id").asString()).get("status").asString()).isEqualTo("planned");
     }
+
+    /** ADR-0038: the other kind of proposal, on a group that consumes the topic. */
+    @Test
+    void anOffsetResetProposalBecomesAPendingRequestMarkedAsTheModels() {
+        String group = "prop-group-" + UUID.randomUUID().toString().substring(0, 8);
+        KafkaFixture.commit(group, source, Map.of(0, 2L));
+        API.always(answer(Map.of("summary", "s", "hypotheses", List.of(), "proposal", Map.of("kind", "offset-reset",
+                "group", group, "topic", source, "target", "latest", "reason", "Skip the poison record."))));
+        String cluster = registerSandboxKafka();
+        JsonNode report = report(cluster);
+        String id = report.get("id").asString();
+        assertThat(report.get("model").get("proposal").get("kind").asString()).as(report.get("model").toString())
+                .isEqualTo("offset-reset");
+        Client operator = userIn("local", "operator");
+        assertThat(planProposal(operator, id).status()).isEqualTo(404);
+
+        Response r = operator.post(REPORTS + id + "/proposal/offset-reset", null);
+
+        assertThat(r.status()).as(r.body()).isEqualTo(201);
+        JsonNode reset = r.json();
+        assertThat(reset.get("status").asString()).isEqualTo("pending");
+        assertThat(reset.get("proposedByModel").asBoolean()).isTrue();
+        assertThat(reset.get("proposalReportId").asString()).isEqualTo(id);
+        assertThat(reset.get("plan").get("skipped").asLong()).isEqualTo(4);
+        assertThat(r.header("Location")).endsWith("/offset-resets/" + reset.get("id").asString());
+        assertThat(KafkaFixture.committed(group, source)).containsExactly(Map.entry(0, 2L));
+        JsonNode proposal = reread(cluster, id).get("proposal");
+        assertThat(proposal.get("status").asString()).isEqualTo("planned");
+        assertThat(proposal.get("offsetResetId").asString()).isEqualTo(reset.get("id").asString());
+        assertThat(operator.post(REPORTS + id + "/proposal/offset-reset", null).status()).isEqualTo(409);
+
+        // The report a request was made from outlives retention.
+        ownerTx(workspaceId("local"), j -> j.sql("update diagnostic_reports set started_at = started_at"
+                + " - interval '90 days' where id = :a").param("a", UUID.fromString(id)).update());
+        retention.purge();
+        assertThat(reread(cluster, id).get("proposal").get("status").asString()).isEqualTo("planned");
+    }
 }

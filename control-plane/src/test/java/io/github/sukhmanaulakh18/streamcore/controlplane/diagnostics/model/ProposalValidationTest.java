@@ -30,7 +30,10 @@ class ProposalValidationTest {
                     topic("parking", false, true, part(0, 0, 3)),
                     topic("ghost.dlq", false, true, part(0, 0, 3)),
                     topic("__consumer_offsets.dlq", false, true, part(0, 0, 3))),
-            List.of(), new DiagnosticSnapshot.Limits(10, 10, false, false));
+            List.of(new DiagnosticSnapshot.GroupPart("mailer", "STABLE", "STABLE", 1, List.of(
+                    new DiagnosticSnapshot.GroupPartition("orders", 0, 2L, 2L, 5L, 5L, "m"),
+                    new DiagnosticSnapshot.GroupPartition("__consumer_offsets", 0, 2L, 2L, 5L, 5L, "m")))),
+            new DiagnosticSnapshot.Limits(10, 10, false, false));
     private static final List<Finding> FINDINGS = Rules.evaluate(SNAPSHOT, Thresholds.DEFAULTS);
 
     private static DiagnosticSnapshot.TopicPart topic(String name, boolean internal, boolean dlq,
@@ -131,5 +134,36 @@ class ProposalValidationTest {
         assertDropped(proposal("reason", null), "bad_reason");
         assertDropped(proposal("reason", "safe\u202eevil"), "bad_reason");
         assertDropped(proposal("reason", "a\u0000b"), "bad_reason");
+    }
+
+    private static Map<String, Object> reset(Object... changes) {
+        Map<String, Object> p = new HashMap<>(Map.of("kind", "offset-reset", "group", "mailer", "topic", "orders",
+                "target", "latest", "reason", "Stuck on one record."));
+        for (int i = 0; i < changes.length; i += 2) {
+            p.put((String) changes[i], changes[i + 1]);
+        }
+        return p;
+    }
+
+    @Test
+    void anOffsetResetOfAConsumingGroupIsKept() {
+        assertThat(validate(reset()).proposal()).isEqualTo(Proposal.offsetReset("mailer", "orders", "latest", null,
+                null, "Stuck on one record."));
+        assertThat(validate(reset("target", "shift", "shift", -3)).proposal().shift()).isEqualTo(-3L);
+        assertThat(validate(reset("target", "timestamp", "timestamp", "2026-01-01T00:00:00Z")).proposal().timestamp())
+                .isEqualTo("2026-01-01T00:00:00Z");
+    }
+
+    @Test
+    void anOffsetResetTheSnapshotDoesNotSupportIsDropped() {
+        assertDropped(reset("group", "nobody"), "unknown_group");
+        assertDropped(reset("topic", "nowhere"), "unknown_topic");
+        assertDropped(reset("topic", "payments"), "group_not_consuming");
+        assertDropped(reset("topic", "__consumer_offsets"), "internal_target");
+        // Offsets per partition are never the model's to choose.
+        assertDropped(reset("target", "offset"), "bad_offset_target");
+        assertDropped(reset("target", "timestamp", "timestamp", "yesterday"), "bad_range");
+        assertDropped(reset("target", "shift"), "bad_range");
+        assertDropped(reset("reason", ""), "bad_reason");
     }
 }

@@ -25,6 +25,7 @@ To try it on the local Compose stack, where the list is empty, name the host whe
 | `diagnostics.finding` | a diagnostic report has a finding of warning or above | `warning` or `critical` |
 | `lab.run_finished` | a lab run ends | `warning` for failed or error, otherwise `info` |
 | `replay.approval_needed` | a production replay is planned in a workspace that requires a second approver | `warning` |
+| `offset_reset.approval_needed` | a production offset reset is requested in a workspace that requires a second approver | `warning` |
 
 An audit anchor failure has no event: the nightly check is a script on the host, outside the application. Its alerts are `AuditChainBroken` and `AuditAnchorStale`.
 
@@ -48,7 +49,7 @@ Payloads hold ids, names, severities, a summary and a console path. They never h
 }
 ```
 
-`data` for `lab.run_finished`: `runId`, `experiment`, `status`. For `replay.approval_needed`: `replayId`, `sourceTopic`, `targetClusterId`, `targetClusterName`, `targetTopic`, `plannedRecords`. For `webhook.test`: `webhookId`, `name`. `url` is a path in your console; put your console's address in front of it.
+`data` for `lab.run_finished`: `runId`, `experiment`, `status`. For `replay.approval_needed`: `replayId`, `sourceTopic`, `targetClusterId`, `targetClusterName`, `targetTopic`, `plannedRecords`. For `offset_reset.approval_needed`: `offsetResetId`, `group`, `topic`, `clusterId`, `clusterName`. For `webhook.test`: `webhookId`, `name`. `url` is a path in your console; put your console's address in front of it.
 
 Slack receives `{"text": "..."}` with the severity, summary and path. PagerDuty receives a `trigger` event; its `dedup_key` is one per cluster for diagnostics, so repeated findings stay one incident, and one per run or replay otherwise. StreamCore never sends `resolve`.
 

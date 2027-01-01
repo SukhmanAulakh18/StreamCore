@@ -48,6 +48,7 @@ Contents: [Experimental engine](#experimental-engine) · [Control plane and cons
 - The CLI approves only sandbox replays; a production replay is approved in the console by design. It cannot reject a plan. Affects testers: yes. Source: [CLI](cli/README.md#approving-replays).
 - There is no email: a forgotten password or a lost authenticator is reset by the installation's operator with a command on the host, not by a workspace admin and not by the user. A password reset revokes the user's personal access tokens but leaves workspace API keys working. Affects testers: yes. Source: [second factor](auth/mfa.md#password-reset).
 - The Java client is built from source and is not published to a package registry; no clients for other languages are maintained. Affects testers: no. Source: [Java client](cli/README.md#java-client).
+- Consumer group offset resets are tested only against a single Testcontainers Kafka broker, not against a real consumer fleet or a cluster with ACLs. Affects testers: yes. Source: [ADR-0038](adr/0038-consumer-group-offset-reset.md), [control plane](control-plane/README.md#consumer-group-offset-resets-adr-0038).
 
 ## Diagnostics
 

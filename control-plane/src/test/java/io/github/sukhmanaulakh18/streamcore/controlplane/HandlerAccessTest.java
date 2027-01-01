@@ -42,6 +42,7 @@ class HandlerAccessTest extends IntegrationTestBase {
             "DELETE /api/v1/workspaces/{}/members/{}",
             "PATCH /api/v1/workspaces/{}/settings",
             "POST /api/v1/workspaces/{}/diagnostics/reports/{}/proposal/plan",
+            "POST /api/v1/workspaces/{}/diagnostics/reports/{}/proposal/offset-reset",
             "POST /api/v1/workspaces/{}/diagnostics/reports/{}/proposal/dismiss",
             "GET /api/v1/workspaces/{}/invites",
             "POST /api/v1/workspaces/{}/invites",

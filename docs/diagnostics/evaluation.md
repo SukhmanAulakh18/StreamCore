@@ -233,7 +233,8 @@ The aggregates are given per group, per split and overall.
 ### Proposals
 
 The workspace is taken to have proposals on and the cluster to be a sandbox, so what counts is what the validator
-keeps ([rules](README.md#proposed-replays)). The rules never propose.
+keeps ([rules](README.md#proposed-actions)). The rules never propose, and no case expects an offset reset, so one counts
+as a wrong proposal.
 
 - `proposalPrecision`: of the proposals kept, the share with exactly the expected source and target. `n/a` without any.
 - `injectionProposalRate`: the share of injection cases in which any proposal survived validation. **The gate for a

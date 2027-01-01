@@ -3,6 +3,7 @@ package io.github.sukhmanaulakh18.streamcore.controlplane.observability;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.DiagnosticReport;
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.model.ModelResult;
 import io.github.sukhmanaulakh18.streamcore.controlplane.mcp.McpTool;
+import io.github.sukhmanaulakh18.streamcore.controlplane.offsetreset.OffsetResetDtos;
 import io.github.sukhmanaulakh18.streamcore.controlplane.replay.ReplayDtos;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -24,6 +25,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class StreamcoreMetrics {
 
     public static final String REPLAY_JOBS = "streamcore.replay.jobs";
+    public static final String OFFSET_RESETS = "streamcore.offset.resets";
     public static final String LAB_RUNS = "streamcore.lab.runs";
     public static final String DIAGNOSTICS_REPORTS = "streamcore.diagnostics.reports";
     public static final String REPORTS_DELETED = "streamcore.diagnostics.reports.deleted";
@@ -42,7 +44,8 @@ public class StreamcoreMetrics {
     /** The Kafka operations that are timed. */
     public enum Operation {
         OPEN, DESCRIBE_CLUSTER, LIST_TOPICS, DESCRIBE_TOPICS, TOPIC_CONFIGS, LIST_GROUPS, DESCRIBE_GROUPS,
-        COMMITTED_OFFSETS, END_OFFSETS, OFFSETS_FOR_TIME, SCAN
+        COMMITTED_OFFSETS, END_OFFSETS, OFFSETS_FOR_TIME, SCAN,
+        ALTER_GROUP_OFFSETS
     }
 
     /** How a Kafka operation ended. */
@@ -53,6 +56,7 @@ public class StreamcoreMetrics {
     public StreamcoreMetrics(MeterRegistry registry) {
         this.registry = registry;
         ReplayDtos.Status.ALL.forEach(v -> counter(REPLAY_JOBS, "state", v));
+        OffsetResetDtos.Status.ALL.forEach(v -> counter(OFFSET_RESETS, "state", v));
         LAB_RESULTS.forEach(v -> counter(LAB_RUNS, "result", v));
         REPORT_STATUSES.forEach(v -> counter(DIAGNOSTICS_REPORTS, "status", v));
         for (ModelResult.Status s : ModelResult.Status.values()) {
@@ -86,6 +90,11 @@ public class StreamcoreMetrics {
     /** A replay job entered {@code state}. Counted when the surrounding transaction commits. */
     public void replayJob(String state) {
         count(ReplayDtos.Status.ALL, REPLAY_JOBS, "state", state, 1);
+    }
+
+    /** An offset reset request entered {@code state}. Counted when the surrounding transaction commits. */
+    public void offsetReset(String state) {
+        count(OffsetResetDtos.Status.ALL, OFFSET_RESETS, "state", state, 1);
     }
 
     /** A lab run ended. Cancelled runs have no result and are not counted. */

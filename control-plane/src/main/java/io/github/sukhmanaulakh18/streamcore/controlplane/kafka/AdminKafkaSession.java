@@ -226,6 +226,13 @@ final class AdminKafkaSession implements KafkaSession {
     }
 
     @Override
+    public void alterCommittedOffsets(String groupId, Map<TopicPartition, Long> offsets) {
+        Map<TopicPartition, OffsetAndMetadata> values = new LinkedHashMap<>();
+        offsets.forEach((tp, offset) -> values.put(tp, new OffsetAndMetadata(offset)));
+        await(admin.alterConsumerGroupOffsets(groupId, values).all());
+    }
+
+    @Override
     public Map<TopicPartition, Long> endOffsets(Collection<TopicPartition> partitions) {
         if (partitions.isEmpty()) {
             return Map.of();

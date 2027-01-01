@@ -146,6 +146,34 @@ final class KafkaFixture {
         }
     }
 
+    /** Commits offsets of partitions of {@code topic} for a group without members, creating the group. */
+    static void commit(String group, String topic, Map<Integer, Long> offsets) {
+        Map<org.apache.kafka.common.TopicPartition, org.apache.kafka.clients.consumer.OffsetAndMetadata> values =
+                new java.util.HashMap<>();
+        offsets.forEach((p, o) -> values.put(new org.apache.kafka.common.TopicPartition(topic, p),
+                new org.apache.kafka.clients.consumer.OffsetAndMetadata(o)));
+        try (Admin admin = admin()) {
+            admin.alterConsumerGroupOffsets(group, values).all().get();
+        } catch (InterruptedException | ExecutionException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** The group's committed offsets of {@code topic} by partition. */
+    static Map<Integer, Long> committed(String group, String topic) {
+        try (Admin admin = admin()) {
+            Map<Integer, Long> out = new java.util.TreeMap<>();
+            admin.listConsumerGroupOffsets(group).partitionsToOffsetAndMetadata().get().forEach((tp, o) -> {
+                if (tp.topic().equals(topic) && o != null) {
+                    out.put(tp.partition(), o.offset());
+                }
+            });
+            return out;
+        } catch (InterruptedException | ExecutionException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** Test setup that simulates retention: records before {@code offset} are deleted. */
     static void deleteBefore(String topic, int partition, long offset) {
         try (Admin admin = admin()) {

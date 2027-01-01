@@ -1,6 +1,7 @@
 package io.github.sukhmanaulakh18.streamcore.controlplane.web;
 
 import io.github.sukhmanaulakh18.streamcore.controlplane.diagnostics.ProposalService;
+import io.github.sukhmanaulakh18.streamcore.controlplane.offsetreset.OffsetResetDtos.OffsetReset;
 import io.github.sukhmanaulakh18.streamcore.controlplane.replay.ReplayDtos.Job;
 import io.github.sukhmanaulakh18.streamcore.controlplane.replay.ReplayService;
 import io.github.sukhmanaulakh18.streamcore.controlplane.workspace.MinRole;
@@ -39,6 +40,16 @@ public class ProposalController {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .location(URI.create("/api/v1/workspaces/" + ctx.slug() + "/replays/" + job.id()))
                 .body(replays.view(ctx, job));
+    }
+
+    @SessionOnly
+    @MinRole(Role.OPERATOR)
+    @PostMapping("/offset-reset")
+    public ResponseEntity<OffsetReset> planOffsetReset(WorkspaceContext ctx, @PathVariable String reportId) {
+        OffsetReset reset = proposals.planOffsetReset(ctx, reportId);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .location(URI.create("/api/v1/workspaces/" + ctx.slug() + "/offset-resets/" + reset.id()))
+                .body(reset);
     }
 
     @SessionOnly

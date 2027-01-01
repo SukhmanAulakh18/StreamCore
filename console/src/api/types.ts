@@ -626,16 +626,68 @@ export interface DiagnosticHypothesis {
 }
 
 /** A replay the model proposed, checked against the snapshot. Unverified; nothing runs until a person plans it. */
-export interface DiagnosticProposal {
-  kind: "replay";
-  sourceTopic: string;
-  targetTopic: string;
-  sourcePartition: number;
-  fromOffset: number;
-  toOffset: number;
+export type DiagnosticProposal = {
   reason: string;
   status: "open" | "planned" | "dismissed";
   replayId: string | null;
+  /** The offset reset requested from an offset-reset proposal. */
+  offsetResetId?: string;
+} & (
+  | { kind: "replay"; sourceTopic: string; targetTopic: string; sourcePartition: number; fromOffset: number; toOffset: number }
+  | { kind: "offset-reset"; group: string; topic: string; offsetTarget: "earliest" | "latest" | "timestamp" | "shift"; timestamp?: string; shift?: number }
+);
+
+export type OffsetResetStatus = "pending" | "approved" | "applied" | "failed" | "rejected" | "cancelled" | "expired";
+
+export interface OffsetResetTarget {
+  kind: "earliest" | "latest" | "timestamp" | "offset" | "shift";
+  timestamp?: string;
+  offsets?: Record<string, number>;
+  shift?: number;
+}
+
+export interface OffsetResetCreate {
+  clusterId: string;
+  group: string;
+  topic: string;
+  partitions?: number[];
+  target: OffsetResetTarget;
+  reason: string;
+}
+
+export interface OffsetResetPartition {
+  partition: number;
+  /** Null when the group has no commit on the partition. */
+  currentOffset: number | null;
+  newOffset: number;
+  skipped: number;
+  reread: number;
+}
+
+export interface OffsetReset {
+  id: string;
+  status: OffsetResetStatus;
+  clusterId: string;
+  /** Set only once the cluster has been deleted. */
+  clusterName?: string;
+  group: string;
+  topic: string;
+  target: OffsetResetTarget;
+  reason: string;
+  plan: { production: boolean; partitions: OffsetResetPartition[]; skipped: number; reread: number };
+  requestedBy: User;
+  approvedBy: User | null;
+  createdAt: string;
+  updatedAt: string;
+  expiresAt: string;
+  error: string | null;
+  proposedByModel: boolean;
+  proposalReportId: string | null;
+}
+
+export interface OffsetResetPage {
+  items: OffsetReset[];
+  nextCursor: string | null;
 }
 
 /** The optional model's part of a report. All its text is model-generated and unverified. */
@@ -697,7 +749,7 @@ export interface DiagnosticReport {
 }
 
 export type WebhookFormat = "json" | "slack" | "pagerduty";
-export type WebhookEvent = "diagnostics.finding" | "lab.run_finished" | "replay.approval_needed";
+export type WebhookEvent = "diagnostics.finding" | "lab.run_finished" | "replay.approval_needed" | "offset_reset.approval_needed";
 
 export interface Webhook {
   id: string;

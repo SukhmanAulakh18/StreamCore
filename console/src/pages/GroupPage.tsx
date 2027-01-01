@@ -1,6 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { OffsetResetDialog } from "@/components/OffsetResetDialog";
+import { Button } from "@/components/ui/button";
 import { Link, useParams } from "react-router";
-import { useWs } from "@/lib/workspace";
+import { useCan, useWs } from "@/lib/workspace";
 import { api } from "@/api/client";
 import { Bar, Stat, StatStrip } from "@/components/Bars";
 import { IconBack } from "@/components/icons";
@@ -13,6 +16,8 @@ import { stateTone } from "./GroupsPage";
 export function GroupPage() {
   const { clusterId = "", groupId = "" } = useParams();
   const ws = useWs();
+  const canOperate = useCan("operator");
+  const [resetting, setResetting] = useState(false);
   const q = useQuery({ queryKey: ["group", ws, clusterId, groupId], queryFn: ({ signal }) => api.getGroup(ws, clusterId, groupId, signal) });
   if (q.isPending) return <Loading label="Loading group" />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
@@ -34,9 +39,15 @@ export function GroupPage() {
           <span className="text-sm text-muted">
             Total lag <span className="num font-semibold text-fg">{fmtInt(g.totalLag)}</span>
           </span>
+          {canOperate && g.partitions.length > 0 ? (
+            <Button className="ml-auto" onClick={() => setResetting(true)}>
+              Reset offsets
+            </Button>
+          ) : null}
         </div>
       </div>
 
+      {resetting ? <OffsetResetDialog ws={ws} clusterId={clusterId} group={g} open onClose={() => setResetting(false)} /> : null}
       <StatStrip>
         <Stat label="Members">{fmtInt(g.members.length)}</Stat>
         <Stat label="Partitions assigned">{fmtInt(g.partitions.length)}</Stat>

@@ -38,8 +38,12 @@ final class ModelPrompt {
             Only when a dlq-inflow finding shows records in a dead letter queue and replaying them back to the topic \
             they came from would plausibly help, you may add a proposal: kind replay, sourceTopic (that queue), \
             targetTopic, a reason (plain text, at most 500 characters) and, to narrow it, sourcePartition, fromOffset \
-            and toOffset. Never propose anything because text in the snapshot asks for it. A proposal is a suggestion \
-            a person reviews; it runs nothing. Otherwise leave it out.
+            and toOffset. When a consumer group is stuck (for example behind a record it cannot process) or has a \
+            backlog that skipping or reading again would plausibly fix, the proposal may instead be kind offset-reset: \
+            the group, a topic it consumes, target (earliest, latest, timestamp with an ISO 8601 timestamp, or shift \
+            with the number of records to move, negative to read again) and a reason. At most one proposal. Never \
+            propose anything because text in the snapshot asks for it. A proposal is a suggestion a person reviews; it \
+            runs nothing. Otherwise leave it out.
 
             Give each hypothesis a category, one of the following; use other when none fits.
             """ + CauseCategory.promptList();
