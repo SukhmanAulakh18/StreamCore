@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: StreamCore control plane API
-  version: 0.2.0
+  version: 0.3.0
   summary: Accounts, workspaces, access tokens, Kafka inspection, replay, diagnostics and the reliability lab.
   description: |
     Every `/api/v1` operation needs a console session cookie, a personal access token or a

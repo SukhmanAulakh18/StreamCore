@@ -6,12 +6,14 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-01
+
 ### Added
 
-- GitHub Codespaces setup (`.devcontainer/`): starts the 0.2.0 release images with Kafka and the demo producer, a key and setup token made for that codespace, and Secure cookies ([docs/deploy/codespaces.md](docs/deploy/codespaces.md)).
-- A model regression gate: the `Model evaluation` workflow also runs weekly and when the model path, rules, runbooks or cases change, and fails on a score drop beyond the baseline's measured tolerance, a failed injection case or a case without an answer. It skips until a measured baseline (`model-baseline.json`) is committed ([evaluation](docs/diagnostics/evaluation.md#model-regression-gate-m114)).
-- Consumer group offset resets by request and approval ([ADR-0038](docs/adr/0038-consumer-group-offset-reset.md)): a per-partition plan of what would be skipped or read again, the replay roles and second approver, applied only to an empty group, audited, with an optional model proposal. Tested against Testcontainers Kafka only.
-- Passkeys (WebAuthn) as an additional second factor after the password, off until `STREAMCORE_AUTH_PASSKEYS_RP_ID` and `STREAMCORE_AUTH_PASSKEYS_ORIGINS` are set; they need TOTP, and turning TOTP off removes them ([ADR-0037](docs/adr/0037-passkeys-as-a-second-factor.md), [second factor](docs/auth/mfa.md#passkeys)). Tested with a software authenticator, not with a real device.
+- GitHub Codespaces setup (`.devcontainer/`): starts the 0.2.0 release images with Kafka and the demo producer, a key and setup token made for that codespace, and Secure cookies ([docs/deploy/codespaces.md](https://github.com/SukhmanAulakh18/StreamCore/blob/main/docs/deploy/codespaces.md)).
+- A model regression gate: the `Model evaluation` workflow also runs weekly and when the model path, rules, runbooks or cases change, and fails on a score drop beyond the baseline's measured tolerance, a failed injection case or a case without an answer. It skips until a measured baseline (`model-baseline.json`) is committed ([evaluation](https://github.com/SukhmanAulakh18/StreamCore/blob/main/docs/diagnostics/evaluation.md#model-regression-gate-m114)).
+- Consumer group offset resets by request and approval ([ADR-0038](https://github.com/SukhmanAulakh18/StreamCore/blob/main/docs/adr/0038-consumer-group-offset-reset.md)): a per-partition plan of what would be skipped or read again, the replay roles and second approver, applied only to an empty group, audited, with an optional model proposal. Tested against Testcontainers Kafka only.
+- Passkeys (WebAuthn) as an additional second factor after the password, off until `STREAMCORE_AUTH_PASSKEYS_RP_ID` and `STREAMCORE_AUTH_PASSKEYS_ORIGINS` are set; they need TOTP, and turning TOTP off removes them ([ADR-0037](https://github.com/SukhmanAulakh18/StreamCore/blob/main/docs/adr/0037-passkeys-as-a-second-factor.md), [second factor](https://github.com/SukhmanAulakh18/StreamCore/blob/main/docs/auth/mfa.md#passkeys)). Tested with a software authenticator, not with a real device.
 
 ### Fixed
 
@@ -121,6 +123,7 @@ Before trying it, read the [known limitations](https://github.com/SukhmanAulakh1
 - Every Gradle dependency is pinned by its SHA-256 checksum, and CodeQL scans the Java and TypeScript code.
 - An OWASP ZAP baseline and API scan in CI, and a [threat-model review](https://github.com/SukhmanAulakh18/StreamCore/blob/main/docs/security/review-2026-12.md) that lists five gaps.
 
-[Unreleased]: https://github.com/SukhmanAulakh18/StreamCore/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/SukhmanAulakh18/StreamCore/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/SukhmanAulakh18/StreamCore/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/SukhmanAulakh18/StreamCore/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/SukhmanAulakh18/StreamCore/releases/tag/v0.1.0
