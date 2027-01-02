@@ -17,6 +17,23 @@ For an always-on site, see the [public demo on AWS](../runbooks/public-demo.md).
 3. The terminal prints the console address, `https://<codespace>-8080.app.github.dev`, and the setup token. If you closed it, run `bash .devcontainer/start.sh` again: it prints both and leaves the running stack as it is.
 4. Open the address and register. The first account must give the setup token and becomes the owner of the workspace `local`. Later accounts need an invitation.
 
+## Update it
+
+An existing codespace keeps the images it started with. To move it to a newer release, run in its terminal:
+
+```sh
+git pull
+bash .devcontainer/start.sh
+```
+
+Your account, workspace and data stay: they are in the codespace's Postgres volume.
+
+## Passkeys
+
+`start.sh` sets the passkey address to this codespace's forwarded address, so passkeys work here (Account, Second
+factor, after turning on an authenticator app code). A passkey made in one codespace does not work in another, because
+each has its own address ([second factor](../auth/mfa.md)).
+
 ## Share it
 
 The address is private at first: only your GitHub account can open it. To let others see it, open the **Ports** tab, right-click port 8080, and choose **Port Visibility**, then **Public**. Register the owner account before you do this. Until then, the setup token is what stops someone else from taking the workspace.

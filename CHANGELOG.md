@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Changed
+
+- The Codespaces setup runs the 0.3.0 release images and turns on passkeys for the codespace's address.
+
 ## [0.3.0] - 2027-01-01
 
 ### Added

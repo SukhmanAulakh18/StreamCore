@@ -17,7 +17,7 @@
 </div>
 
 > [!NOTE]
-> **Status:** Phases 0 to 9 are complete, including experimental replication, rule-based diagnostics and a one-host production stack. The engine is experimental: not production-ready and not Kafka-compatible. The latest release is [0.2.0](https://github.com/SukhmanAulakh18/StreamCore/releases/tag/v0.2.0). See the [known limitations](docs/known-limitations.md) and the [roadmap](#roadmap).
+> **Status:** Phases 0 to 9 are complete, including experimental replication, rule-based diagnostics and a one-host production stack. The engine is experimental: not production-ready and not Kafka-compatible. The latest release is [0.3.0](https://github.com/SukhmanAulakh18/StreamCore/releases/tag/v0.3.0). See the [known limitations](docs/known-limitations.md) and the [roadmap](#roadmap).
 
 ### At a glance
 

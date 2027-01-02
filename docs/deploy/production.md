@@ -24,7 +24,7 @@ The application (8080, and the unauthenticated actuator on 9091) and Postgres pu
 
 ## Released image
 
-Each [release](../release.md) publishes a multi-arch (amd64, arm64) control plane image with build provenance and an SBOM. For example, `STREAMCORE_IMAGE=ghcr.io/sukhmanaulakh18/streamcore-control-plane:0.2.0`. Whenever you prefer, the stack builds the image on the host (`STREAMCORE_IMAGE` unset).
+Each [release](../release.md) publishes a multi-arch (amd64, arm64) control plane image with build provenance and an SBOM. For example, `STREAMCORE_IMAGE=ghcr.io/sukhmanaulakh18/streamcore-control-plane:0.3.0`. Whenever you prefer, the stack builds the image on the host (`STREAMCORE_IMAGE` unset).
 
 To run a released image, take the digest from the release notes and verify it before use:
 
